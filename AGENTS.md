@@ -5,7 +5,7 @@
 ## 仓库现状
 
 - 还没有应用层：`src/`、`i18n/`、`stylesheet/` 都只是空目录（各含一个 `.gitkeep` 占位），无根 `CMakeLists.txt`、无任何 `.cpp/.h`。别去搜索构建/测试/lint 命令，它们不存在。
-- 唯一分支 `main`，远程 `origin` 尚无任何分支（仓库从未推送）。历史已为清除 Git LFS 重写过，重写前的备份与 bundle 已删除 —— 不要再改写历史，不要 `push --force`。
+- 唯一分支 `main`，已推送到 `origin`（github.com/mowangshuying/ai-girls-garden）并建立跟踪。历史曾为清除 Git LFS 重写过，备份与 bundle 已删除 —— 现在改写历史必须 `push --force`，禁止再做，也不要 `commit --amend` 已推送的提交。
 - 提交日志用中文：`type` / `scope` 保持英文（feat/docs/fix/refactor/chore/perf/test），`subject` 与正文写中文。这里刻意覆盖用户级 AGENTS.md 里「subject 也用英文」的要求，别改回去。一次提交只做一件事。
 - `README.md` 只写已经落地的事实：不放待办清单，也不放「将来打算怎么做」的规划性内容（构建方式、选型意图之类的 agent 指南写在本文件里）。
 - 代码注释与标识符仍用英文；只有提交日志和运行期日志文案（`qDebug` / `qInfo` 等）用中文。
