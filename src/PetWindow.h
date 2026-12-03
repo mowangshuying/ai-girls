@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QHash>
+#include <QIcon>
 #include <QPoint>
 #include <QThreadPool>
 #include <QStringList>
@@ -13,6 +14,7 @@ class ActionLibrary;
 class FluAction;
 class FluPMenu;
 class QTimer;
+class QSystemTrayIcon;
 
 // The pet: a borderless, transparent, always-on-top sprite window.
 //
@@ -68,6 +70,13 @@ private:
     void collectBehaviourActions();
     void restartIdleCountdown();
 
+    // Tray entry point. The sprite is a Qt::Tool window with no task bar entry, so
+    // once it is behind an exclusive-fullscreen window or left outside every
+    // monitor there is no way back in; the tray is that way.
+    void ensureTray();
+    void bringPetToView();
+    static QIcon trayIconFor(const SpriteSheet& sheet);
+
     // Sheet acquisition. A cold decode costs about 1.6 s, so it must not run on
     // the GUI thread: the worker decodes and the finished sheet is handed back
     // through a queued call. Only one intent is live at a time and the newest
@@ -108,6 +117,7 @@ private:
     QString dragFile_;
     QStringList idlePool_;
     QTimer* idleTimer_ = nullptr;
+    QSystemTrayIcon* tray_ = nullptr;
 
     // Decode plumbing. One worker thread: two concurrent decodes would double the
     // ~105 MB transient peak for no gain, since only the newest intent is applied.

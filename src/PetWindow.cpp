@@ -8,7 +8,10 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPixmap>
+#include <QGuiApplication>
 #include <QRandomGenerator>
+#include <QScreen>
+#include <QSystemTrayIcon>
 #include <QTimer>
 
 #include <algorithm>
@@ -137,6 +140,7 @@ PetWindow::PetWindow(const SpriteSheet& sheet, const ActionLibrary* library, qre
     if (sheet_.frameCount() > 1) {
         timer_->start(qMax(1, 1000 / qMax(1, sheet_.action().fps)));
     }
+    ensureTray();
 }
 
 PetWindow::~PetWindow()
@@ -144,6 +148,69 @@ PetWindow::~PetWindow()
     // The worker captures this pointer to report back, so the window may not
     // finish destructing while a decode is still running.
     decodePool_.waitForDone();
+}
+
+QIcon PetWindow::trayIconFor(const SpriteSheet& sheet)
+{
+    // The character is the icon: frameImage() already composites one frame onto a
+    // transparent ARGB32_Premultiplied image, so no extra asset has to ship.
+    return QIcon(QPixmap::fromImage(sheet.frameImage(0, QSize(64, 64))));
+}
+
+void PetWindow::ensureTray()
+{
+    if (tray_) {
+        return;
+    }
+    // The offscreen platform (and a shell without a notification area) reports
+    // false here; the app then keeps its previous behaviour instead of failing.
+    if (!QSystemTrayIcon::isSystemTrayAvailable()) {
+        qInfo().noquote() << QStringLiteral("系统托盘不可用，仅能通过角色自身与 Esc 操作。");
+        return;
+    }
+    tray_ = new QSystemTrayIcon(this);
+    tray_->setIcon(trayIconFor(sheet_));
+    tray_->setToolTip(QStringLiteral("AI 娘花园 · %1").arg(sheet_.action().id));
+    // One menu, two entry points. Building a second tray menu would duplicate the
+    // play/pause and topmost toggles that refreshChecks() keeps in sync, and the
+    // two copies would drift.
+    tray_->setContextMenu(ensureMenu());
+    connect(tray_, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {
+        if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick) {
+            bringPetToView();
+        }
+    });
+    tray_->show();
+    qInfo().noquote() << QStringLiteral("托盘已就绪：单击找回宠物，右键打开菜单。");
+}
+
+void PetWindow::bringPetToView()
+{
+    show();
+    QScreen* screen = QGuiApplication::primaryScreen();
+    if (screen) {
+        // A monitor change or a drag to a dead edge can leave the whole sprite
+        // unreachable; keep at least a corner inside the work area. qMax guards
+        // the case where the sprite is larger than the screen itself.
+        const QRect available = screen->availableGeometry();
+        const QRect here = frameGeometry();
+        const int keep = qMin(40, qMin(width(), height()));
+        if (!available.intersects(here)) {
+            move(available.right() - width(), available.bottom() - height());
+        } else {
+            const int x = qBound(available.left(), here.left(),
+                                 qMax(available.left(), available.right() - keep));
+            const int y = qBound(available.top(), here.top(),
+                                 qMax(available.top(), available.bottom() - keep));
+            if (x != here.left() || y != here.top()) {
+                move(x, y);
+            }
+        }
+    }
+    raise();
+    activateWindow();
+    restartIdleCountdown();
+    qInfo().noquote() << QStringLiteral("从托盘找回宠物：%1").arg(sheet_.action().id);
 }
 
 void PetWindow::collectBehaviourActions()
@@ -398,6 +465,10 @@ void PetWindow::setSheet(const SpriteSheet& sheet)
     overrideLoops_ = false;
     cacheSheet(sheet);
     setWindowTitle(sheet.action().id);
+    if (tray_) {
+        tray_->setIcon(trayIconFor(sheet));
+        tray_->setToolTip(QStringLiteral("AI 娘花园 · %1").arg(sheet.action().id));
+    }
     applySheet(sheet);
     refreshChecks();
     restartIdleCountdown();
