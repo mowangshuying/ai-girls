@@ -1,0 +1,4 @@
+# WebP sprite sheets are binary assets and ship as regular Git objects.
+# "binary" == -diff -merge -text: no text diff, no merge driver,
+# no line-ending conversion.
+*.webp binary
