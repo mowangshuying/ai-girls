@@ -35,8 +35,11 @@ class PetWindow : public QWidget {
 public:
     // displayScale maps one manifest frame (640x360) to on-screen pixels.
     // library may be null; without it the menu offers no action switching.
+    // menuMaxRows overrides the per-screen menu row budget (0 = derive from the
+    // primary screen); it exists so the pagination self-check can exercise the
+    // split paths on a large developer display.
     explicit PetWindow(const SpriteSheet& sheet, const ActionLibrary* library = nullptr, qreal displayScale = 0.32,
-                       qreal decodeScale = 0.5, QWidget* parent = nullptr);
+                       qreal decodeScale = 0.5, int menuMaxRows = 0, QWidget* parent = nullptr);
     // Waits for the decode worker, which captures this pointer to report back.
     ~PetWindow() override;
 
@@ -49,6 +52,11 @@ public:
     // offscreen self-check so QSS loading and glyph rendering are verifiable
     // without a screen capture.
     bool captureMenuTo(const QString& path);
+
+    // Plain-text outline of the built menu (titles + child counts, one line per
+    // entry). Used by --menu-tree to prove the small-screen pagination without
+    // a screen capture and without depending on font fallback.
+    QString menuTreeText();
 
     // Session state that outlives a run. restoreState() applies the saved position
     // and topmost flag, falling back to the documented bottom-right spot when
@@ -155,6 +163,6 @@ private:
     QVector<qreal> sizeValues_;
     // Action key (manifest slug) -> its menu item, so the 106 items are built once.
     QHash<QString, FluAction*> actionItems_;
-    QStringList categoryOrder_;
-    QHash<QString, FluPMenu*> categoryMenus_;
+    // Self-check override for the per-screen menu row budget (0 = derive from screen).
+    int menuMaxRows_ = 0;
 };

@@ -145,9 +145,14 @@ int main(int argc, char** argv)
     const QCommandLineOption menuShotOption(QStringLiteral("menu-shot"),
                                             QStringLiteral("只把右键菜单渲染成图片后退出（用于校验 FluentUI 样式）。"),
                                             QStringLiteral("png"));
+    const QCommandLineOption menuTreeOption(QStringLiteral("menu-tree"),
+                                            QStringLiteral("只打印右键菜单的分页结构后退出（校验小屏拆分，offscreen 可用）。"));
+    const QCommandLineOption menuRowsOption(QStringLiteral("menu-max-rows"),
+                                            QStringLiteral("覆盖菜单每屏行数预算（0=按屏幕高度自动）。"),
+                                            QStringLiteral("n"), QStringLiteral("0"));
 
     parser.addOptions({packOption, actionOption, scaleOption, decodeOption, resOption, listOption, dumpOption, outOption,
-                       menuShotOption});
+                       menuShotOption, menuTreeOption, menuRowsOption});
     parser.process(app);
 
     const QString resourceDir = resolveResourceDir(parser.value(resOption));
@@ -232,7 +237,7 @@ int main(int argc, char** argv)
     // self-check that must remain runnable while the pet is on screen.
     QLockFile instanceLock(QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
                                 .filePath(QStringLiteral("ai-girls-garden.lock")));
-    if (!parser.isSet(menuShotOption) && !instanceLock.tryLock(0)) {
+    if (!parser.isSet(menuShotOption) && !parser.isSet(menuTreeOption) && !instanceLock.tryLock(0)) {
         qWarning().noquote() << QStringLiteral("已有一个 AI 娘花园在运行，本次启动取消。");
         return 4;
     }
@@ -246,7 +251,8 @@ int main(int argc, char** argv)
         displayScale = settings.value(QLatin1String(petsettings::kDisplayScale), displayScale).toReal();
     }
 
-    PetWindow window(sheet, &library, displayScale, parser.value(decodeOption).toDouble());
+    PetWindow window(sheet, &library, displayScale, parser.value(decodeOption).toDouble(),
+                     parser.value(menuRowsOption).toInt());
     window.restoreState();
     window.show();
 
@@ -258,6 +264,14 @@ int main(int argc, char** argv)
             return 5;
         }
         emitReport(QStringLiteral("已导出右键菜单：%1").arg(shotPath), parser.value(outOption));
+        return 0;
+    }
+
+    // Verification mode: print the menu's pagination outline. Text only, so it
+    // works under offscreen (unlike --menu-shot), and --menu-max-rows can force
+    // the split paths on a display that would never need them.
+    if (parser.isSet(menuTreeOption)) {
+        emitReport(window.menuTreeText(), parser.value(outOption));
         return 0;
     }
 

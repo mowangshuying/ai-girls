@@ -14,6 +14,7 @@
 #include <QSettings>
 #include <QScreen>
 #include <QSystemTrayIcon>
+#include <QTextStream>
 #include <QTimer>
 
 #include <algorithm>
@@ -64,6 +65,22 @@ FluAction* submenuRow(QWidget* owner, FluPMenu* subMenu, const QString& title, F
     return row;
 }
 
+// Rows a single popup can show before it would leave the work area.
+// FluPMenuStyle deliberately does not draw CE_MenuScroller, so an over-tall
+// menu is not scrollable: the overflow is simply unreachable. A category that
+// cannot fit is therefore split into sibling pages at build time.
+// Row pitch is ppMenuItemHeight + ppMenuItemSpacing (30 + 2 in all three themes).
+int menuRowBudget(const FluPMenu* menu)
+{
+    const int pitch = qMax(1, menu->getMenuItemHeight() + menu->getMenuItemSpacing());
+    // The menu is built once, before any popup position is known, so the primary
+    // screen is the only honest reference here. Two rows of slack cover the
+    // cursor anchor and the panel border.
+    const QScreen* screen = QGuiApplication::primaryScreen();
+    const int available = screen ? screen->availableGeometry().height() : 1040;
+    return qMax(4, (available - 2 * pitch) / pitch);
+}
+
 void setMenuMark(FluAction* item, bool active, const QIcon& placeholder)
 {
     if ((item->getAwesomeType() == FluAwesomeType::CheckMark) == active) {
@@ -81,9 +98,9 @@ void setMenuMark(FluAction* item, bool active, const QIcon& placeholder)
 } // namespace
 
 PetWindow::PetWindow(const SpriteSheet& sheet, const ActionLibrary* library, qreal displayScale, qreal decodeScale,
-                     QWidget* parent)
+                     int menuMaxRows, QWidget* parent)
     : QWidget(parent), sheet_(sheet), library_(library), decodeScale_(decodeScale),
-      displayScale_(std::clamp(displayScale, 0.05, 2.0))
+      displayScale_(std::clamp(displayScale, 0.05, 2.0)), menuMaxRows_(menuMaxRows)
 {
     // A desktop pet has no title bar, stays above normal windows and does not
     // claim a task bar entry (Qt::Tool).
@@ -645,28 +662,60 @@ FluPMenu* PetWindow::ensureMenu()
 
     menu_->addSeparator();
 
-    // Action switching: one submenu per manifest category. A submenu row is built as
-    // a FluAction carrying the child menu through QAction::setMenu() -- exactly what
-    // QMenu::addMenu() does internally with menuAction() -- because that keeps the
-    // row's glyph on the theme-refreshed FluIconUtils path instead of a plain QAction.
+    // Action switching: one submenu per manifest category, split into balanced
+    // pages when a category cannot fit the work area (FluPMenuStyle draws no
+    // CE_MenuScroller, so an over-tall popup is unreachable, not scrollable).
+    // A submenu row is built as a FluAction carrying the child menu through
+    // QAction::setMenu() -- exactly what QMenu::addMenu() does internally with
+    // menuAction() -- because that keeps the row's glyph on the theme-refreshed
+    // FluIconUtils path instead of a plain QAction.
     const QSize iconSize(menu_->getMenuItemIconWH(), menu_->getMenuItemIconWH());
     if (library_ && !library_->actions().isEmpty()) {
         FluPMenu* actionsMenu = new FluPMenu(QStringLiteral("切换动作"), menu_);
         menu_->addAction(submenuRow(menu_, actionsMenu, QStringLiteral("切换动作"), FluAwesomeType::MapLayers));
-        for (const PetAction& action : library_->actions()) {
-            FluPMenu* category = categoryMenus_.value(action.category, nullptr);
-            if (!category) {
-                category = new FluPMenu(action.category, actionsMenu);
-                categoryMenus_.insert(action.category, category);
-                categoryOrder_.append(action.category);
-                actionsMenu->addAction(submenuRow(actionsMenu, category, action.category, FluAwesomeType::None));
+
+        // Group the manifest by category, first-appearance order.
+        const QVector<PetAction>& actions = library_->actions();
+        QVector<QPair<QString, QVector<int>>> grouped;
+        for (int i = 0; i < actions.size(); ++i) {
+            const QString& category = actions.at(i).category;
+            bool found = false;
+            for (auto& group : grouped) {
+                if (group.first == category) {
+                    group.second.append(i);
+                    found = true;
+                    break;
+                }
             }
-            FluAction* item = new FluAction(action.id, category);
-            item->setData(action.file);
-            item->setIcon(markPlaceholder(iconSize));
-            category->addAction(item);
-            actionItems_.insert(action.file, item);
-            connect(item, &QAction::triggered, this, [this, file = action.file] { switchAction(file); });
+            if (!found) {
+                grouped.append(qMakePair(category, QVector<int>{i}));
+            }
+        }
+
+        const int budget = menuMaxRows_ > 0 ? menuMaxRows_ : menuRowBudget(menu_);
+        for (const auto& group : grouped) {
+            const int total = group.second.size();
+            const int pages = qMax(1, (total + budget - 1) / budget);
+            const int per = (total + pages - 1) / pages;
+            for (int page = 0; page < pages; ++page) {
+                QString title = group.first;
+                if (pages > 1) {
+                    title = QStringLiteral("%1 · %2/%3").arg(group.first).arg(page + 1).arg(pages);
+                }
+                FluPMenu* categoryMenu = new FluPMenu(title, actionsMenu);
+                actionsMenu->addAction(submenuRow(actionsMenu, categoryMenu, title, FluAwesomeType::None));
+                const int first = page * per;
+                const int last = qMin(first + per, total);
+                for (int i = first; i < last; ++i) {
+                    const PetAction& action = actions.at(group.second.at(i));
+                    FluAction* item = new FluAction(action.id, categoryMenu);
+                    item->setData(action.file);
+                    item->setIcon(markPlaceholder(iconSize));
+                    categoryMenu->addAction(item);
+                    actionItems_.insert(action.file, item);
+                    connect(item, &QAction::triggered, this, [this, file = action.file] { switchAction(file); });
+                }
+            }
         }
     }
 
@@ -793,6 +842,41 @@ bool PetWindow::captureMenuTo(const QString& path)
     }
     qInfo().noquote() << QStringLiteral("菜单已导出：%1（%2x%3）").arg(path).arg(pixmap.width()).arg(pixmap.height());
     return true;
+}
+
+QString PetWindow::menuTreeText()
+{
+    FluPMenu* menu = ensureMenu();
+    const int budget = menuMaxRows_ > 0 ? menuMaxRows_ : menuRowBudget(menu);
+    QString text;
+    QTextStream stream(&text);
+    // Text, not pixels: this stays runnable under offscreen, where --menu-shot
+    // cannot be trusted (no CJK font fallback). The counts are the evidence that
+    // an over-tall category was split into pages.
+    stream << QStringLiteral("菜单行预算：%1\n").arg(budget);
+    const auto topLevel = menu->actions();
+    for (QAction* action : topLevel) {
+        if (action->isSeparator()) {
+            stream << QStringLiteral("---\n");
+            continue;
+        }
+        QMenu* sub = action->menu();
+        if (!sub) {
+            stream << QStringLiteral("- %1\n").arg(action->text());
+            continue;
+        }
+        stream << QStringLiteral("* %1 (%2)\n").arg(action->text()).arg(sub->actions().size());
+        const auto rows = sub->actions();
+        for (QAction* row : rows) {
+            QMenu* leaf = row->menu();
+            if (leaf) {
+                stream << QStringLiteral("    - %1 (%2)\n").arg(row->text()).arg(leaf->actions().size());
+            } else {
+                stream << QStringLiteral("    - %1\n").arg(row->text());
+            }
+        }
+    }
+    return text;
 }
 
 void PetWindow::contextMenuEvent(QContextMenuEvent* event)
