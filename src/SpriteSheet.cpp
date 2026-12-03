@@ -1,5 +1,6 @@
 #include "SpriteSheet.h"
 
+#include <QDebug>
 #include <QFileInfo>
 #include <QImageReader>
 #include <QPainter>
@@ -17,6 +18,21 @@ bool SpriteSheet::load(const PetAction& action, qreal decodeScale, QString* erro
             *error = QStringLiteral("精灵图文件不存在：%1").arg(action_.sheetPath);
         }
         return false;
+    }
+
+    // Integrity: the manifest pins one sha256 per sheet. A mismatch means the
+    // bytes drifted after the fetch (recompression, a hand edit, a partial
+    // copy), so say so -- but keep playing: the decode below still tells us
+    // whether the file is actually unusable, and a desktop pet should not go
+    // blank over a byte the manifest merely disagrees with. --verify-assets
+    // is the strict, full-pack pass over the same data.
+    if (!action_.sha256.isEmpty()) {
+        const QString actual = ActionLibrary::fileSha256(action_.sheetPath);
+        if (actual.isEmpty()) {
+            qWarning().noquote() << QStringLiteral("无法读取精灵图计算哈希：%1").arg(action_.sheetPath);
+        } else if (actual != action_.sha256) {
+            qWarning().noquote() << QStringLiteral("精灵图哈希与清单不符（继续播放，文件可能已被改动）：%1").arg(action_.file);
+        }
     }
 
     decodeScale = std::clamp(decodeScale, 0.05, 1.0);

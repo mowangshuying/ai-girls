@@ -150,9 +150,11 @@ int main(int argc, char** argv)
     const QCommandLineOption menuRowsOption(QStringLiteral("menu-max-rows"),
                                             QStringLiteral("覆盖菜单每屏行数预算（0=按屏幕高度自动）。"),
                                             QStringLiteral("n"), QStringLiteral("0"));
+    const QCommandLineOption verifyOption(QStringLiteral("verify-assets"),
+                                          QStringLiteral("逐个校验动作包精灵图的存在与 sha256 后退出（只读，全量哈希约数秒）。"));
 
     parser.addOptions({packOption, actionOption, scaleOption, decodeOption, resOption, listOption, dumpOption, outOption,
-                       menuShotOption, menuTreeOption, menuRowsOption});
+                       menuShotOption, menuTreeOption, menuRowsOption, verifyOption});
     parser.process(app);
 
     const QString resourceDir = resolveResourceDir(parser.value(resOption));
@@ -163,6 +165,47 @@ int main(int argc, char** argv)
     if (!library.load(resourceDir, pack, &error)) {
         qWarning().noquote() << error;
         return 1;
+    }
+
+    // Startup existence check: a half-deployed pack (webp files lost between
+    // checkout and res/) must be loud here, not only when somebody clicks the
+    // dead action and the decode fails 1.6 s later.
+    if (!library.missingFiles().isEmpty()) {
+        qWarning().noquote() << QStringLiteral("动作包 %1 缺失 %2 个精灵图文件：%3")
+                                    .arg(pack)
+                                    .arg(library.missingFiles().size())
+                                    .arg(library.missingFiles().join(QStringLiteral(", ")));
+    }
+
+    // Verification mode: full read-only pass -- every file present, every byte
+    // matching the manifest sha256. Hashing 209 MB takes a few seconds, so this
+    // is opt-in rather than startup work; exit code 6 on any problem.
+    if (parser.isSet(verifyOption)) {
+        int missing = 0;
+        int mismatch = 0;
+        for (const PetAction& action : library.actions()) {
+            if (!QFileInfo::exists(action.sheetPath)) {
+                ++missing;
+                emitReport(QStringLiteral("缺失\t%1\t%2").arg(action.file, action.sheetPath), parser.value(outOption));
+                continue;
+            }
+            if (action.sha256.isEmpty()) {
+                emitReport(QStringLiteral("未声明哈希\t%1").arg(action.file), parser.value(outOption));
+                continue;
+            }
+            const QString actual = ActionLibrary::fileSha256(action.sheetPath);
+            if (actual != action.sha256) {
+                ++mismatch;
+                emitReport(QStringLiteral("哈希不符\t%1\t期望 %2\t实际 %3").arg(action.file, action.sha256, actual),
+                           parser.value(outOption));
+            }
+        }
+        emitReport(QStringLiteral("校验完成：%1 个动作，缺失 %2，哈希不符 %3")
+                       .arg(library.actions().size())
+                       .arg(missing)
+                       .arg(mismatch),
+                   parser.value(outOption));
+        return (missing || mismatch) ? 6 : 0;
     }
 
     if (parser.isSet(listOption)) {

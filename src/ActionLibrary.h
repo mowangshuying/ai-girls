@@ -22,6 +22,7 @@ struct PetAction {
     int sheetWidth = 0;
     int sheetHeight = 0;
     QString sheetPath; // absolute path of the webp sheet inside the pack
+    QString sha256; // lower-case hex from the manifest; empty when not declared
 
     // Rejects entries whose declared grid cannot describe the sheet: a bad entry
     // would otherwise produce silently wrong source rects during playback.
@@ -42,8 +43,18 @@ public:
     // relative path, or the CJK action id. Returns nullptr when unknown.
     const PetAction* find(const QString& key) const;
 
+    // Slugs whose sheet file was absent at load time. Only a cheap existence
+    // check: the entries stay in actions() so the menu still lists them, and a
+    // missing file fails its decode with a clear message instead.
+    const QStringList& missingFiles() const { return missingFiles_; }
+
+    // Lower-case hex sha256 of one file, empty on read failure. Used by the
+    // decode-time integrity warning and by the --verify-assets self-check.
+    static QString fileSha256(const QString& path);
+
 private:
     QVector<PetAction> actions_;
     QHash<QString, int> lookup_; // normalised slug and CJK id -> index in actions_
     QString packDir_;
+    QStringList missingFiles_;
 };

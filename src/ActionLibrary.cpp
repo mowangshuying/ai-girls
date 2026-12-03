@@ -1,7 +1,9 @@
 #include "ActionLibrary.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -94,6 +96,7 @@ bool ActionLibrary::load(const QString& resourceDir, const QString& pack, QStrin
 
     actions_.clear();
     lookup_.clear();
+    missingFiles_.clear();
     actions_.reserve(entries.size());
 
     int skipped = 0;
@@ -117,10 +120,21 @@ bool ActionLibrary::load(const QString& resourceDir, const QString& pack, QStrin
         action.sheetWidth = readInt(object, QStringLiteral("sheetWidth"));
         action.sheetHeight = readInt(object, QStringLiteral("sheetHeight"));
         action.sheetPath = QDir(packDir_).filePath(action.file);
+        // The fetch script pins one hash per sheet; the decode path warns on a
+        // mismatch and --verify-assets gives the full per-file verdict.
+        action.sha256 = object.value(QStringLiteral("sha256")).toString().trimmed().toLower();
 
         if (action.file.isEmpty() || action.id.isEmpty() || !action.hasConsistentGeometry()) {
             ++skipped;
             continue;
+        }
+
+        // Cheap existence check only (106 stats, no reads): enough to shout about
+        // a half-deployed pack at startup without delaying it. Entries stay in
+        // actions_ regardless; the menu may still list them and the decode fails
+        // with its own precise message.
+        if (!QFileInfo::exists(action.sheetPath)) {
+            missingFiles_.append(action.file);
         }
 
         const int index = actions_.size();
@@ -146,4 +160,17 @@ const PetAction* ActionLibrary::find(const QString& key) const
     }
     const auto it = lookup_.constFind(normalised);
     return it == lookup_.constEnd() ? nullptr : &actions_.at(it.value());
+}
+
+QString ActionLibrary::fileSha256(const QString& path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return QString();
+    }
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    if (!hash.addData(&file)) {
+        return QString();
+    }
+    return QString::fromLatin1(hash.result().toHex()).toLower();
 }
