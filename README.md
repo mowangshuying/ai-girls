@@ -79,29 +79,7 @@ add_subdirectory(3rdparty/FluentUI)
 
 > **性能提示**：单张精灵图解码后约为 5120 × 5400 RGBA ≈ 105 MB。切勿一次性载入全部动作，应按需加载 + LRU 缓存，并在解码后立即缩放到实际显示尺寸。
 
-## 构建（待应用层落地）
-
-仓库目前只包含依赖、资源与三个空占位目录（`src/` / `i18n/` / `stylesheet/`），尚未创建根 `CMakeLists.txt`。规划中的构建方式：
-
-普通 PowerShell 里 `cmake` / `ninja` 不在 PATH，需使用 Qt 自带的全路径，或在 VS2022 开发者命令提示符中执行：
-
-```powershell
-$cmake = 'C:\Qt\Tools\CMake_64\bin\cmake.exe'   # 3.30.5
-& $cmake -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH=C:/Qt/6.9.0/msvc2022_64
-& $cmake --build build --config Debug
-```
-
 ## 授权与合规
 
-- **FluentUI：LGPL v2.1**。其 `controls` 以 PUBLIC 方式链接了 **qscintilla（GPL v3）** 与 **Qt-Advanced-Docking-System（LGPL v2.1）**；由于本仓库计划**静态链接**，需先确认 GPL/AGPL 传染是否可接受，必要时裁剪或替换相关模块。
+- **FluentUI：LGPL v2.1**。其 `FluentUI::Controls` / `FluentUI::Utils` 均为 **STATIC** 目标，且 `controls` 以 PUBLIC 方式链接 **qscintilla（GPL v3）** 与 **Qt-Advanced-Docking-System（LGPL v2.1）**；静态链接会把这两个依赖的许可证带进最终产物，发布前必须确认是否可接受。
 - **动作包素材：禁止商用，且必须保留署名**（上游 `dsh-pet`、`hunmer/aboutme-pets`，详见 `res/pets/qwen/ATTRIBUTION.md`）。项目不得以收费或商业分发形态发布。
-
-## 待办
-
-- [ ] 根 `CMakeLists.txt` 与 `src/` 骨架
-- [ ] 桌面宠物窗口（透明 / 无边框 / 不占任务栏 / 置顶或置底）
-- [ ] 精灵图播放器（`QTimer` + `paintEvent` 帧矩形裁剪）
-- [ ] 动作清单加载与懒加载缓存
-- [ ] 主题切换与设置面板
-- [ ] 应用样式表（`stylesheet/`，QSS 驱动，Light / Dark / Atom One Dark 同步）
-- [ ] 国际化（`i18n/` 的 `.ts` / `.qm`，`lupdate` / `lrelease` 接进构建）
