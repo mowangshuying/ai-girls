@@ -4,7 +4,7 @@
 
 ## 仓库现状
 
-- 应用层：根 `CMakeLists.txt` + `src/`（`main.cpp`、`ActionLibrary`、`SpriteSheet`、`PetWindow`），链接 `Qt6::Widgets` 与 `FluentUI::Controls`、`FluentUI::Utils`（只有右键菜单用 FluentUI 的 `FluMenu`，精灵窗本身仍是原生无边框 `QWidget`）。`i18n/`、`stylesheet/` 仍是空目录（各含一个 `.gitkeep` 占位）。仍然没有测试、没有 lint、没有 CI，别去找测试命令。
+- 应用层：根 `CMakeLists.txt` + `src/`（`main.cpp`、`ActionLibrary`、`SpriteSheet`、`PetWindow`），链接 `Qt6::Widgets` 与 `FluentUI::Controls`、`FluentUI::Utils`（只有右键菜单用 FluentUI 的 `FluRoundMenu`，精灵窗本身仍是原生无边框 `QWidget`）。`i18n/`、`stylesheet/` 仍是空目录（各含一个 `.gitkeep` 占位）。仍然没有测试、没有 lint、没有 CI，别去找测试命令。
 - 唯一分支 `main`，已推送到 `origin`（github.com/mowangshuying/ai-girls-garden）并建立跟踪。历史曾为清除 Git LFS 重写过，备份与 bundle 已删除 —— 现在改写历史必须 `push --force`，禁止再做，也不要 `commit --amend` 已推送的提交。
 - 提交日志用中文：`type` / `scope` 保持英文（feat/docs/fix/refactor/chore/perf/test），`subject` 与正文写中文。这里刻意覆盖用户级 AGENTS.md 里「subject 也用英文」的要求，别改回去。一次提交只做一件事。
 - `README.md` 只写已经落地的事实：不放待办清单，也不放「将来打算怎么做」的规划性内容（构建方式、选型意图之类的 agent 指南写在本文件里）。
@@ -74,7 +74,14 @@
   - 它以 PUBLIC 传递 `Qt6::Svg` / `Qt6::Charts` / `Qt6::Core5Compat`，所以我们必须在**顶层同版本**先 `find_package(Qt6 ... COMPONENTS Widgets Svg Charts Core5Compat)`，否则生成阶段报目标不存在（`FluentUI::Core` 之类的别名并不存在，别自己编）。
 - 静态库里的 Qt 资源不会自动注册，且上游 QSS 路径有大小写问题：`FluStyleSheetUtils` 找的是 `:/stylesheet/<theme>/...`，而 `ControlsQss.qrc` 的别名是 `:/StyleSheet/<theme>/...`，Qt 6 资源路径区分大小写（`qresource.cpp` 里 `caseSensitive()` 返回 true）。所以 `src/main.cpp` 在任何 FluentUI 控件构造之前必须 `Q_INIT_RESOURCE(UtilsFonts/ControlsQss/ControlsRes)` 并 `FluStyleSheetUtils::getUtils()->setStyleSheetDir(":/StyleSheet/")`；漏了的话控件拿不到 QSS（表现为没样式而不是报错），用字形的 `FluAction` 还会因为字体 id 无效越界。
 - `Q_INIT_RESOURCE(x)` 只能写在**全局作用域**的函数里：它展开成对外层命名空间的 `extern int qInitResources_x();` 声明，函数若放在匿名命名空间里，声明就指向那个内部命名空间下一个不存在的符号，链接期直接 `LNK2019`（本项目踩过）。
-- 上游 QSS 覆盖不到的地方，改本仓库而不是改子模块：`FluMenu.qss` 三套主题里**都没有** `QMenu::indicator` 规则，勾选态不渲染（用图标字形表达状态，或在 `stylesheet/` 下补一份覆盖）；`QMenu::right-arrow` 引用的 `ControlResImages/ChevronRight-Black.png` 只打进 `gallery` 的资源（`ControlsRes.qrc` 里没有），不建 gallery 时箭头靠 Qt 样式默认绘制兜底 —— 实测能显示，但不是上游那张图；`QMenu::addSection()` 会崩 —— `FluMenu::onThemeChanged()` 对所有 action 做 `static_cast<FluAction*>` 后直接调 `getAwesomeType()`。
+- 右键菜单用的是 **`FluRoundMenu`**（`controls/FluRoundMenu.h`），不是 `FluMenu`。两者的差别是被实测逼出来的：`FluMenu` 只是 `QMenu` 加一份 `FluMenu.qss`（浅灰面板、8px 圆角、30px 行高），**没有投影也没有展开动画**，屏幕上看仍像原生 Windows 菜单。`FluRoundMenu` 内容是一棵 `FluRoundMenuView`（`QListWidget`），构造里自带 `FluStyleSheetUtils::drawShadowEffect(view, 30, QPoint(0,8), QColor(0,0,0,30))`，并留出 `(12, 8, 12, 20)` 的布局边距放阴影，展开动画走 `FluMenuAniMgr`（250ms OutCubic + `setMask` 揭示）。
+- `FluRoundMenu` 的四条硬约束（用之前必须知道，全部来自 `controls/FluRoundMenu.cpp`）：
+  - `void exec(QPoint pos, bool isAni = true, FluMenuAniType = FluMenuAniType::dropDown)` **不阻塞、返回 void**，且它**不会**调 `adjustPosition()`（那个钳位函数没人调），所以弹屏越界要自己钳 —— 见 `src/PetWindow.cpp` 的 `clampToScreen()` + `availableScreenRect()`。`isAni` 形参是死代码，从没被读。
+  - `addAction()` 与 `onThemeChanged()` 里都是**无检查的 C 风格强转** `(FluAction*)action` 再调 `getAwesomeType()`，所以喂给它的必须是真 `FluAction`；`addSeparator()` 安全（只造一个 `QListWidgetItem`，不产生 QAction）。另外 `QMenu::addSection()` 在 `FluMenu` 上会崩，同一个原因。
+  - 子菜单只能 `addMenu(FluRoundMenu*)`，行标签与字形取自**子菜单自己的构造参数** `(title, iconType)`，不要再包一层 `FluAction::setMenu()`。带 itemWidget 的行（子菜单行）在 `onItemClicked` 里除非 action 带 `selectable` 动态属性为 true，否则不会触发。
+  - `FluRoundMenuView::m_maxVisibleItem` 默认 **-1（不封顶）**，`adjustSize()` 只在 >0 时截断 —— 106 个动作不设上限就是约 3000px 高。`src/PetWindow.cpp` 里给根菜单和每个分类子菜单都调了 `setMaxVisibleItems(15)`。滚动条被硬关成 AlwaysOff，靠 `FluScrollDelegate` 滚轮。
+- 勾选态**根本没有渲染**：`FluRoundMenu.cpp` / `FluMenuItemDelegate.cpp` / `FluShortcutMenuItemDelegate.cpp` 里没有任何 checked/indicator 绘制，也没有 QActionGroup 逻辑；`stylesheet/*/FluMenu.qss` 同样没有 `QMenu::indicator` 规则。所以状态一律用字形表达（`Pause`/`Play`、`PinnedFill`/`Pin`，当前动作与当前尺寸用 `CheckMark`）；改 `FluAction` 的文本或 awesome 字形会经 `QAction::changed` → `onActionChanged` 实时刷新那一行。注意 `makeItemIcon()` 只在「有任一 item 带图标」时才保留图标列，所以本项目给所有动作/尺寸项预先塞了透明占位图标，避免选中项切换时文字左右跳动。
+- 上游 QSS 覆盖不到的地方，改本仓库而不是改子模块：`FluRoundMenu.qss` 三套主题都只是把外壳设成透明的 4 行文件，真正的样式全在 `FluRoundMenuView.qss`；`FluMenu.qss` 的 `QMenu::right-arrow` 引用的 `ControlResImages/ChevronRight-Black.png` 只打进 `gallery` 的资源（`ControlsRes.qrc` 里没有），不建 gallery 时箭头靠 Qt 默认绘制兜底。
 
 ## 合规红线
 
@@ -86,5 +93,5 @@
 - 无测试、无 lint、无 CI。提交前至少：`git status -s` 干净 + 上面的 LFS 不变量；做过任何历史操作再补 `git fsck --full`。
 - 涉及资源或子模块的结论，以"临时目录全新克隆 + sha256 比对"为准，不要只信脚本自身的输出。
 - 应用层自检（不用截图就能验）：`$env:QT_QPA_PLATFORM = 'offscreen'` 后跑 `--list-actions`（应为 106 行）和 `--dump-frame N --out <png>`（导出单帧，用来核对 8×15 裁帧是否对齐）。exe 是 WIN32 子系统，终端里看不到 `qInfo()` / 错误文案，所以命令行模式必须给 `--out`。
-- `--menu-shot <png>`（把 FluentUI 右键菜单渲染成图片）**不能用 offscreen**：offscreen 平台没有中文字体回退，菜单项全部渲染成方框；字形图标倒是正常（`FluIconUtils` 自己加载了 Segoe Fluent Icons）。用默认平台跑，菜单会闪一下再退出。实测 Light 主题下圆角、分隔线、子菜单箭头、勾选行高亮都能出来。
+- `--menu-shot <png>`（把 FluentUI 右键菜单渲染成图片）**不能用 offscreen**：offscreen 平台没有中文字体回退，菜单项全部渲染成方框；字形图标倒是正常（`FluIconUtils` 自己加载了 Segoe Fluent Icons）。用默认平台跑，菜单会闪一下再退出。实测 Light 主题（`FluRoundMenu`）：圆角面板、分隔线、行左侧字形都能出来；勾选态本来就没有 indicator，所以画面里是字形而不是对勾。注意 `grab()` 只拍到控件自身，`FluRoundMenu` 的外投影在布局边距里、属于另一个层的绘制，截图里看不出来。
 - 编译成功的判据是 `build\bin\Debug\aigirls-garden.exe` 存在且 `--dump-frame` 退出码为 0；只看 cmake 输出不够。
