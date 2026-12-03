@@ -3,12 +3,10 @@
 #include <QAction>
 #include <QApplication>
 #include <QContextMenuEvent>
-#include <QGuiApplication>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPixmap>
-#include <QScreen>
 #include <QTimer>
 
 #include <algorithm>
@@ -17,47 +15,36 @@
 #include "ActionLibrary.h"
 #include "FluAction.h"
 #include "FluDef.h"
-#include "FluMenuAniType.h"
-#include "FluRoundMenu.h"
+#include "FluPMenu.h"
 
 namespace {
 
-// QGuiApplication has no availableGeometry(); ask the screen the pet lives on.
-QRect availableScreenRect(const QWidget* widget)
-{
-    QScreen* target = widget->screen();
-    if (target == nullptr) {
-        target = QGuiApplication::primaryScreen();
-    }
-    return target ? target->availableGeometry() : QRect();
-}
-
-// FluRoundMenu::exec() is non-blocking and never flips the popup above the cursor,
-// so pull the anchor point back until the whole popup (its layout reserves the
-// side and lower margins for the drop shadow) fits inside the available geometry.
-QPoint clampToScreen(const QPoint& pos, const QSize& size, const QRect& available)
-{
-    if (!available.isValid()) {
-        return pos;
-    }
-    QPoint clamped = pos;
-    clamped.setX(qMin(clamped.x(), available.right() - size.width()));
-    clamped.setY(qMin(clamped.y(), available.bottom() - size.height()));
-    clamped.setX(qMax(clamped.x(), available.left()));
-    clamped.setY(qMax(clamped.y(), available.top()));
-    return clamped;
-}
-
-// FluRoundMenu renders no check state at all (neither FluRoundMenu.qss nor its
-// delegates look at QAction::isChecked), so the active entry is marked with a
-// CheckMark glyph. The delegate only reserves the icon column when some action of
-// that menu owns an icon, so every entry starts with this transparent placeholder
-// instead: marking an item then cannot shift the labels of its siblings.
+// FluPMenuStyle draws no check indicator at all (its CE_MenuItem handler looks at
+// neither checkState nor QAction::isChecked), so the active entry keeps being
+// marked with a CheckMark glyph. The style only reserves the icon column once some
+// action of that menu owns an icon (hasChildIcon()), so every entry starts with
+// this transparent placeholder instead: marking an item then cannot shift the
+// labels of its siblings.
 QIcon markPlaceholder(const QSize& iconSize)
 {
     QPixmap pixmap(iconSize);
     pixmap.fill(Qt::transparent);
     return QIcon(pixmap);
+}
+
+// Submenu row. QMenu::addMenu() would use the child's menuAction(), a plain
+// QAction whose icon is frozen at whatever theme was active when it was built;
+// attaching the child menu to a FluAction instead puts the row glyph on the same
+// theme-refresh path as every other entry. QMenu treats an action with a menu
+// attached as a submenu trigger, which is exactly what its own menuAction() is.
+FluAction* submenuRow(QWidget* owner, FluPMenu* subMenu, const QString& title, FluAwesomeType icon)
+{
+    // The text-only ctor leaves the action without an icon, which is what the
+    // category rows want: a glyph there would shift every sibling's label.
+    FluAction* row = icon == FluAwesomeType::None ? new FluAction(title, owner)
+                                                  : new FluAction(icon, title, owner);
+    row->setMenu(subMenu);
+    return row;
 }
 
 void setMenuMark(FluAction* item, bool active, const QIcon& placeholder)
@@ -198,45 +185,42 @@ void PetWindow::mouseReleaseEvent(QMouseEvent* event)
     QWidget::mouseReleaseEvent(event);
 }
 
-FluRoundMenu* PetWindow::ensureMenu()
+FluPMenu* PetWindow::ensureMenu()
 {
     if (menu_) {
         refreshChecks();
         return menu_;
     }
 
-    menu_ = new FluRoundMenu(QString(), FluAwesomeType::None, this);
-    // FluRoundMenuView starts with m_maxVisibleItem = -1, i.e. no cap at all, which
-    // would let the 106 actions blow the popup up past the screen height.
-    menu_->setMaxVisibleItems(15);
-    // The popup takes the foreground when it opens; bring the sprite back once it is
-    // dismissed. Note closed() only fires from QMenu::close(), so the explicit
-    // raise() after exec() covers a dismissal done through hide().
-    connect(menu_, &FluRoundMenu::closed, this, &PetWindow::raise);
+    menu_ = new FluPMenu(this);
+    // The popup takes the foreground while it is open; put the sprite back on top
+    // once it goes away. aboutToHide() also covers the dismissal paths that do not
+    // come back through the blocking exec().
+    connect(menu_, &QMenu::aboutToHide, this, &PetWindow::raise);
 
-    // Play / pause. The glyph doubles as the state indicator, because there is no
-    // check indicator to fall back on in this menu.
+    // Play / pause. The glyph doubles as the state indicator, because FluPMenuStyle
+    // draws no check indicator.
     playToggle_ = new FluAction(FluAwesomeType::Pause, QStringLiteral("暂停动画"), menu_);
     menu_->addAction(playToggle_);
     connect(playToggle_, &QAction::triggered, this, [this] { setPlaying(!playing_); });
 
     menu_->addSeparator();
 
-    // Action switching: one submenu per manifest category. Submenus have to be
-    // FluRoundMenu objects (FluRoundMenu::addMenu builds a FluSubMenuItemWidget for
-    // them) and every entry has to be a FluAction, because addAction() casts the
-    // QAction* it is handed to FluAction* without checking.
+    // Action switching: one submenu per manifest category. A submenu row is built as
+    // a FluAction carrying the child menu through QAction::setMenu() -- exactly what
+    // QMenu::addMenu() does internally with menuAction() -- because that keeps the
+    // row's glyph on the theme-refreshed FluIconUtils path instead of a plain QAction.
+    const QSize iconSize(menu_->getMenuItemIconWH(), menu_->getMenuItemIconWH());
     if (library_ && !library_->actions().isEmpty()) {
-        const QSize iconSize = menu_->getView()->iconSize();
-        FluRoundMenu* actionsMenu = new FluRoundMenu(QStringLiteral("切换动作"), FluAwesomeType::MapLayers, menu_);
+        FluPMenu* actionsMenu = new FluPMenu(QStringLiteral("切换动作"), menu_);
+        menu_->addAction(submenuRow(menu_, actionsMenu, QStringLiteral("切换动作"), FluAwesomeType::MapLayers));
         for (const PetAction& action : library_->actions()) {
-            FluRoundMenu* category = categoryMenus_.value(action.category, nullptr);
+            FluPMenu* category = categoryMenus_.value(action.category, nullptr);
             if (!category) {
-                category = new FluRoundMenu(action.category, FluAwesomeType::None, actionsMenu);
-                category->setMaxVisibleItems(15);
+                category = new FluPMenu(action.category, actionsMenu);
                 categoryMenus_.insert(action.category, category);
                 categoryOrder_.append(action.category);
-                actionsMenu->addMenu(category);
+                actionsMenu->addAction(submenuRow(actionsMenu, category, action.category, FluAwesomeType::None));
             }
             FluAction* item = new FluAction(action.id, category);
             item->setData(action.file);
@@ -245,22 +229,19 @@ FluRoundMenu* PetWindow::ensureMenu()
             actionItems_.insert(action.file, item);
             connect(item, &QAction::triggered, this, [this, file = action.file] { switchAction(file); });
         }
-        menu_->addMenu(actionsMenu);
     }
 
     // Size presets.
-    FluRoundMenu* sizeMenu = new FluRoundMenu(QStringLiteral("大小"), FluAwesomeType::Zoom, menu_);
-    sizeMenu->setMaxVisibleItems(15);
-    const QSize sizeIconSize = sizeMenu->getView()->iconSize();
+    FluPMenu* sizeMenu = new FluPMenu(QStringLiteral("大小"), menu_);
+    menu_->addAction(submenuRow(menu_, sizeMenu, QStringLiteral("大小"), FluAwesomeType::Zoom));
     for (qreal scale : sizeValues_) {
         FluAction* item = new FluAction(QStringLiteral("%1%").arg(int(qRound(scale * 100.0))), sizeMenu);
         item->setData(scale);
-        item->setIcon(markPlaceholder(sizeIconSize));
+        item->setIcon(markPlaceholder(iconSize));
         sizeMenu->addAction(item);
         sizeItems_.append(item);
         connect(item, &QAction::triggered, this, [this, scale] { setDisplayScale(scale); });
     }
-    menu_->addMenu(sizeMenu);
 
     // Always-on-top can be turned off so the pet hides behind working windows. Its
     // state is shown by the glyph, so the action stays non-checkable.
@@ -283,7 +264,10 @@ void PetWindow::refreshChecks()
     if (!menu_) {
         return;
     }
-    const QIcon placeholder = markPlaceholder(menu_->getView()->iconSize());
+    // FluPMenu has no view widget to ask; the style owns the icon metric and the
+    // QSS sets it to 20, which is also its default.
+    const int iconWH = menu_->getMenuItemIconWH();
+    const QIcon placeholder = markPlaceholder(QSize(iconWH, iconWH));
     if (playToggle_) {
         playToggle_->setText(playing_ ? QStringLiteral("暂停动画") : QStringLiteral("继续动画"));
         // setAwesomeType() re-renders the glyph for the active theme.
@@ -350,7 +334,7 @@ void PetWindow::setTopmost(bool topmost)
 
 bool PetWindow::captureMenuTo(const QString& path)
 {
-    FluRoundMenu* menu = ensureMenu();
+    FluPMenu* menu = ensureMenu();
     menu->show();
     menu->adjustSize();
     const QPixmap pixmap = menu->grab();
@@ -369,14 +353,14 @@ bool PetWindow::captureMenuTo(const QString& path)
 
 void PetWindow::contextMenuEvent(QContextMenuEvent* event)
 {
-    FluRoundMenu* menu = ensureMenu();
+    FluPMenu* menu = ensureMenu();
     // QContextMenuEvent is not a QSinglePointEvent: map its widget-local
     // position to global coordinates instead.
-    // FluRoundMenu::exec() shadows QMenu::exec(): it does not block and never flips
-    // the popup near the screen edge, so clamp here. The menu size is final because
-    // every addAction()/addMenu() already ran adjustSize().
-    const QPoint pos = clampToScreen(mapToGlobal(event->pos()), menu->size(), availableScreenRect(this));
-    menu->exec(pos, true, FluMenuAniType::dropDown);
+    // This is QMenu::exec(): it blocks and runs its own adjustPosition(), which is
+    // what keeps the popup on screen near the edges -- the manual clamp the
+    // FluRoundMenu path needed is gone. aboutToHide() already raised the sprite, the
+    // explicit call covers the paths that signal does not fire on.
+    menu->exec(mapToGlobal(event->pos()));
     raise();
 }
 

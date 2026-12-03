@@ -95,7 +95,7 @@ void prepareFluentUiResources()
     // needs and use whichever prefix exists. When USE_QRC is off neither exists
     // and the upstream filesystem default is left untouched.
     const QStringList candidates{QStringLiteral(":/stylesheet/"), QStringLiteral(":/StyleSheet/")};
-    const QString marker = QStringLiteral("light/FluRoundMenu.qss");
+    const QString marker = QStringLiteral("light/FluPMenu.qss");
     for (const QString& dir : candidates) {
         if (QFile::exists(dir + marker)) {
             FluStyleSheetUtils::getUtils()->setStyleSheetDir(dir);
