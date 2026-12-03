@@ -20,7 +20,7 @@ Q版Ai娘花园，在桌面上组建自己的ai娘花园。
 
 以 submodule 形式固定在 `3rdparty/FluentUI`，当前指向 `58902dd1`（`1.0.9-26-g58902dd1`）。
 
-> 应用层已引入 FluentUI：右键菜单使用 `FluMenu` / `FluAction`，因此同时链接 `FluentUI::Controls` 与 `FluentUI::Utils`（代码直接使用 `FluStyleSheetUtils` 等工具类）；精灵窗本身仍是原生 `QWidget`，主题切换能力按需接入。
+> 应用层已引入 FluentUI：右键菜单使用 `FluPMenu` / `FluAction`，因此同时链接 `FluentUI::Controls` 与 `FluentUI::Utils`（代码直接使用 `FluStyleSheetUtils` 等工具类）；精灵窗本身仍是原生 `QWidget`，主题切换能力按需接入。
 
 通过 `add_subdirectory` 源码集成，链接别名：
 
@@ -54,7 +54,7 @@ add_subdirectory(3rdparty/FluentUI EXCLUDE_FROM_ALL)
 .
 ├── 3rdparty/FluentUI/     # submodule：Qt Fluent 组件库
 ├── src/                   # 应用源代码（桌宠窗口 / 精灵图播放 / 动作清单解析）
-├── CMakeLists.txt         # 应用层构建（Qt6 Widgets，暂未链接 FluentUI）
+├── CMakeLists.txt         # 应用层构建（Qt6 Widgets + FluentUI::Controls / FluentUI::Utils）
 ├── i18n/                  # 国际化翻译 .ts / .qm（暂空，仅 .gitkeep 占位）
 ├── stylesheet/            # 应用 QSS 样式表（暂空，仅 .gitkeep 占位）
 ├── res/pets/qwen/         # 通义千问娘动作包（106 个 WebP 精灵图）
@@ -62,7 +62,9 @@ add_subdirectory(3rdparty/FluentUI EXCLUDE_FROM_ALL)
 │   ├── name-map.json      # 中文动作 id → 英文文件名 slug
 │   └── ATTRIBUTION.md     # 素材署名
 ├── scripts/
-│   └── fetch_pet_anims.py # 动作包抓取脚本（Python 3 标准库）
+│   ├── fetch_pet_anims.py # 动作包抓取脚本（Python 3 标准库）
+│   └── package.ps1        # Windows 发布打包（windeployqt + MSVC 运行库 + 自包含校验）
+├── RELEASE-NOTES.txt      # 随产物分发的发布与许可说明
 └── .gitattributes         # *.webp binary
 ```
 
@@ -77,14 +79,14 @@ $env:PATH = "C:\Qt\6.9.0\msvc2022_64\bin;$env:PATH"   # 否则 Qt DLL 找不到
 build\bin\Debug\aigirls-garden.exe
 ```
 
-默认在屏幕右下角显示通义千问娘的「螃蟹走路」动作：左键拖动、右键呼出 FluentUI 风格菜单（暂停动画 / 切换动作 / 大小 / 始终置顶 / 退出应用，动作按清单里的分类分子菜单）、`Esc` 关闭、`空格` 暂停或继续。
+默认在屏幕右下角显示通义千问娘的动作：左键拖动、右键呼出 FluentUI 风格菜单（暂停动画 / 切换动作 / 大小 / 始终置顶 / 退出应用，动作按清单里的分类分子菜单）、`Esc` 关闭、`空格` 暂停或继续。不指定 `--action` 时开场动作由 `src/Behavior.cpp` 的时节表决定（例如隆冬为「隆冬堆雪人」），显式指定 `--action` 一律优先。
 
 命令行参数：
 
 | 参数 | 说明 |
 | --- | --- |
 | `--pack <id>` | 动作包，默认 `qwen` |
-| `--action <slug 或中文名>` | 动作，默认 `move-crab-walk`（螃蟹走路） |
+| `--action <slug 或中文名>` | 动作；未指定时由 `src/Behavior.cpp` 的时节表决定开场动作（无匹配时节才回落到 `move-crab-walk` 螃蟹走路），显式指定一律优先 |
 | `--scale <0..1>` | 显示尺寸比例，默认 `0.32` |
 | `--decode-scale <0..1>` | 解码缩放，默认 `0.5`（越小越省内存） |
 | `--res-dir <path>` | 覆盖资源根目录（默认取可执行文件旁的 `res`） |
