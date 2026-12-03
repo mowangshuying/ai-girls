@@ -20,7 +20,7 @@ Q版Ai娘花园，在桌面上组建自己的ai娘花园。
 
 以 submodule 形式固定在 `3rdparty/FluentUI`，当前指向 `58902dd1`（`1.0.9-26-g58902dd1`）。
 
-> 当前应用层（`src/`）只链接 `Qt6::Widgets`，**尚未**引入 FluentUI；下面的集成方式是子模块自身的用法说明。
+> 应用层已引入 FluentUI：右键菜单使用 `FluMenu` / `FluAction`，因此同时链接 `FluentUI::Controls` 与 `FluentUI::Utils`（代码直接使用 `FluStyleSheetUtils` 等工具类）；精灵窗本身仍是原生 `QWidget`，主题切换能力按需接入。
 
 通过 `add_subdirectory` 源码集成，链接别名：
 
@@ -41,8 +41,10 @@ Q版Ai娘花园，在桌面上组建自己的ai娘花园。
 ```cmake
 set(BUILD_GALLERY OFF)          # FluentUI 的 Gallery demo
 set(BUILD_PYTHON_BINDINGS OFF)   # PySide6 / Shiboken 绑定
-add_subdirectory(3rdparty/FluentUI)
+add_subdirectory(3rdparty/FluentUI EXCLUDE_FROM_ALL)
 ```
+
+> 它的 `examples` 目录没有构建开关，`EXCLUDE_FROM_ALL` 只是不让它进默认目标；编译本项目时请显式指定目标：`cmake --build build --config Debug --target aigirls-garden`。
 
 > FluentUI 自身另有 `3rdparty`：framelesshelper、qwindowkit、qscintilla、qrcode、cmark、Qt-Advanced-Docking-System，全部以源码方式参与构建。
 
@@ -69,13 +71,13 @@ add_subdirectory(3rdparty/FluentUI)
 ```powershell
 $cmake = 'C:\Qt\Tools\CMake_64\bin\cmake.exe'
 & $cmake -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH=C:/Qt/6.9.0/msvc2022_64
-& $cmake --build build --config Debug
+& $cmake --build build --config Debug --target aigirls-garden
 
 $env:PATH = "C:\Qt\6.9.0\msvc2022_64\bin;$env:PATH"   # 否则 Qt DLL 找不到
 build\bin\Debug\aigirls-garden.exe
 ```
 
-默认在屏幕右下角显示通义千问娘的「螃蟹走路」动作：左键拖动、右键菜单（暂停 / 大小 / 退出）、`Esc` 关闭、`空格` 暂停或继续。
+默认在屏幕右下角显示通义千问娘的「螃蟹走路」动作：左键拖动、右键呼出 FluentUI 风格菜单（暂停动画 / 切换动作 / 大小 / 始终置顶 / 退出应用，动作按清单里的分类分子菜单）、`Esc` 关闭、`空格` 暂停或继续。
 
 命令行参数：
 
@@ -88,6 +90,7 @@ build\bin\Debug\aigirls-garden.exe
 | `--res-dir <path>` | 覆盖资源根目录（默认取可执行文件旁的 `res`） |
 | `--list-actions` | 列出清单里全部动作后退出 |
 | `--dump-frame <N> --out <png>` | 导出单帧 PNG，用于核对裁帧对齐 |
+| `--menu-shot <png>` | 把右键菜单渲染成 PNG 后退出，用于核对菜单样式与图标 |
 
 ## 美术资源
 
@@ -109,5 +112,5 @@ build\bin\Debug\aigirls-garden.exe
 
 ## 授权与合规
 
-- **FluentUI：LGPL v2.1**。其 `FluentUI::Controls` / `FluentUI::Utils` 均为 **STATIC** 目标，且 `controls` 以 PUBLIC 方式链接 **qscintilla（GPL v3）** 与 **Qt-Advanced-Docking-System（LGPL v2.1）**；静态链接会把这两个依赖的许可证带进最终产物，发布前必须确认是否可接受。
+- **FluentUI：LGPL v2.1**。其 `FluentUI::Controls` / `FluentUI::Utils` 均为 **STATIC** 目标，且 `controls` 以 PUBLIC 方式链接 **qscintilla（GPL v3）** 与 **Qt-Advanced-Docking-System（LGPL v2.1）**。本项目**已确定静态链接** `FluentUI::Controls`，因此这两个依赖的许可证会随产物一起传播：只能以非商业形态分发，发布时需随附各自的许可证文本与获取源码的途径。
 - **动作包素材：禁止商用，且必须保留署名**（上游 `dsh-pet`、`hunmer/aboutme-pets`，详见 `res/pets/qwen/ATTRIBUTION.md`）。项目不得以收费或商业分发形态发布。
