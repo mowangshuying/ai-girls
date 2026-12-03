@@ -2,6 +2,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QCloseEvent>
 #include <QContextMenuEvent>
 #include <QElapsedTimer>
 #include <QKeyEvent>
@@ -10,6 +11,7 @@
 #include <QPixmap>
 #include <QGuiApplication>
 #include <QRandomGenerator>
+#include <QSettings>
 #include <QScreen>
 #include <QSystemTrayIcon>
 #include <QTimer>
@@ -148,6 +150,52 @@ PetWindow::~PetWindow()
     // The worker captures this pointer to report back, so the window may not
     // finish destructing while a decode is still running.
     decodePool_.waitForDone();
+}
+
+namespace {
+
+// A saved position from a monitor that has since been unplugged would put the
+// sprite where nobody can click it, which is the exact failure the tray exists to
+// recover from -- so the persisted spot is only honoured if some screen still has
+// room for the window there.
+bool reachableOnSomeScreen(const QPoint& topLeft, const QSize& size)
+{
+    const QRect rect(topLeft, size);
+    const auto screens = QGuiApplication::screens();
+    for (QScreen* screen : screens) {
+        if (screen->availableGeometry().intersects(rect)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+}
+
+void PetWindow::restoreState()
+{
+    QSettings settings;
+    const bool topmost = settings.value(QLatin1String(petsettings::kTopmost), true).toBool();
+    if (topmost != topmost_) {
+        setTopmost(topmost);
+    }
+
+    const QPoint saved = settings.value(QLatin1String(petsettings::kWindowPos)).toPoint();
+    if (!saved.isNull() && reachableOnSomeScreen(saved, size())) {
+        move(saved);
+        return;
+    }
+    // Sit the pet near the bottom-right of the work area so it is easy to spot.
+    const QRect available = QGuiApplication::primaryScreen()->availableGeometry();
+    move(available.right() - width() - 64, available.bottom() - height() - 64);
+}
+
+void PetWindow::saveState() const
+{
+    QSettings settings;
+    settings.setValue(QLatin1String(petsettings::kWindowPos), pos());
+    settings.setValue(QLatin1String(petsettings::kDisplayScale), displayScale_);
+    settings.setValue(QLatin1String(petsettings::kTopmost), topmost_);
 }
 
 QIcon PetWindow::trayIconFor(const SpriteSheet& sheet)
@@ -483,6 +531,7 @@ void PetWindow::setDisplayScale(qreal displayScale)
     move(bottom.x() - width() / 2, bottom.y() - height());
     refreshChecks();
     update();
+    saveState();
 }
 
 QSize PetWindow::displaySize() const
@@ -566,6 +615,9 @@ void PetWindow::mouseReleaseEvent(QMouseEvent* event)
         // Let go of the drag reaction; the base action takes the stage back.
         endOverride();
         restartIdleCountdown();
+        // Only on release: saving per move event would hammer the registry for a
+        // position that is still changing.
+        saveState();
         event->accept();
         return;
     }
@@ -695,6 +747,12 @@ void PetWindow::switchAction(const QString& key)
 }
 
 
+void PetWindow::closeEvent(QCloseEvent* event)
+{
+    saveState();
+    QWidget::closeEvent(event);
+}
+
 void PetWindow::setTopmost(bool topmost)
 {
     if (topmost_ == topmost) {
@@ -714,7 +772,8 @@ void PetWindow::setTopmost(bool topmost)
         show();
     }
     // The glyph is the only state indicator this menu has.
-    refreshChecks();
+    refreshChecks();    saveState();
+
 }
 
 bool PetWindow::captureMenuTo(const QString& path)

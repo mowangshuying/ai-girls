@@ -16,6 +16,15 @@ class FluPMenu;
 class QTimer;
 class QSystemTrayIcon;
 
+// QSettings keys shared between main() and PetWindow: main() must read the
+// scale before any window exists, so the two sides cannot own separate copies
+// of the key names.
+namespace petsettings {
+inline constexpr char kDisplayScale[] = "displayScale";
+inline constexpr char kWindowPos[] = "windowPos";
+inline constexpr char kTopmost[] = "topmost";
+}
+
 // The pet: a borderless, transparent, always-on-top sprite window.
 //
 // The sprite itself stays a plain QWidget so the character is not tied to any
@@ -41,6 +50,14 @@ public:
     // without a screen capture.
     bool captureMenuTo(const QString& path);
 
+    // Session state that outlives a run. restoreState() applies the saved position
+    // and topmost flag, falling back to the documented bottom-right spot when
+    // nothing was saved or the saved spot is no longer on any screen; saveState()
+    // is called on every change rather than only at exit, so a crash or a kill
+    // from the tray still keeps the last settled state.
+    void restoreState();
+    void saveState() const;
+
 protected:
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
@@ -48,6 +65,7 @@ protected:
     void mouseReleaseEvent(QMouseEvent* event) override;
     void contextMenuEvent(QContextMenuEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
+    void closeEvent(QCloseEvent* event) override;
 
 private slots:
     void onTick();

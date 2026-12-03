@@ -4,10 +4,13 @@
 #include <QDate>
 #include <QDebug>
 #include <QDir>
+#include <QLockFile>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QScreen>
+#include <QSettings>
+#include <QStandardPaths>
 #include <QStringList>
 #include <QTextStream>
 #include <QtGlobal>
@@ -224,10 +227,27 @@ int main(int argc, char** argv)
         return 0;
     }
 
-    PetWindow window(sheet, &library, parser.value(scaleOption).toDouble(), parser.value(decodeOption).toDouble());
-    // Sit the pet near the bottom-right of the work area so it is easy to spot.
-    const QRect available = QGuiApplication::primaryScreen()->availableGeometry();
-    window.move(available.right() - window.width() - 64, available.bottom() - window.height() - 64);
+    // A second instance would stack its sprite exactly on the first and both
+    // would write the same settings, so refuse. --menu-shot stays exempt: it is a
+    // self-check that must remain runnable while the pet is on screen.
+    QLockFile instanceLock(QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
+                                .filePath(QStringLiteral("ai-girls-garden.lock")));
+    if (!parser.isSet(menuShotOption) && !instanceLock.tryLock(0)) {
+        qWarning().noquote() << QStringLiteral("已有一个 AI 娘花园在运行，本次启动取消。");
+        return 4;
+    }
+
+    // An explicit --scale always wins; otherwise the size the user last settled on
+    // is restored. The read happens here because the scale is a constructor
+    // argument, before any window exists to ask.
+    qreal displayScale = parser.value(scaleOption).toDouble();
+    if (!parser.isSet(scaleOption)) {
+        QSettings settings;
+        displayScale = settings.value(QLatin1String(petsettings::kDisplayScale), displayScale).toReal();
+    }
+
+    PetWindow window(sheet, &library, displayScale, parser.value(decodeOption).toDouble());
+    window.restoreState();
     window.show();
 
     // Verification mode: render the FluentUI context menu to a PNG so its QSS,
