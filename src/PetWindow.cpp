@@ -7,6 +7,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPixmap>
+#include <QRandomGenerator>
 #include <QTimer>
 
 #include <algorithm>
@@ -18,6 +19,16 @@
 #include "FluPMenu.h"
 
 namespace {
+
+// A decoded sheet is ~26 MB at the default decode scale, and the drag cycle
+// bounces between exactly two of them (base + drag reaction), so a cache that
+// pins the base and the one on screen is enough; no LRU bookkeeping.
+constexpr int kCacheCapacity = 3;
+
+// How long the pet may sit untouched before it starts doing something by
+// itself. Randomised so it does not look like a metronome.
+constexpr int kIdleDelayMinMs = 45000;
+constexpr int kIdleDelayMaxMs = 90000;
 
 // FluPMenuStyle draws no check indicator at all (its CE_MenuItem handler looks at
 // neither checkState nor QAction::isChecked), so the active entry keeps being
@@ -83,17 +94,126 @@ PetWindow::PetWindow(const SpriteSheet& sheet, const ActionLibrary* library, qre
 
     sizeValues_ = {0.20, 0.26, 0.32, 0.42, 0.55};
 
+    // The sheet handed in by main() is the looping base; overrides only borrow
+    // the stage. Seed the cache with it so the first hand-back does not decode.
+    baseFile_ = sheet_.action().file;
+    sheetCache_.insert(baseFile_, sheet_);
+    cacheOrder_.append(baseFile_);
+    collectBehaviourActions();
+
+    // One-shot countdown that keeps re-arming itself: untouched for a while, the
+    // pet does something by itself, then the countdown starts over.
+    idleTimer_ = new QTimer(this);
+    idleTimer_->setSingleShot(true);
+    connect(idleTimer_, &QTimer::timeout, this, [this] {
+        // QMenu::exec() runs a nested event loop, so this can fire while the
+        // context menu is open; swapping the animation behind it would surprise.
+        if (!playing_ || dragging_ || !overrideFile_.isEmpty() || (menu_ && menu_->isVisible())) {
+            restartIdleCountdown();
+            return;
+        }
+        QStringList pool;
+        for (const QString& file : idlePool_) {
+            if (file != baseFile_) {
+                pool.append(file);
+            }
+        }
+        if (!pool.isEmpty()) {
+            const int index = int(QRandomGenerator::global()->bounded(int(pool.size())));
+            playOverride(pool.at(index), false);
+        }
+        restartIdleCountdown();
+    });
+    restartIdleCountdown();
+
     resize(displaySize());
     if (sheet_.frameCount() > 1) {
         timer_->start(qMax(1, 1000 / qMax(1, sheet_.action().fps)));
     }
 }
 
-void PetWindow::setSheet(const SpriteSheet& sheet)
+void PetWindow::collectBehaviourActions()
+{
+    if (!library_) {
+        return;
+    }
+    for (const PetAction& action : library_->actions()) {
+        // The slug prefixes are the manifest's own grouping: exactly one drag
+        // reaction and eight idle bits, and they survive a category rename.
+        if (action.file.startsWith(QLatin1String("drag-"))) {
+            dragFile_ = action.file;
+        } else if (action.file.startsWith(QLatin1String("idle-"))) {
+            idlePool_.append(action.file);
+        }
+    }
+}
+
+void PetWindow::restartIdleCountdown()
+{
+    if (!idleTimer_) {
+        return;
+    }
+    const int span = kIdleDelayMaxMs - kIdleDelayMinMs;
+    idleTimer_->start(kIdleDelayMinMs + int(QRandomGenerator::global()->bounded(span + 1)));
+}
+
+bool PetWindow::loadCached(const QString& file, SpriteSheet* out, QString* error)
+{
+    if (!library_) {
+        if (error) {
+            *error = QStringLiteral("没有动作包清单");
+        }
+        return false;
+    }
+    const PetAction* action = library_->find(file);
+    if (!action) {
+        if (error) {
+            *error = QStringLiteral("动作清单里找不到：%1").arg(file);
+        }
+        return false;
+    }
+
+    const auto cached = sheetCache_.constFind(action->file);
+    if (cached != sheetCache_.constEnd()) {
+        *out = cached.value();
+        return true;
+    }
+
+    SpriteSheet sheet;
+    if (!sheet.load(*action, decodeScale_, error)) {
+        return false;
+    }
+    sheetCache_.insert(action->file, sheet);
+    cacheOrder_.append(action->file);
+
+    // Each entry pins roughly 26 MB of pixels, so drop the oldest sheet that is
+    // neither the base nor the one on screen; when everything left is pinned,
+    // stop instead of thrashing the two sheets the layers keep bouncing between.
+    while (cacheOrder_.size() > kCacheCapacity) {
+        bool dropped = false;
+        for (int i = 0; i < cacheOrder_.size(); ++i) {
+            const QString candidate = cacheOrder_.at(i);
+            if (candidate == baseFile_ || candidate == sheet_.action().file) {
+                continue;
+            }
+            sheetCache_.remove(candidate);
+            cacheOrder_.removeAt(i);
+            dropped = true;
+            break;
+        }
+        if (!dropped) {
+            break;
+        }
+    }
+
+    *out = sheet;
+    return true;
+}
+
+void PetWindow::applySheet(const SpriteSheet& sheet)
 {
     sheet_ = sheet;
     frame_ = 0;
-    setWindowTitle(sheet_.action().id);
     resize(displaySize());
     timer_->setInterval(qMax(1, 1000 / qMax(1, sheet_.action().fps)));
     // Respecting the current play state keeps a paused pet from resuming on its own.
@@ -103,8 +223,63 @@ void PetWindow::setSheet(const SpriteSheet& sheet)
         timer_->stop();
     }
     update();
-    // The CheckMark marker has to follow the newly loaded action.
+}
+
+void PetWindow::playOverride(const QString& file, bool loopUntilStopped)
+{
+    if (file.isEmpty() || !library_ || !playing_) {
+        return;
+    }
+    SpriteSheet sheet;
+    QString error;
+    if (!loadCached(file, &sheet, &error)) {
+        qWarning().noquote() << QStringLiteral("行为动作加载失败：%1").arg(error);
+        return;
+    }
+    if (sheet.action().file == sheet_.action().file) {
+        return;
+    }
+    overrideFile_ = sheet.action().file;
+    overrideLoops_ = loopUntilStopped;
+    // The window title stays on the base action: an idle bit borrowing the stage
+    // is not something the user asked for and should not rename the pet.
+    applySheet(sheet);
+    qInfo().noquote() << QStringLiteral("临时动作：%1（%2）").arg(sheet.action().id, sheet.action().file);
+}
+
+void PetWindow::endOverride()
+{
+    if (overrideFile_.isEmpty()) {
+        return;
+    }
+    overrideFile_.clear();
+    overrideLoops_ = false;
+    SpriteSheet sheet;
+    QString error;
+    if (loadCached(baseFile_, &sheet, &error)) {
+        applySheet(sheet);
+        qInfo().noquote() << QStringLiteral("回到基础动作：%1（%2）").arg(sheet.action().id, sheet.action().file);
+    } else {
+        qWarning().noquote() << QStringLiteral("回到基础动作失败：%1").arg(error);
+    }
+}
+
+void PetWindow::setSheet(const SpriteSheet& sheet)
+{
+    // An explicit sheet is the looping base: it drops any behaviour override that
+    // was borrowing the stage, becomes the window title, and is what the menu
+    // marks, because the user asked for this action and not for the idle bit.
+    baseFile_ = sheet.action().file;
+    overrideFile_.clear();
+    overrideLoops_ = false;
+    if (!sheetCache_.contains(baseFile_)) {
+        sheetCache_.insert(baseFile_, sheet);
+        cacheOrder_.append(baseFile_);
+    }
+    setWindowTitle(sheet.action().id);
+    applySheet(sheet);
     refreshChecks();
+    restartIdleCountdown();
 }
 
 void PetWindow::setDisplayScale(qreal displayScale)
@@ -131,18 +306,31 @@ void PetWindow::onTick()
     if (count <= 0) {
         return;
     }
-    frame_ = (frame_ + 1) % count;
+    const int next = (frame_ + 1) % count;
+    // A one-shot behaviour bit gives the stage back after exactly one loop. The
+    // base action and the drag reaction (overrideLoops_) keep looping instead.
+    if (next == 0 && !overrideFile_.isEmpty() && !overrideLoops_) {
+        endOverride();
+        return;
+    }
+    frame_ = next;
     update();
 }
 
 void PetWindow::setPlaying(bool playing)
 {
+    // Pausing hands the stage back first, so the frozen frame is the action the
+    // user chose rather than whatever idle bit happened to be mid-cycle.
+    if (!playing) {
+        endOverride();
+    }
     playing_ = playing;
     if (playing_ && sheet_.frameCount() > 1) {
         timer_->start();
     } else {
         timer_->stop();
     }
+    restartIdleCountdown();
     refreshChecks();
 }
 
@@ -158,6 +346,10 @@ void PetWindow::mousePressEvent(QMouseEvent* event)
         dragging_ = true;
         dragOffset_ = event->globalPosition().toPoint() - frameGeometry().topLeft();
         setCursor(Qt::ClosedHandCursor);
+        // The manifest ships a dedicated "being dragged" reaction; loop it while
+        // the button is held and hand back to the base on release.
+        playOverride(dragFile_, true);
+        restartIdleCountdown();
         event->accept();
         return;
     }
@@ -179,6 +371,9 @@ void PetWindow::mouseReleaseEvent(QMouseEvent* event)
     if (event->button() == Qt::LeftButton) {
         dragging_ = false;
         setCursor(Qt::OpenHandCursor);
+        // Let go of the drag reaction; the base action takes the stage back.
+        endOverride();
+        restartIdleCountdown();
         event->accept();
         return;
     }
@@ -279,10 +474,10 @@ void PetWindow::refreshChecks()
     for (FluAction* item : sizeItems_) {
         setMenuMark(item, qFuzzyCompare(item->data().toDouble(), displayScale_), placeholder);
     }
-    // The marker follows the sheet that is actually loaded, which is what setSheet()
-    // changes on a successful switchAction().
+    // The marker follows the base action, never the sheet currently on screen: an
+    // idle bit or the drag reaction borrowing the stage must not move the CheckMark.
     for (auto it = actionItems_.constBegin(); it != actionItems_.constEnd(); ++it) {
-        setMenuMark(it.value(), it.key() == sheet_.action().file, placeholder);
+        setMenuMark(it.value(), it.key() == baseFile_, placeholder);
     }
 }
 
@@ -296,12 +491,17 @@ void PetWindow::switchAction(const QString& key)
         qWarning().noquote() << QStringLiteral("动作清单里找不到：%1").arg(key);
         return;
     }
-    if (action->file == sheet_.action().file) {
+    // An explicit pick becomes the new base. The comparison is against baseFile_,
+    // not the sheet on screen, which may be an idle bit that is about to be
+    // replaced anyway; picking the base again just hands the stage back.
+    if (action->file == baseFile_) {
+        endOverride();
+        restartIdleCountdown();
         return;
     }
     SpriteSheet next;
     QString error;
-    if (!next.load(*action, decodeScale_, &error)) {
+    if (!loadCached(action->file, &next, &error)) {
         // Keeping the previous sheet is better than leaving the pet blank.
         qWarning().noquote() << QStringLiteral("切换动作失败，保留当前动作：%1").arg(error);
         return;
@@ -362,10 +562,14 @@ void PetWindow::contextMenuEvent(QContextMenuEvent* event)
     // explicit call covers the paths that signal does not fire on.
     menu->exec(mapToGlobal(event->pos()));
     raise();
+    // Opening the menu counts as attention: the pet should not start an idle bit
+    // right after the user dismissed it.
+    restartIdleCountdown();
 }
 
 void PetWindow::keyPressEvent(QKeyEvent* event)
 {
+    restartIdleCountdown();
     if (event->key() == Qt::Key_Escape) {
         close();
         return;

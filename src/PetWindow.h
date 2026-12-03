@@ -56,6 +56,20 @@ private:
     FluPMenu* ensureMenu();
     void refreshChecks();
 
+    // Behaviour layers. The base action loops forever; an override (the drag
+    // reaction or a random idle bit) plays on top of it and then hands back.
+    // Precedence: explicit user choice > drag > seasonal/idle.
+    void playOverride(const QString& file, bool loopUntilStopped);
+    void endOverride();
+    void applySheet(const SpriteSheet& sheet);
+    void collectBehaviourActions();
+    void restartIdleCountdown();
+
+    // Decodes on demand but keeps the base sheet and the one on screen alive:
+    // a decoded sheet is about 26 MB at the default decode scale, and a drag
+    // cycle (override -> back to base) must not pay two full WebP decodes.
+    bool loadCached(const QString& file, SpriteSheet* out, QString* error);
+
     SpriteSheet sheet_;
     const ActionLibrary* library_ = nullptr;
     qreal decodeScale_ = 0.5;
@@ -66,6 +80,23 @@ private:
     bool dragging_ = false;
     bool topmost_ = true;
     QPoint dragOffset_;
+
+    // Behaviour layers. baseFile_ loops forever and is what the menu marks with
+    // the CheckMark glyph; overrideFile_ is a transient action (the drag reaction
+    // or a random idle bit) that hands back to the base when it finishes.
+    QString baseFile_;
+    QString overrideFile_;
+    bool overrideLoops_ = false;
+    // Decoded sheets cost about 26 MB each, so the cache is tiny and pins the two
+    // files the behaviour layers actually bounce between. QImage is implicitly
+    // shared, so handing a sheet out of the hash does not copy the pixels.
+    QHash<QString, SpriteSheet> sheetCache_;
+    QStringList cacheOrder_;
+
+    QString dragFile_;
+    QStringList idlePool_;
+    QTimer* idleTimer_ = nullptr;
+
 
     FluPMenu* menu_ = nullptr;
     FluAction* playToggle_ = nullptr;

@@ -1,6 +1,7 @@
 #include <QApplication>
 #include <QCommandLineOption>
 #include <QCommandLineParser>
+#include <QDate>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -14,6 +15,7 @@
 #include <algorithm>
 
 #include "ActionLibrary.h"
+#include "Behavior.h"
 #include "FluStyleSheetUtils.h"
 #include "PetWindow.h"
 #include "SpriteSheet.h"
@@ -168,9 +170,24 @@ int main(int argc, char** argv)
         return 0;
     }
 
-    const PetAction* action = library.find(parser.value(actionOption));
+    // Without an explicit --action the pet opens on whatever the season table owns
+    // today, so the 时节 entries are reachable without the user hunting for them.
+    // An explicit choice always wins: the user asked for a specific action.
+    QString requestedAction = parser.value(actionOption);
+    // --dump-frame is a deterministic self-check (AGENTS.md: verify the 8x15 crop
+    // math), so it must keep resolving the documented default action instead of
+    // whatever the season table happens to own today.
+    if (!parser.isSet(actionOption) && !parser.isSet(dumpOption)) {
+        const SeasonalPick seasonal = seasonalPickForDate(QDate::currentDate());
+        if (seasonal.isValid() && library.find(seasonal.slug)) {
+            qInfo().noquote() << QStringLiteral("时节动作：%1（%2）").arg(seasonal.slug, seasonal.festival);
+            requestedAction = seasonal.slug;
+        }
+    }
+
+    const PetAction* action = library.find(requestedAction);
     if (!action) {
-        qWarning().noquote() << QStringLiteral("动作包 %1 中找不到动作：%2").arg(pack, parser.value(actionOption));
+        qWarning().noquote() << QStringLiteral("动作包 %1 中找不到动作：%2").arg(pack, requestedAction);
         return 2;
     }
 

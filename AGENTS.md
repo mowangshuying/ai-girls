@@ -4,7 +4,7 @@
 
 ## 仓库现状
 
-- 应用层：根 `CMakeLists.txt` + `src/`（`main.cpp`、`ActionLibrary`、`SpriteSheet`、`PetWindow`），链接 `Qt6::Widgets` 与 `FluentUI::Controls`、`FluentUI::Utils`（只有右键菜单用 FluentUI 的 `FluPMenu`，精灵窗本身仍是原生无边框 `QWidget`）。`i18n/`、`stylesheet/` 仍是空目录（各含一个 `.gitkeep` 占位）。仍然没有测试、没有 lint、没有 CI，别去找测试命令。
+- 应用层：根 `CMakeLists.txt` + `src/`（`main.cpp`、`ActionLibrary`、`SpriteSheet`、`PetWindow`、`Behavior`），链接 `Qt6::Widgets` 与 `FluentUI::Controls`、`FluentUI::Utils`（只有右键菜单用 FluentUI 的 `FluPMenu`，精灵窗本身仍是原生无边框 `QWidget`）。播放是**两层**的（不再是"只循环用户选的那个动作"）：`baseFile_` 无限循环、是菜单 CheckMark 标记的对象和窗口标题的来源；`overrideFile_` 是临时借用舞台的一次性行为（拖拽反应 / 随机待机），播完一整轮由 `onTick()` 交还 base。优先级：用户显式选择 > 拖拽 > 时节/待机。`Behavior.cpp` 只有一张公历 `kWindows` 表，农历节日按近似区间硬编码，可手改。`i18n/`、`stylesheet/` 仍是空目录（各含一个 `.gitkeep` 占位）。仍然没有测试、没有 lint、没有 CI，别去找测试命令。
 - 唯一分支 `main`，已推送到 `origin`（github.com/mowangshuying/ai-girls-garden）并建立跟踪。历史曾为清除 Git LFS 重写过，备份与 bundle 已删除 —— 现在改写历史必须 `push --force`，禁止再做，也不要 `commit --amend` 已推送的提交。
 - 提交日志用中文：`type` / `scope` 保持英文（feat/docs/fix/refactor/chore/perf/test），`subject` 与正文写中文。这里刻意覆盖用户级 AGENTS.md 里「subject 也用英文」的要求，别改回去。一次提交只做一件事。
 - `README.md` 只写已经落地的事实：不放待办清单，也不放「将来打算怎么做」的规划性内容（构建方式、选型意图之类的 agent 指南写在本文件里）。
@@ -49,6 +49,7 @@
 - 文件名由 `name-map.json`（中文动作 id → slug）决定；该文件缺失时脚本会退回中文文件名。新增动作先补 `name-map.json`。
 - 抽查完整性：`(Get-FileHash res/pets/qwen/idle-breathing.webp).Hash` 应等于 manifest 记录的 `854fd304…91a7`。不要重压缩/转码 WebP，字节与 sha256 必须稳定。
 - 性能硬约束：单张精灵图解码后 ≈ 5120×5400 RGBA ≈ 105 MB。播放必须按需裁帧 + 懒加载 + LRU + 解码后立即缩放到显示尺寸。
+- **解码延迟是秒级，不是毫秒级，且只能用"同一动作重复操作的冷热对照"量出来。** 实测：首次拖拽（`drag-by-cursor` 未缓存）从按下到动作切换 **1609 ms**，第二次和第三次（已缓存）**21.4 / 22.7 ms**。所以自主行为一旦上线（待机随机切、拖拽来回切），缓存就不是优化项而是前置条件——`PetWindow::sheetCache_` 钉住 base 与屏上那张（容量 3），代价是常驻多约 78 MB（实测 working set 130 MB）。别用"`--dump-frame` 与 `--list-actions` 耗时相同"来推断解码便宜：那条路径两边都付了完整解码，差异全被 ~1 s 的进程启动吃掉，量不出任何东西。
 - 坑：Qt 6.9 的 WebP 插件（`qwebphandler.cpp`）**不支持** `QImageReader::ScaledSize`，缩放是 `qimagereader.cpp` 通用兜底在整张解码完成之后做的 `QImage::scaled()`。所以 `setScaledSize()` 得到的尺寸可靠，但省不掉瞬时峰值（仍会短暂占用约 105 MB）；`src/SpriteSheet.cpp` 用 `decode-scale`（默认 0.5）把常驻内存压到约 26 MB。
 - 绘制单帧只允许一次 `QPainter::drawImage(targetRect, sheet, sourceRect)`，不要 `copy()` 出每帧副本、更不要重编码 WebP。
 
@@ -95,5 +96,9 @@
 - 无测试、无 lint、无 CI。提交前至少：`git status -s` 干净 + 上面的 LFS 不变量；做过任何历史操作再补 `git fsck --full`。
 - 涉及资源或子模块的结论，以"临时目录全新克隆 + sha256 比对"为准，不要只信脚本自身的输出。
 - 应用层自检（不用截图就能验）：`$env:QT_QPA_PLATFORM = 'offscreen'` 后跑 `--list-actions`（应为 106 行）和 `--dump-frame N --out <png>`（导出单帧，用来核对 8×15 裁帧是否对齐）。exe 是 WIN32 子系统，终端里看不到 `qInfo()` / 错误文案，所以命令行模式必须给 `--out`。
+- 观测运行期 `qInfo()` 的两个坑（本项目验证自主行为时各踩一次）：
+  - **`Start-Process -RedirectStandardError` 拿不到 GUI 子系统的日志**，文件会是 0 字节，看起来像"功能没跑"。必须同时设 `$env:QT_FORCE_STDERR_LOGGING = '1'`（`QT_LOGGING_TO_CONSOLE` 已废弃，只会多打一条警告）才有内容；写出的中文按 GBK 码页落盘，读的时候要先试 UTF-8、失败再退回 cp936，否则终端乱码会误导你判断功能状态。
+  - **Qt 的 PNG 编码器不保证字节稳定**：完全相同的 `--dump-frame` 命令连跑三次得到三个不同文件哈希（大小只差几字节）。所以比对导出图**不能用 `Get-FileHash`**，要 `LockBits` 取 `Format32bppArgb` 原始像素再哈希——实测四次原始像素哈希完全一致。
+- 自主行为（拖拽反应 / 随机待机）没有现成的命令行入口，验证方法是合成一次真实拖拽：`GetWindowRect` 取宠物窗口中心，`SetCursorPos` + `mouse_event` 左键按下、分步移动、松开，然后读上面那条日志通道，应出现 `临时动作：…（drag-by-cursor.webp）` 与 `回到基础动作：…`。跑之前**必须先杀掉所有其它实例**（含 `out/dist` 里的打包产物），否则合成点击会被最顶层的另一个实例吃掉、日志写进别的句柄，表现为"三次都没反应"。待机同理：等 45–90 s 看是否轮到 `idle-*.webp`。
 - `--menu-shot <png>`（把 FluentUI 右键菜单渲染成图片）**不能用 offscreen**：offscreen 平台没有中文字体回退，菜单项全部渲染成方框；字形图标倒是正常（`FluIconUtils` 自己加载了 Segoe Fluent Icons）。用默认平台跑，菜单会闪一下再退出。实测 Light 主题（`FluPMenu`）：圆角面板、分隔线、行左侧字形、子菜单右侧 `ChevronRight` 都能出来；勾选态本来就没有 indicator，所以画面里是字形而不是对勾。`FluPMenu` 没有外投影（`WA_TranslucentBackground` + 自绘圆角），所以 `grab()` 拍到的就是完整外观，不像 `FluRoundMenu` 那样有落在另一层的阴影拍不进截图。参考尺寸：5 项 + 2 分隔线的根菜单约 142x168。
 - 编译成功的判据是 `build\bin\Debug\aigirls-garden.exe` 存在且 `--dump-frame` 退出码为 0；只看 cmake 输出不够。

@@ -32,6 +32,7 @@ qt_add_executable(aigirls-garden
     src/ActionLibrary.cpp
     src/SpriteSheet.cpp
     src/PetWindow.cpp
+    src/Behavior.cpp
 )
 
 set_target_properties(aigirls-garden PROPERTIES WIN32_EXECUTABLE TRUE)
