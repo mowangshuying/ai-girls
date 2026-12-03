@@ -57,8 +57,12 @@ QIcon markPlaceholder(const QSize& iconSize)
 // attached as a submenu trigger, which is exactly what its own menuAction() is.
 FluAction* submenuRow(QWidget* owner, FluPMenu* subMenu, const QString& title, FluAwesomeType icon)
 {
-    // The text-only ctor leaves the action without an icon, which is what the
-    // category rows want: a glyph there would shift every sibling's label.
+    // The text-only ctor leaves the action without an icon; callers passing None
+    // must pin the icon column themselves with a transparent placeholder (see
+    // ensureMenu). An icon-less row keeps the menu's m_hasIcon false only until
+    // the first child submenu lays out: that child's sizeFromContents travels up
+    // the style proxy chain with the child as widget, flips this menu's m_hasIcon
+    // mid-session, and the next repaint jumps every row's text by the icon column.
     FluAction* row = icon == FluAwesomeType::None ? new FluAction(title, owner)
                                                   : new FluAction(icon, title, owner);
     row->setMenu(subMenu);
@@ -703,7 +707,16 @@ FluPMenu* PetWindow::ensureMenu()
                     title = QStringLiteral("%1 · %2/%3").arg(group.first).arg(page + 1).arg(pages);
                 }
                 FluPMenu* categoryMenu = new FluPMenu(title, actionsMenu);
-                actionsMenu->addAction(submenuRow(actionsMenu, categoryMenu, title, FluAwesomeType::None));
+                FluAction* categoryRow = submenuRow(actionsMenu, categoryMenu, title, FluAwesomeType::None);
+                // Transparent placeholder, same trick as the leaf items: it pins
+                // this menu's icon column during its own first layout. Without it
+                // m_hasIcon stays false until the first category submenu lays out
+                // -- that child's sizeFromContents travels up the style proxy
+                // chain with the child as widget and flips the flag here -- and
+                // the next repaint then jumps every category label by the icon
+                // column (measured: 5 -> 27 px on first submenu hover).
+                categoryRow->setIcon(markPlaceholder(iconSize));
+                actionsMenu->addAction(categoryRow);
                 const int first = page * per;
                 const int last = qMin(first + per, total);
                 for (int i = first; i < last; ++i) {
