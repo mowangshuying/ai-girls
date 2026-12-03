@@ -10,7 +10,7 @@ Q版Ai娘花园，在桌面上组建自己的ai娘花园。
 | UI 框架 | Qt 6 Widgets | 非 QML，全部控件基于 QWidget |
 | UI 组件库 | [FluentUI](https://github.com/mowangshuying/FluentUI)（submodule） | 187+ Fluent 控件、3 套主题、2300+ 图标、无边框窗口能力 |
 | 构建 | CMake ≥ 3.20 + Visual Studio 2022 (MSVC x64) | 亦支持 Ninja |
-| 本机 Qt | `C:/Qt/6.9.0/msvc2022_64` | 另装有 5.15.2 / 6.5.1 / 6.8.1 |
+| 本机 Qt | `C:/Qt/6.9.0/msvc2022_64` | 另装有 5.15.2 / 6.5.1 / 6.11.0 |
 | 资源 | WebP 精灵图，**随仓库直接分发** | 普通 Git 对象，不使用 Git LFS |
 | 工具链 | Python 3（仅标准库） | 动作包抓取脚本 |
 | 配置 | QSettings | 窗口位置、偏好、动作包选择 |
@@ -80,9 +80,12 @@ add_subdirectory(3rdparty/FluentUI)
 
 仓库目前只包含依赖与资源，尚未创建根 `CMakeLists.txt` 与 `src/`。规划中的构建方式：
 
+普通 PowerShell 里 `cmake` / `ninja` 不在 PATH，需使用 Qt 自带的全路径，或在 VS2022 开发者命令提示符中执行：
+
 ```powershell
-cmake -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH=C:/Qt/6.9.0/msvc2022_64
-cmake --build build --config Debug
+$cmake = 'C:\Qt\Tools\CMake_64\bin\cmake.exe'   # 3.30.5
+& $cmake -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH=C:/Qt/6.9.0/msvc2022_64
+& $cmake --build build --config Debug
 ```
 
 ## 授权与合规
