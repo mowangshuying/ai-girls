@@ -4,7 +4,7 @@
 
 ## 仓库现状
 
-- 还没有应用层：`src/`、`i18n/`、`stylesheet/` 都只是空目录（各含一个 `.gitkeep` 占位），无根 `CMakeLists.txt`、无任何 `.cpp/.h`。别去搜索构建/测试/lint 命令，它们不存在。
+- 应用层已有可构建的最小骨架：根 `CMakeLists.txt` + `src/`（`main.cpp`、`ActionLibrary`、`SpriteSheet`、`PetWindow`），只链接 `Qt6::Widgets`，**当前没有链接 FluentUI**。`i18n/`、`stylesheet/` 仍是空目录（各含一个 `.gitkeep` 占位）。仍然没有测试、没有 lint、没有 CI，别去找测试命令。
 - 唯一分支 `main`，已推送到 `origin`（github.com/mowangshuying/ai-girls-garden）并建立跟踪。历史曾为清除 Git LFS 重写过，备份与 bundle 已删除 —— 现在改写历史必须 `push --force`，禁止再做，也不要 `commit --amend` 已推送的提交。
 - 提交日志用中文：`type` / `scope` 保持英文（feat/docs/fix/refactor/chore/perf/test），`subject` 与正文写中文。这里刻意覆盖用户级 AGENTS.md 里「subject 也用英文」的要求，别改回去。一次提交只做一件事。
 - `README.md` 只写已经落地的事实：不放待办清单，也不放「将来打算怎么做」的规划性内容（构建方式、选型意图之类的 agent 指南写在本文件里）。
@@ -14,12 +14,14 @@
 
 - `i18n/`：本项目的 Qt Linguist 词条（`.ts` / `.qm`）。新增可见字符串后跑 `lupdate` 提取、`lrelease` 产出 `.qm`；FluentUI 自带的 zh-CN / en-US 翻译在子模块内部，不要复制进来。
 - `stylesheet/`：本项目自己的 QSS，命名对齐 `3rdparty/FluentUI/stylesheet/`（按控件类名 `Flu*.qss`）。Light / Dark / Atom One Dark 三套必须同时补齐，只改一套就是缺陷。
-- `src/`、`i18n/`、`stylesheet/` 目前只有 `.gitkeep`，放入第一个真实文件后记得删掉它。
+- `src/` 已放入真实源码，`.gitkeep` 已删除；`i18n/`、`stylesheet/` 仍只有 `.gitkeep`，放入第一个真实文件后记得删掉它。
 
 ## 环境（关键：不在 PATH 上）
 
 - `cmake` / `ninja` / `cl` 在普通 PowerShell 里都找不到。用绝对路径 `C:\Qt\Tools\CMake_64\bin\cmake.exe`（3.30.5）、`C:\Qt\Tools\Ninja\ninja.exe`（1.12.1），或在 VS2022 开发者命令提示符中执行。VS 装在 `C:\Program Files\Microsoft Visual Studio\2022\Community`。
-- 等根 `CMakeLists.txt` 落地后，配置与编译用：`& $cmake -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH=C:/Qt/6.9.0/msvc2022_64`，随后 `& $cmake --build build --config Debug`（`$cmake` 即上面的全路径）。
+- 配置与编译（已验证可用）：`& $cmake -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH=C:/Qt/6.9.0/msvc2022_64`，随后 `& $cmake --build build --config Debug`（`$cmake` 即上面的全路径）。产物在 `build\bin\Debug\aigirls-garden.exe` —— VS generator 是多配置，即使设了 `CMAKE_RUNTIME_OUTPUT_DIRECTORY` 仍会再套一层 `Debug`/`Release`。
+- 运行 exe 前要先把 `C:\Qt\6.9.0\msvc2022_64\bin` 加进 `PATH`（否则缺 DLL 直接起不来，且因为是 WIN32 子系统窗口程序，什么提示都看不到）。发布用 `windeployqt`。
+- MSVC 默认按 GBK 读源码，源文件里有中文字面量必须加 `/utf-8`（根 `CMakeLists.txt` 已加），否则中文文案乱码甚至编译失败。
 - 本机 Qt 套件：`5.15.2`（仅 msvc2019）、`6.5.1`（msvc2019_64 / mingw_64）、`6.9.0` 与 `6.11.0`（msvc2022_64 / mingw_64 / llvm-mingw_64）。**没有 6.8.1**：README 与 `3rdparty/FluentUI/AGENTS.md` 里的 6.8.1 是过时信息，子模块那个 `6.8.1_msvc2022_64` CMake 预设实际指向 `C:/Qt/6.9.0/msvc2022_64`。
 - 目标套件 `C:/Qt/6.9.0/msvc2022_64`：Qt6 Widgets/Svg/Charts/Core5Compat 齐全，`windeployqt` 可用。
 - Shell 为 Windows PowerShell 5.1：`&&` 非法，用 `;`。Python 3.14.6（`python` / `py -3`）。
@@ -29,6 +31,7 @@
 - 含中文的文件（`README.md`、`res/pets/qwen/ATTRIBUTION.md`）不要用 PowerShell 管道或 `Set-Content` 往返写入，编码会坏。改法：写临时 Python 脚本，配 `git cat-file blob` / `git hash-object -w --stdin` 做逐字节替换。
 - 提交信息含中文时，不要用 PowerShell 管道取 `%B`（会变乱码），`cmd /c "git log --format=%%B"` 则返回空（`%B` 被 cmd 当环境变量吞掉）。改法：写入用 `git commit-tree <tree> -F <UTF-8 无 BOM 文件>`，校验用 `cmd /c "git cat-file commit $c > dump.txt"` 导出后按字节比对（cmd 的重定向是字节安全的）。
 - 终端打印 UTF-8 中文是乱码 ≠ 文件坏了，先用 Read 工具确证再动"修编码"的念头。
+- 调用构建产物用绝对路径：`& build\bin\Debug\app.exe` 这种相对路径在 PowerShell 里不会执行（也没有任何报错），要么写全路径，要么 `Start-Process -FilePath <全路径> -Wait -PassThru` 拿 `ExitCode`。
 
 ## Git LFS 不得回归
 
@@ -44,7 +47,9 @@
 - 唯一事实来源是 `res/pets/qwen/manifest.json`（schema 1）：每动作含 `id`(中文) / `file`(英文 slug) / `category` / `frames=120` / `columns=8` / `rows=15` / `fps=12` / `frameWidth=640` / `frameHeight=360` / `sheetWidth=5120` / `sheetHeight=5400` / `sha256`。帧序：先左到右，再上到下。
 - 文件名由 `name-map.json`（中文动作 id → slug）决定；该文件缺失时脚本会退回中文文件名。新增动作先补 `name-map.json`。
 - 抽查完整性：`(Get-FileHash res/pets/qwen/idle-breathing.webp).Hash` 应等于 manifest 记录的 `854fd304…91a7`。不要重压缩/转码 WebP，字节与 sha256 必须稳定。
-- 性能硬约束：单张精灵图解码后 ≈ 5120×5400 RGBA ≈ 105 MB。播放必须按需 `QImage::copy(QRect)` 裁帧 + 懒加载 + LRU + 解码后立即缩放到显示尺寸。
+- 性能硬约束：单张精灵图解码后 ≈ 5120×5400 RGBA ≈ 105 MB。播放必须按需裁帧 + 懒加载 + LRU + 解码后立即缩放到显示尺寸。
+- 坑：Qt 6.9 的 WebP 插件（`qwebphandler.cpp`）**不支持** `QImageReader::ScaledSize`，缩放是 `qimagereader.cpp` 通用兜底在整张解码完成之后做的 `QImage::scaled()`。所以 `setScaledSize()` 得到的尺寸可靠，但省不掉瞬时峰值（仍会短暂占用约 105 MB）；`src/SpriteSheet.cpp` 用 `decode-scale`（默认 0.5）把常驻内存压到约 26 MB。
+- 绘制单帧只允许一次 `QPainter::drawImage(targetRect, sheet, sourceRect)`，不要 `copy()` 出每帧副本、更不要重编码 WebP。
 
 ## 抓取脚本
 
@@ -62,6 +67,7 @@
 - 库内部约定（`Flu*` 命名、`FluWidget`/`FluFrameLessWidget`/`FluWindowKitWidget` 基类、`FluThemeUtils::setTheme()`、`FluStyleSheetUtils::setQssByFileName()`、`setProperty()` + `style()->polish()`、clang-format Google/4 空格/列宽 249）以 `3rdparty/FluentUI/AGENTS.md` 为准，本文件只管本仓库。
 - 样式一律 QSS 驱动、禁止硬编码颜色，三套主题（Light / Dark / Atom One Dark）必须同步覆盖。
 - 无边框透明悬浮窗直接复用子模块自带的 framelesshelper、qwindowkit，不要再引第三个窗口库。
+- **当前根 `CMakeLists.txt` 没有 `add_subdirectory(3rdparty/FluentUI)`**：首版桌宠只需要一个透明精灵窗，`src/` 里也没有任何 `Flu*` 依赖。接入控件、主题或 QSS 体系时再引，并且先解决下面的许可证问题。
 
 ## 合规红线
 
@@ -72,3 +78,5 @@
 
 - 无测试、无 lint、无 CI。提交前至少：`git status -s` 干净 + 上面的 LFS 不变量；做过任何历史操作再补 `git fsck --full`。
 - 涉及资源或子模块的结论，以"临时目录全新克隆 + sha256 比对"为准，不要只信脚本自身的输出。
+- 应用层自检（不用截图就能验）：`$env:QT_QPA_PLATFORM = 'offscreen'` 后跑 `--list-actions`（应为 106 行）和 `--dump-frame N --out <png>`（导出单帧，用来核对 8×15 裁帧是否对齐）。exe 是 WIN32 子系统，终端里看不到 `qInfo()` / 错误文案，所以命令行模式必须给 `--out`。
+- 编译成功的判据是 `build\bin\Debug\aigirls-garden.exe` 存在且 `--dump-frame` 退出码为 0；只看 cmake 输出不够。

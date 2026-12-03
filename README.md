@@ -20,6 +20,8 @@ Q版Ai娘花园，在桌面上组建自己的ai娘花园。
 
 以 submodule 形式固定在 `3rdparty/FluentUI`，当前指向 `58902dd1`（`1.0.9-26-g58902dd1`）。
 
+> 当前应用层（`src/`）只链接 `Qt6::Widgets`，**尚未**引入 FluentUI；下面的集成方式是子模块自身的用法说明。
+
 通过 `add_subdirectory` 源码集成，链接别名：
 
 - `FluentUI::Controls` —— 控件库（**STATIC**）
@@ -49,7 +51,8 @@ add_subdirectory(3rdparty/FluentUI)
 ```
 .
 ├── 3rdparty/FluentUI/     # submodule：Qt Fluent 组件库
-├── src/                   # 应用源代码（暂空，仅 .gitkeep 占位）
+├── src/                   # 应用源代码（桌宠窗口 / 精灵图播放 / 动作清单解析）
+├── CMakeLists.txt         # 应用层构建（Qt6 Widgets，暂未链接 FluentUI）
 ├── i18n/                  # 国际化翻译 .ts / .qm（暂空，仅 .gitkeep 占位）
 ├── stylesheet/            # 应用 QSS 样式表（暂空，仅 .gitkeep 占位）
 ├── res/pets/qwen/         # 通义千问娘动作包（106 个 WebP 精灵图）
@@ -60,6 +63,31 @@ add_subdirectory(3rdparty/FluentUI)
 │   └── fetch_pet_anims.py # 动作包抓取脚本（Python 3 标准库）
 └── .gitattributes         # *.webp binary
 ```
+
+## 运行
+
+```powershell
+$cmake = 'C:\Qt\Tools\CMake_64\bin\cmake.exe'
+& $cmake -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH=C:/Qt/6.9.0/msvc2022_64
+& $cmake --build build --config Debug
+
+$env:PATH = "C:\Qt\6.9.0\msvc2022_64\bin;$env:PATH"   # 否则 Qt DLL 找不到
+build\bin\Debug\aigirls-garden.exe
+```
+
+默认在屏幕右下角显示通义千问娘的「螃蟹走路」动作：左键拖动、右键菜单（暂停 / 大小 / 退出）、`Esc` 关闭、`空格` 暂停或继续。
+
+命令行参数：
+
+| 参数 | 说明 |
+| --- | --- |
+| `--pack <id>` | 动作包，默认 `qwen` |
+| `--action <slug 或中文名>` | 动作，默认 `move-crab-walk`（螃蟹走路） |
+| `--scale <0..1>` | 显示尺寸比例，默认 `0.32` |
+| `--decode-scale <0..1>` | 解码缩放，默认 `0.5`（越小越省内存） |
+| `--res-dir <path>` | 覆盖资源根目录（默认取可执行文件旁的 `res`） |
+| `--list-actions` | 列出清单里全部动作后退出 |
+| `--dump-frame <N> --out <png>` | 导出单帧 PNG，用于核对裁帧对齐 |
 
 ## 美术资源
 
