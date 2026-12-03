@@ -1,0 +1,172 @@
+#include <QApplication>
+#include <QCommandLineOption>
+#include <QCommandLineParser>
+#include <QDebug>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QScreen>
+#include <QTextStream>
+#include <QtGlobal>
+
+#include <algorithm>
+
+#include "ActionLibrary.h"
+#include "PetWindow.h"
+#include "SpriteSheet.h"
+
+namespace {
+
+// The first pet: crab walk, driven entirely by its manifest entry.
+const char kDefaultAction[] = "move-crab-walk";
+
+// Search order: explicit option, AGG_RES_DIR, res/ next to the executable
+// (deployed layout), then the in-repo path baked in at configure time.
+QString resolveResourceDir(const QString& overrideDir)
+{
+    auto hasPets = [](const QString& dir) {
+        return !dir.isEmpty() && QFileInfo::exists(QDir(dir).filePath(QStringLiteral("pets")));
+    };
+
+    if (hasPets(overrideDir)) {
+        return QDir(overrideDir).absolutePath();
+    }
+    // Qt 6 returns a QString from this overload, so pass a plain char* literal.
+    const QString fromEnv = qEnvironmentVariable("AGG_RES_DIR");
+    if (hasPets(fromEnv)) {
+        return QDir(fromEnv).absolutePath();
+    }
+    const QString besideExe = QCoreApplication::applicationDirPath() + QStringLiteral("/res");
+    if (hasPets(besideExe)) {
+        return besideExe;
+    }
+#ifdef AGG_RESOURCE_DIR
+    return QString::fromUtf8(AGG_RESOURCE_DIR);
+#else
+    return QStringLiteral("res");
+#endif
+}
+
+// This is a GUI subsystem executable, so a terminal sees nothing from qInfo().
+// Diagnostics for the command line modes therefore go to --out when it is given.
+void emitReport(const QString& text, const QString& outPath)
+{
+    if (outPath.isEmpty()) {
+        qInfo().noquote() << text;
+        return;
+    }
+    QFile file(outPath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text)) {
+        qWarning().noquote() << text;
+        return;
+    }
+    QTextStream stream(&file);
+    stream.setEncoding(QStringConverter::Utf8);
+    stream << text << Qt::endl;
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    QApplication app(argc, argv);
+    app.setApplicationName(QStringLiteral("AI Girls Garden"));
+    app.setApplicationVersion(QStringLiteral("0.1.0"));
+    app.setOrganizationName(QStringLiteral("ai-girls-garden"));
+
+    QCommandLineParser parser;
+    parser.setApplicationDescription(QStringLiteral("AI 娘花园 —— 桌面宠物"));
+    parser.addHelpOption();
+    parser.addVersionOption();
+
+    const QCommandLineOption packOption(QStringLiteral("pack"), QStringLiteral("动作包 id（默认 qwen）。"),
+                                        QStringLiteral("pack"), QStringLiteral("qwen"));
+    const QCommandLineOption actionOption(QStringLiteral("action"),
+                                          QStringLiteral("动作 slug、文件名或中文动作 id（默认 %1）。").arg(kDefaultAction),
+                                          QStringLiteral("action"), QString::fromLatin1(kDefaultAction));
+    const QCommandLineOption scaleOption(QStringLiteral("scale"), QStringLiteral("显示缩放，相对 640x360 单帧（默认 0.32）。"),
+                                         QStringLiteral("scale"), QStringLiteral("0.32"));
+    const QCommandLineOption decodeOption(QStringLiteral("decode-scale"),
+                                          QStringLiteral("解码缩放，用于控制内存占用（默认 0.5）。"),
+                                          QStringLiteral("decode"), QStringLiteral("0.5"));
+    const QCommandLineOption resOption(QStringLiteral("res-dir"), QStringLiteral("覆盖资源根目录（默认自动查找 res/）。"),
+                                       QStringLiteral("dir"));
+    const QCommandLineOption listOption(QStringLiteral("list-actions"), QStringLiteral("列出该动作包里可用的动作后退出。"));
+    const QCommandLineOption dumpOption(QStringLiteral("dump-frame"), QStringLiteral("只导出第 N 帧为图片后退出（用于校验裁帧）。"),
+                                        QStringLiteral("n"), QStringLiteral("-1"));
+    const QCommandLineOption outOption(QStringLiteral("out"), QStringLiteral("导出文件路径（默认 frame-<n>.png）。"),
+                                       QStringLiteral("path"));
+
+    parser.addOptions({packOption, actionOption, scaleOption, decodeOption, resOption, listOption, dumpOption, outOption});
+    parser.process(app);
+
+    const QString resourceDir = resolveResourceDir(parser.value(resOption));
+    const QString pack = parser.value(packOption);
+
+    ActionLibrary library;
+    QString error;
+    if (!library.load(resourceDir, pack, &error)) {
+        qWarning().noquote() << error;
+        return 1;
+    }
+
+    if (parser.isSet(listOption)) {
+        for (const PetAction& action : library.actions()) {
+            emitReport(QStringLiteral("%1\t%2\t%3\t%4帧 %5x%6 %7fps")
+                           .arg(action.file, action.id, action.category)
+                           .arg(action.frames)
+                           .arg(action.columns)
+                           .arg(action.rows)
+                           .arg(action.fps),
+                       parser.value(outOption));
+        }
+        return 0;
+    }
+
+    const PetAction* action = library.find(parser.value(actionOption));
+    if (!action) {
+        qWarning().noquote() << QStringLiteral("动作包 %1 中找不到动作：%2").arg(pack, parser.value(actionOption));
+        return 2;
+    }
+
+    SpriteSheet sheet;
+    if (!sheet.load(*action, parser.value(decodeOption).toDouble(), &error)) {
+        qWarning().noquote() << error;
+        return 3;
+    }
+
+    const int dumpFrame = parser.value(dumpOption).toInt();
+    if (dumpFrame >= 0) {
+        const int index = std::clamp(dumpFrame, 0, sheet.frameCount() - 1);
+        QString outPath = parser.value(outOption);
+        if (outPath.isEmpty()) {
+            outPath = QStringLiteral("frame-%1.png").arg(index);
+        }
+        // Rendering at the decoded frame size makes the crop math verifiable:
+        // the exported image is exactly the source rect of that frame.
+        const QImage image = sheet.frameImage(index, sheet.frameSize());
+        if (image.isNull() || !image.save(outPath)) {
+            qWarning().noquote() << QStringLiteral("导出帧图片失败：%1").arg(outPath);
+            return 4;
+        }
+        emitReport(QStringLiteral("已导出 %1：%2 %3x%4，源矩形 %5")
+                       .arg(QString::number(index), outPath)
+                       .arg(image.width())
+                       .arg(image.height())
+                       .arg(QStringLiteral("%1,%2 %3x%4")
+                                .arg(sheet.frameRect(index).x())
+                                .arg(sheet.frameRect(index).y())
+                                .arg(sheet.frameRect(index).width())
+                                .arg(sheet.frameRect(index).height())),
+                   parser.value(outOption));
+        return 0;
+    }
+
+    PetWindow window(sheet, parser.value(scaleOption).toDouble());
+    // Sit the pet near the bottom-right of the work area so it is easy to spot.
+    const QRect available = QGuiApplication::primaryScreen()->availableGeometry();
+    window.move(available.right() - window.width() - 64, available.bottom() - window.height() - 64);
+    window.show();
+    return app.exec();
+}
