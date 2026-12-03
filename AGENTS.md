@@ -21,7 +21,10 @@
 - `cmake` / `ninja` / `cl` 在普通 PowerShell 里都找不到。用绝对路径 `C:\Qt\Tools\CMake_64\bin\cmake.exe`（3.30.5）、`C:\Qt\Tools\Ninja\ninja.exe`（1.12.1），或在 VS2022 开发者命令提示符中执行。VS 装在 `C:\Program Files\Microsoft Visual Studio\2022\Community`。
 - 配置与编译（已验证可用）：`& $cmake -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH=C:/Qt/6.9.0/msvc2022_64`，随后 `& $cmake --build build --config Debug --target aigirls-garden`（`$cmake` 即上面的全路径；接入 FluentUI 后 `--target` 是必须的，见下节）。产物在 `build\bin\Debug\aigirls-garden.exe` —— VS generator 是多配置，即使设了 `CMAKE_RUNTIME_OUTPUT_DIRECTORY` 仍会再套一层 `Debug`/`Release`。首次带上 FluentUI 的编译很慢（qscintilla/ADS/189 控件 + `-O0` 的 qrc TU，实测约 10 分钟；`controls.lib` 74 MB，静态链接后的 exe 46 MB），别频繁全量重建。
 - **绝对不要同时跑两个 `cmake --build`**，也不要在后台构建还没结束时再发一次：两个 MSBuild 会抢同一个 `.pdb`，报 `error C1041` 并把整轮构建作废（本项目连续两次踩到）。重跑前先确认没有残留进程：`Get-Process cl,MSBuild,VCTabTip -ErrorAction SilentlyContinue`，有就先 `Stop-Process -Force`。
-- 运行 exe 前要先把 `C:\Qt\6.9.0\msvc2022_64\bin` 加进 `PATH`（否则缺 DLL 直接起不来，且因为是 WIN32 子系统窗口程序，什么提示都看不到）。发布用 `windeployqt`。
+- 运行 exe 前要先把 `C:\Qt\6.9.0\msvc2022_64\bin` 加进 `PATH`（否则缺 DLL 直接起不来，且因为是 WIN32 子系统窗口程序，什么提示都看不到）。**发布走 `scripts/package.ps1`，不要再手敲 windeployqt**：默认做 Release 构建，`-SkipBuild` 可跳过。
+- `windeployqt --compiler-runtime` 有个静默失败坑：它只认 `VCINSTALLDIR`，而该变量只在 Developer Command Prompt 里存在。普通 PowerShell 里它打印 `Cannot find Visual Studio installation directory` 却**仍返回 0**，三个 MSVC 运行库一个都不拷，产物在开发机照常运行（System32 里有）却在没装 redist 的机器上无声起不来。脚本因此显式 `vswhere` 定位 VS、导出 `VCINSTALLDIR`，再直接从 `VC\Redist\MSVC\*\x64\Microsoft.VC143.CRT` 兜底拷贝。
+- 判断包是否自包含**不能只看"能启动"**：把 PATH 砍到只剩 System32 也没用，因为 VC 运行库本来就在 System32。可信做法是读进进程后检查 `Modules` 里 `vcruntime140.dll` / `msvcp140.dll` / `Qt6Core.dll` 的 `FileName` 是否落在包目录内（脚本的 smoke 步骤已这么做）。
+- `RELEASE-NOTES.txt` 是手写的发布说明，**必须留在仓库根目录**：它原先只存在于 gitignore 的 `out/` 里，而打包脚本会整目录删除重建，等于每次打包都销毁唯一副本。
 - MSVC 默认按 GBK 读源码，源文件里有中文字面量必须加 `/utf-8`（根 `CMakeLists.txt` 已加），否则中文文案乱码甚至编译失败。
 - 本机 Qt 套件：`5.15.2`（仅 msvc2019）、`6.5.1`（msvc2019_64 / mingw_64）、`6.9.0` 与 `6.11.0`（msvc2022_64 / mingw_64 / llvm-mingw_64）。**没有 6.8.1**：README 与 `3rdparty/FluentUI/AGENTS.md` 里的 6.8.1 是过时信息，子模块那个 `6.8.1_msvc2022_64` CMake 预设实际指向 `C:/Qt/6.9.0/msvc2022_64`。
 - 目标套件 `C:/Qt/6.9.0/msvc2022_64`：Qt6 Widgets/Svg/Charts/Core5Compat 齐全，`windeployqt` 可用。

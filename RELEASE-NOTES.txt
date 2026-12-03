@@ -1,0 +1,53 @@
+AI 娘花园 · Windows 打包说明
+================================
+
+本目录是从源码构建出的可分发产物，仅可作个人非商用使用（见下方「许可与限制」）。
+
+一、运行
+--------
+1. 解压到任意目录（路径含中文/空格均可，但建议避免过深路径）。
+2. 双击 aigirls-garden.exe。程序是无边框透明悬浮窗，不占任务栏，
+   默认出现在屏幕右下角。
+3. 右键点角色弹出菜单：暂停/继续动画、切换动作、大小、始终置顶、退出。
+   左键拖拽可移动。Esc 退出，空格暂停/继续。
+4. 首次运行若被 Windows SmartScreen 拦截，选择「仍要运行」——本产物未做代码签名。
+
+命令行自检（不弹窗，便于排障）：
+    aigirls-garden.exe --list-actions --out actions.txt
+    aigirls-garden.exe --dump-frame 0 --out frame0.png
+    aigirls-garden.exe --menu-shot menu.png
+
+素材目录 res/ 必须与 exe 同级保留；也可用环境变量 AGG_RES_DIR 或
+--res-dir <路径> 指向别处。删除 res/ 会导致启动即退出（退出码 1）。
+
+依赖：Qt 6.9.0 msvc2022_64 的运行库已用 windeployqt 一并拷入本目录，
+无需另装 Qt。若目标机缺少 Visual C++ 运行时，请安装 VC++ 2015-2022 可再发行组件。
+
+二、许可与限制（务必阅读）
+--------------------------
+本产物为静态链接构建，因此下列依赖的许可证随产物一起传播：
+
+  - Qt 6（LGPLv3 / 商业双许可）——使用 LGPL 方式，可重新链接。
+  - FluentUI（LGPL-2.1）
+  - qscintilla（GPL-3，经 FluentUI::Controls 以 PUBLIC 方式静态链接）
+  - Qt-Advanced-Docking-System（LGPL-2.1，同上）
+  - framelesshelper、qwindowkit（各自 MIT / GPL 系许可，文本见 LICENSES/）
+
+上述许可证文本完整副本见本目录 LICENSES/ 下，文件名与源码内路径一一对应。
+
+源码获取途径：本产物的完整可复现源码（含全部子模块固定版本）公开于
+https://github.com/mowangshuying/ai-girls-garden
+构建方式见仓库 README.md 与 AGENTS.md：
+    cmake -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH=C:/Qt/6.9.0/msvc2022_64
+    cmake --build build --config Release --target aigirls-garden
+
+三、动作包素材
+--------------
+res/pets/qwen/ 下的 106 张透明 WebP 精灵图为第三方二次创作素材，非本项目原创：
+
+  - 禁止商用：不得用于任何商业产品、付费分发或商业运营场景。
+  - 必须署名：二次分发时须保留对 dsh-pet（PC2005-cloud）与 hunmer/aboutme-pets 的署名。
+  - 完整来源与许可说明见 LICENSES/res_pets_qwen_ATTRIBUTION.md。
+
+若本项目或其产物将来需要转为商用，必须先发布物中移除 res/pets/qwen/ 目录，
+或替换为自行取得授权的素材。
