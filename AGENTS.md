@@ -49,7 +49,9 @@
 - 文件名由 `name-map.json`（中文动作 id → slug）决定；该文件缺失时脚本会退回中文文件名。新增动作先补 `name-map.json`。
 - 抽查完整性：`(Get-FileHash res/pets/qwen/idle-breathing.webp).Hash` 应等于 manifest 记录的 `854fd304…91a7`。不要重压缩/转码 WebP，字节与 sha256 必须稳定。
 - 性能硬约束：单张精灵图解码后 ≈ 5120×5400 RGBA ≈ 105 MB。播放必须按需裁帧 + 懒加载 + LRU + 解码后立即缩放到显示尺寸。
-- **解码延迟是秒级，不是毫秒级，且只能用"同一动作重复操作的冷热对照"量出来。** 实测：首次拖拽（`drag-by-cursor` 未缓存）从按下到动作切换 **1609 ms**，第二次和第三次（已缓存）**21.4 / 22.7 ms**。所以自主行为一旦上线（待机随机切、拖拽来回切），缓存就不是优化项而是前置条件——`PetWindow::sheetCache_` 钉住 base 与屏上那张（容量 3），代价是常驻多约 78 MB（实测 working set 130 MB）。别用"`--dump-frame` 与 `--list-actions` 耗时相同"来推断解码便宜：那条路径两边都付了完整解码，差异全被 ~1 s 的进程启动吃掉，量不出任何东西。
+- **解码延迟是秒级，不是毫秒级，而且它绝不能发生在 GUI 线程上。** 实测冷解码：`drag-by-cursor` 1386 / 1399 / 1420 ms、`idle-humming` 1348 ms（新日志 `后台解码 <file>：<N> ms` 直接打这个数，不用再靠外部探针猜）；命中缓存只要 21.4 / 22.7 ms。曾经只有缓存、解码仍是同步的，首次拖拽把整个窗口冻住 1.6 s。现在 `PetWindow::startBackgroundDecode()` 用成员 `QThreadPool decodePool_`（`setMaxThreadCount(1)`，两张并发解码会翻倍那个 ~105 MB 瞬时峰值）在 worker 线程解码，结果用 `QMetaObject::invokeMethod(this, ..., Qt::QueuedConnection)` 回投；`~PetWindow()` 里 `waitForDone()`，因为 worker 捕获了 `this`。安全前提：`SpriteSheet` 只持有 `QImage`、`SpriteSheet::load()` 不触碰任何 GUI 对象，`QImage`/`QImageReader` 是可重入的 —— 换成 `QPixmap` 就全错了。
+- 缓存与预取：`sheetCache_` 容量 3，`cacheSheet()` 只钉 `baseFile_` 与 `dragFile_`（屏上那张不钉 —— 它已被 `sheet_` 按值持有，再钉等于为一个副本占着 26 MB 不让走，会让缓存永久超出容量）；构造末尾 `prefetch(dragFile_)`，所以拖拽表在窗口就位时已在解码，第一次抓取不必等。待机表不预取（8 张 × 26 MB 太贵），miss 只是让那次待机晚 1.6 s 出现，界面照常动。判据不是"日志里有没有 `临时动作`"——**在解码完成前就松手，`endOverride()` 会按设计丢弃这次拖拽反馈**，那是正确行为不是 bug。
+- 别用"`--dump-frame` 与 `--list-actions` 耗时相同"来推断解码便宜：那条路径两边都付了完整解码，差异全被 ~1 s 的进程启动吃掉，量不出任何东西。也别用 `Process.Responding` 判断 GUI 是否被冻：实测它对 `Qt::Tool` 窗口给出 0 次冻结、而同一次运行日志里明明发生了冷解码，是假阴性。可信的判据是合成真实拖拽后看**窗口能否跟着 `SetCursorPos` 移动**（`GetWindowRect` 采样）——GUI 线程被占死时窗口根本不动。
 - 坑：Qt 6.9 的 WebP 插件（`qwebphandler.cpp`）**不支持** `QImageReader::ScaledSize`，缩放是 `qimagereader.cpp` 通用兜底在整张解码完成之后做的 `QImage::scaled()`。所以 `setScaledSize()` 得到的尺寸可靠，但省不掉瞬时峰值（仍会短暂占用约 105 MB）；`src/SpriteSheet.cpp` 用 `decode-scale`（默认 0.5）把常驻内存压到约 26 MB。
 - 绘制单帧只允许一次 `QPainter::drawImage(targetRect, sheet, sourceRect)`，不要 `copy()` 出每帧副本、更不要重编码 WebP。
 

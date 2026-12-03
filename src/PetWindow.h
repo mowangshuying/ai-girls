@@ -2,6 +2,7 @@
 
 #include <QHash>
 #include <QPoint>
+#include <QThreadPool>
 #include <QStringList>
 #include <QVector>
 #include <QWidget>
@@ -25,6 +26,8 @@ public:
     // library may be null; without it the menu offers no action switching.
     explicit PetWindow(const SpriteSheet& sheet, const ActionLibrary* library = nullptr, qreal displayScale = 0.32,
                        qreal decodeScale = 0.5, QWidget* parent = nullptr);
+    // Waits for the decode worker, which captures this pointer to report back.
+    ~PetWindow() override;
 
     // Frame rate and geometry always come from the manifest, never from here.
     void setSheet(const SpriteSheet& sheet);
@@ -65,10 +68,19 @@ private:
     void collectBehaviourActions();
     void restartIdleCountdown();
 
-    // Decodes on demand but keeps the base sheet and the one on screen alive:
-    // a decoded sheet is about 26 MB at the default decode scale, and a drag
-    // cycle (override -> back to base) must not pay two full WebP decodes.
-    bool loadCached(const QString& file, SpriteSheet* out, QString* error);
+    // Sheet acquisition. A cold decode costs about 1.6 s, so it must not run on
+    // the GUI thread: the worker decodes and the finished sheet is handed back
+    // through a queued call. Only one intent is live at a time and the newest
+    // wins, so a slow decode can never overwrite a fresher choice.
+    enum class Wanted { None, Base, HandBack, OverrideOnce, OverrideLoop };
+    void requestSheet(const QString& file, Wanted mode, bool loopUntilStopped = false);
+    void applyWanted(const SpriteSheet& sheet, Wanted mode, bool loopUntilStopped);
+    void beginOverride(const SpriteSheet& sheet, bool loopUntilStopped);
+    void startBackgroundDecode(const PetAction& action);
+    void onSheetDecoded(const QString& file, const SpriteSheet& sheet, bool ok, const QString& error, qint64 elapsedMs);
+    bool takeCached(const QString& file, SpriteSheet* out);
+    void cacheSheet(const SpriteSheet& sheet);
+    void prefetch(const QString& file);
 
     SpriteSheet sheet_;
     const ActionLibrary* library_ = nullptr;
@@ -97,6 +109,15 @@ private:
     QStringList idlePool_;
     QTimer* idleTimer_ = nullptr;
 
+    // Decode plumbing. One worker thread: two concurrent decodes would double the
+    // ~105 MB transient peak for no gain, since only the newest intent is applied.
+    // Everything below is touched by the GUI thread only; the worker gets a copy
+    // of the PetAction and returns a finished sheet.
+    QThreadPool decodePool_;
+    QString wantedFile_;
+    Wanted wantedMode_ = Wanted::None;
+    bool wantedLoops_ = false;
+    QString decodingFile_;
 
     FluPMenu* menu_ = nullptr;
     FluAction* playToggle_ = nullptr;

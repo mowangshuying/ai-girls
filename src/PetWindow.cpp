@@ -3,6 +3,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QContextMenuEvent>
+#include <QElapsedTimer>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
@@ -99,7 +100,13 @@ PetWindow::PetWindow(const SpriteSheet& sheet, const ActionLibrary* library, qre
     baseFile_ = sheet_.action().file;
     sheetCache_.insert(baseFile_, sheet_);
     cacheOrder_.append(baseFile_);
+    // One worker at a time: two concurrent decodes would double the ~105 MB
+    // transient peak for no gain, since only the newest intent is ever applied.
+    decodePool_.setMaxThreadCount(1);
     collectBehaviourActions();
+    // The drag reaction is the one override a person is actually waiting on, so
+    // it is decoded in the background while the pet is still settling in.
+    prefetch(dragFile_);
 
     // One-shot countdown that keeps re-arming itself: untouched for a while, the
     // pet does something by itself, then the countdown starts over.
@@ -132,6 +139,13 @@ PetWindow::PetWindow(const SpriteSheet& sheet, const ActionLibrary* library, qre
     }
 }
 
+PetWindow::~PetWindow()
+{
+    // The worker captures this pointer to report back, so the window may not
+    // finish destructing while a decode is still running.
+    decodePool_.waitForDone();
+}
+
 void PetWindow::collectBehaviourActions()
 {
     if (!library_) {
@@ -157,43 +171,36 @@ void PetWindow::restartIdleCountdown()
     idleTimer_->start(kIdleDelayMinMs + int(QRandomGenerator::global()->bounded(span + 1)));
 }
 
-bool PetWindow::loadCached(const QString& file, SpriteSheet* out, QString* error)
+bool PetWindow::takeCached(const QString& file, SpriteSheet* out)
 {
-    if (!library_) {
-        if (error) {
-            *error = QStringLiteral("没有动作包清单");
-        }
+    const auto cached = sheetCache_.constFind(file);
+    if (cached == sheetCache_.constEnd()) {
         return false;
     }
-    const PetAction* action = library_->find(file);
-    if (!action) {
-        if (error) {
-            *error = QStringLiteral("动作清单里找不到：%1").arg(file);
-        }
-        return false;
-    }
+    *out = cached.value();
+    cacheOrder_.removeOne(file);
+    cacheOrder_.append(file);
+    return true;
+}
 
-    const auto cached = sheetCache_.constFind(action->file);
-    if (cached != sheetCache_.constEnd()) {
-        *out = cached.value();
-        return true;
+void PetWindow::cacheSheet(const SpriteSheet& sheet)
+{
+    const QString file = sheet.action().file;
+    if (file.isEmpty() || sheetCache_.contains(file)) {
+        return;
     }
+    sheetCache_.insert(file, sheet);
+    cacheOrder_.append(file);
 
-    SpriteSheet sheet;
-    if (!sheet.load(*action, decodeScale_, error)) {
-        return false;
-    }
-    sheetCache_.insert(action->file, sheet);
-    cacheOrder_.append(action->file);
-
-    // Each entry pins roughly 26 MB of pixels, so drop the oldest sheet that is
-    // neither the base nor the one on screen; when everything left is pinned,
-    // stop instead of thrashing the two sheets the layers keep bouncing between.
+    // Each entry pins roughly 26 MB of pixels. The base and the drag reaction are
+    // what the behaviour layers keep bouncing between, so those stay; everything
+    // else goes oldest first. QImage is implicitly shared, so dropping a sheet
+    // that is still on screen does not pull the pixels out from under the painter.
     while (cacheOrder_.size() > kCacheCapacity) {
         bool dropped = false;
         for (int i = 0; i < cacheOrder_.size(); ++i) {
             const QString candidate = cacheOrder_.at(i);
-            if (candidate == baseFile_ || candidate == sheet_.action().file) {
+            if (candidate == baseFile_ || candidate == dragFile_) {
                 continue;
             }
             sheetCache_.remove(candidate);
@@ -205,10 +212,136 @@ bool PetWindow::loadCached(const QString& file, SpriteSheet* out, QString* error
             break;
         }
     }
-
-    *out = sheet;
-    return true;
 }
+
+void PetWindow::requestSheet(const QString& file, Wanted mode, bool loopUntilStopped)
+{
+    if (file.isEmpty() || !library_) {
+        return;
+    }
+    const PetAction* action = library_->find(file);
+    if (!action) {
+        qWarning().noquote() << QStringLiteral("动作清单里找不到：%1").arg(file);
+        return;
+    }
+    wantedFile_ = action->file;
+    wantedMode_ = mode;
+    wantedLoops_ = loopUntilStopped;
+
+    SpriteSheet sheet;
+    if (takeCached(action->file, &sheet)) {
+        applyWanted(sheet, mode, loopUntilStopped);
+        return;
+    }
+    if (decodingFile_ != action->file) {
+        startBackgroundDecode(*action);
+    }
+}
+
+void PetWindow::startBackgroundDecode(const PetAction& action)
+{
+    // The worker gets a copy: ActionLibrary belongs to the GUI thread, and
+    // SpriteSheet::load() only ever touches QImage/QImageReader, which are
+    // reentrant. Nothing here may create a QPixmap or paint.
+    const PetAction target = action;
+    const qreal scale = decodeScale_;
+    decodingFile_ = target.file;
+    decodePool_.start([this, target, scale]() {
+        QElapsedTimer clock;
+        clock.start();
+        SpriteSheet sheet;
+        QString error;
+        const bool ok = sheet.load(target, scale, &error);
+        const qint64 elapsedMs = clock.elapsed();
+        QMetaObject::invokeMethod(this, [this, target, sheet, ok, error, elapsedMs]() {
+            onSheetDecoded(target.file, sheet, ok, error, elapsedMs);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void PetWindow::onSheetDecoded(const QString& file, const SpriteSheet& sheet, bool ok, const QString& error, qint64 elapsedMs)
+{
+    if (decodingFile_ == file) {
+        decodingFile_.clear();
+    }
+    if (!ok) {
+        qWarning().noquote() << QStringLiteral("解码精灵图失败：%1（%2）").arg(file, error);
+        if (wantedFile_ == file) {
+            wantedFile_.clear();
+            wantedMode_ = Wanted::None;
+        }
+        return;
+    }
+    qInfo().noquote() << QStringLiteral("后台解码 %1：%2 ms").arg(file).arg(elapsedMs);
+    cacheSheet(sheet);
+    // The newest intent wins. A sheet that landed late is still worth keeping,
+    // but it must not overwrite something the user asked for in the meantime.
+    if (wantedFile_ != file) {
+        return;
+    }
+    const Wanted mode = wantedMode_;
+    const bool loops = wantedLoops_;
+    wantedFile_.clear();
+    wantedMode_ = Wanted::None;
+    wantedLoops_ = false;
+    applyWanted(sheet, mode, loops);
+}
+
+void PetWindow::applyWanted(const SpriteSheet& sheet, Wanted mode, bool loopUntilStopped)
+{
+    switch (mode) {
+    case Wanted::Base:
+        qInfo().noquote() << QStringLiteral("切换到动作：%1（%2）")
+                                 .arg(sheet.action().id, sheet.action().file);
+        setSheet(sheet);
+        break;
+    case Wanted::HandBack:
+        overrideFile_.clear();
+        overrideLoops_ = false;
+        applySheet(sheet);
+        qInfo().noquote() << QStringLiteral("回到基础动作：%1（%2）")
+                                 .arg(sheet.action().id, sheet.action().file);
+        break;
+    case Wanted::OverrideOnce:
+    case Wanted::OverrideLoop:
+        beginOverride(sheet, loopUntilStopped);
+        break;
+    case Wanted::None:
+        break;
+    }
+}
+
+void PetWindow::beginOverride(const SpriteSheet& sheet, bool loopUntilStopped)
+{
+    if (sheet.action().file == sheet_.action().file) {
+        return;
+    }
+    overrideFile_ = sheet.action().file;
+    overrideLoops_ = loopUntilStopped;
+    // The window title stays on the base action: an idle bit borrowing the stage
+    // is not something the user asked for and should not rename the pet.
+    applySheet(sheet);
+    qInfo().noquote() << QStringLiteral("临时动作：%1（%2）")
+                             .arg(sheet.action().id, sheet.action().file);
+}
+
+void PetWindow::prefetch(const QString& file)
+{
+    if (file.isEmpty() || !library_) {
+        return;
+    }
+    SpriteSheet sheet;
+    if (takeCached(file, &sheet)) {
+        return;
+    }
+    const PetAction* action = library_->find(file);
+    if (!action) {
+        return;
+    }
+    // No intent recorded: the result only lands in the cache.
+    startBackgroundDecode(*action);
+}
+
 
 void PetWindow::applySheet(const SpriteSheet& sheet)
 {
@@ -230,39 +363,30 @@ void PetWindow::playOverride(const QString& file, bool loopUntilStopped)
     if (file.isEmpty() || !library_ || !playing_) {
         return;
     }
-    SpriteSheet sheet;
-    QString error;
-    if (!loadCached(file, &sheet, &error)) {
-        qWarning().noquote() << QStringLiteral("行为动作加载失败：%1").arg(error);
+    if (file == sheet_.action().file) {
         return;
     }
-    if (sheet.action().file == sheet_.action().file) {
-        return;
-    }
-    overrideFile_ = sheet.action().file;
-    overrideLoops_ = loopUntilStopped;
-    // The window title stays on the base action: an idle bit borrowing the stage
-    // is not something the user asked for and should not rename the pet.
-    applySheet(sheet);
-    qInfo().noquote() << QStringLiteral("临时动作：%1（%2）").arg(sheet.action().id, sheet.action().file);
+    requestSheet(file, loopUntilStopped ? Wanted::OverrideLoop : Wanted::OverrideOnce, loopUntilStopped);
 }
+
 
 void PetWindow::endOverride()
 {
+    // A drag can end before its reaction finished decoding. That pending override
+    // has to be dropped, otherwise it would take the stage after the button is
+    // already gone.
+    if (wantedMode_ == Wanted::OverrideOnce || wantedMode_ == Wanted::OverrideLoop) {
+        wantedFile_.clear();
+        wantedMode_ = Wanted::None;
+        wantedLoops_ = false;
+    }
     if (overrideFile_.isEmpty()) {
         return;
     }
-    overrideFile_.clear();
-    overrideLoops_ = false;
-    SpriteSheet sheet;
-    QString error;
-    if (loadCached(baseFile_, &sheet, &error)) {
-        applySheet(sheet);
-        qInfo().noquote() << QStringLiteral("回到基础动作：%1（%2）").arg(sheet.action().id, sheet.action().file);
-    } else {
-        qWarning().noquote() << QStringLiteral("回到基础动作失败：%1").arg(error);
-    }
+    // Handing back does not wait on a decode: the base is pinned in the cache.
+    requestSheet(baseFile_, Wanted::HandBack);
 }
+
 
 void PetWindow::setSheet(const SpriteSheet& sheet)
 {
@@ -272,10 +396,7 @@ void PetWindow::setSheet(const SpriteSheet& sheet)
     baseFile_ = sheet.action().file;
     overrideFile_.clear();
     overrideLoops_ = false;
-    if (!sheetCache_.contains(baseFile_)) {
-        sheetCache_.insert(baseFile_, sheet);
-        cacheOrder_.append(baseFile_);
-    }
+    cacheSheet(sheet);
     setWindowTitle(sheet.action().id);
     applySheet(sheet);
     refreshChecks();
@@ -499,16 +620,9 @@ void PetWindow::switchAction(const QString& key)
         restartIdleCountdown();
         return;
     }
-    SpriteSheet next;
-    QString error;
-    if (!loadCached(action->file, &next, &error)) {
-        // Keeping the previous sheet is better than leaving the pet blank.
-        qWarning().noquote() << QStringLiteral("切换动作失败，保留当前动作：%1").arg(error);
-        return;
-    }
-    qInfo().noquote() << QStringLiteral("切换到动作：%1（%2）").arg(action->id, action->file);
-    setSheet(next);
+    requestSheet(action->file, Wanted::Base);
 }
+
 
 void PetWindow::setTopmost(bool topmost)
 {
