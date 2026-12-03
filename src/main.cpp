@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QScreen>
+#include <QStringList>
 #include <QTextStream>
 #include <QtGlobal>
 
@@ -84,11 +85,24 @@ void prepareFluentUiResources()
     Q_INIT_RESOURCE(ControlsQss);
     Q_INIT_RESOURCE(ControlsRes);
 
-    // FluentUI asks for ":/stylesheet/<theme>/<File>.qss" while ControlsQss.qrc
-    // stores the aliases as "StyleSheet/<theme>/<File>.qss", and Qt 6 resource
-    // paths are case sensitive. Point the utils at the prefix that exists so
-    // FluMenu does not silently end up with an empty stylesheet.
-    FluStyleSheetUtils::getUtils()->setStyleSheetDir(QStringLiteral(":/StyleSheet/"));
+    // Which prefix the .qss files live under depends on how FluentUI packs them,
+    // and Qt 6 resource paths are case sensitive:
+    //   Qt >= 6.2  -> qt_add_resources(PREFIX "/" BASE "..") keeps the on-disk
+    //                 directory name, so the aliases are "stylesheet/<theme>/...".
+    //   Qt <  6.2  -> ControlsQss.qrc is compiled by AUTORCC and its aliases are
+    //                 "StyleSheet/<theme>/...".
+    // Hardcoding either one breaks the other, so probe for a file the app really
+    // needs and use whichever prefix exists. When USE_QRC is off neither exists
+    // and the upstream filesystem default is left untouched.
+    const QStringList candidates{QStringLiteral(":/stylesheet/"), QStringLiteral(":/StyleSheet/")};
+    const QString marker = QStringLiteral("light/FluRoundMenu.qss");
+    for (const QString& dir : candidates) {
+        if (QFile::exists(dir + marker)) {
+            FluStyleSheetUtils::getUtils()->setStyleSheetDir(dir);
+            return;
+        }
+    }
+    qWarning().noquote() << QStringLiteral("未找到 FluentUI 样式表资源前缀，菜单将没有样式。");
 }
 
 int main(int argc, char** argv)
