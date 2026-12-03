@@ -43,23 +43,40 @@ LICENSE_NOTICE = (
 )
 
 
+ASCII = re.compile(r"[^a-z0-9._-]+")
+
+
 def safe_name(action_id: str) -> str:
     """Filesystem-safe stem for an action id (ids are CJK phrases)."""
     name = INVALID.sub("_", action_id).strip().strip(".")
     return name or "unnamed"
 
 
-def unique_names(actions: list[dict]) -> list[str]:
-    """Assign one unique .webp file name per action, de-duplicating collisions."""
+def load_name_map(path: str) -> dict[str, str]:
+    """Optional id -> english slug map, so files stay ASCII-named and stable."""
+    if not os.path.isfile(path):
+        return {}
+    with io.open(path, encoding="utf-8") as handle:
+        return {key: value for key, value in json.load(handle).items()}
+
+
+def unique_names(actions: list[dict], name_map: dict[str, str]) -> list[str]:
+    """Assign one unique .webp file name per action, de-duplicating collisions.
+
+    The english map wins; unmapped ids fall back to a transliteration-free
+    slug of their ASCII parts, then to a positional name.
+    """
     names: list[str] = []
     used: set[str] = set()
-    for action in actions:
-        stem = safe_name(action["id"])
+    for index, action in enumerate(actions):
+        stem = name_map.get(action["id"]) or ASCII.sub("-", safe_name(action["id"])).strip("-.").lower()
+        if not stem:
+            stem = "anim-%03d" % (index + 1)
         name = stem + ".webp"
-        index = 2
+        suffix = 2
         while name in used:
-            name = "%s-%d.webp" % (stem, index)
-            index += 1
+            name = "%s-%d.webp" % (stem, suffix)
+            suffix += 1
         used.add(name)
         names.append(name)
     return names
@@ -165,7 +182,11 @@ def main(argv: list[str] | None = None) -> int:
     os.makedirs(dest, exist_ok=True)
 
     actions = pack["actions"]
-    names = unique_names(actions)
+    name_map = load_name_map(os.path.join(dest, "name-map.json"))
+    names = unique_names(actions, name_map)
+    unmapped = [action["id"] for action in actions if action["id"] not in name_map]
+    if name_map and unmapped:
+        print("warning: %d ids are not in name-map.json" % len(unmapped), file=sys.stderr)
     print("pack=%s actions=%d dest=%s" % (args.pack, len(actions), dest))
 
     results: dict[str, tuple[bool, str]] = {}
@@ -210,6 +231,8 @@ def main(argv: list[str] | None = None) -> int:
 
     manifest = build_manifest(pack, entries)
     manifest["origin"]["dataGeneratedAt"] = data.get("generatedAt")
+    if name_map:
+        manifest["origin"]["nameMap"] = "name-map.json"
     with io.open(os.path.join(dest, "manifest.json"), "w", encoding="utf-8", newline="\n") as handle:
         json.dump(manifest, handle, ensure_ascii=False, indent=2)
         handle.write("\n")

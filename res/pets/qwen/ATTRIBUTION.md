@@ -14,6 +14,7 @@
 | 抓取日期 | 2026-12-03 |
 | 抓取脚本 | [`scripts/fetch_pet_anims.py`](../../scripts/fetch_pet_anims.py) |
 | 清单文件 | 本目录 [`manifest.json`](manifest.json) |
+| 命名映射 | 本目录 [`name-map.json`](name-map.json)（中文动作名 → 英文文件名） |
 
 ## 上游项目（须署名）
 
@@ -41,6 +42,22 @@
 - ✅ **允许个人非商用二创**：个人桌宠、视频、表情包等，但**必须保留对 dsh-pet 与 hunmer/aboutme-pets 的署名**。
 - ⚠️ 本仓库为公开仓库；若仓库或其产物转为商用，必须先从发布物中移除本目录（或替换为自行取得授权的素材）。
 - 保留本文件与 `manifest.json`，不要删除署名信息。
+
+## 文件命名
+
+目录内图片文件名统一使用英文 `kebab-case`，并按动作类别加前缀，避免中文文件名带来的编码与跨平台问题：
+
+| 前缀 | 类别 | 前缀 | 类别 |
+| --- | --- | --- | --- |
+| `eat-` | 吃喝 | `season-` | 时节 |
+| `idle-` | 待机 | `balance-` | 余额 |
+| `move-` | 移动 | `drag-` | 拖拽 |
+| `play-` | 玩耍 | `emotion-` | 情绪 |
+| `work-` | 工作状态 | `talent-` | 才艺 |
+| `mutter-` | 碎碎念 | `life-` | 起居 |
+
+- `manifest.json` 中 `id` 保留来源站的中文动作名，`file` 为英文文件名；完整对应关系见 `name-map.json`。
+- 抓取脚本优先读取同目录 `name-map.json` 生成文件名，映射缺失时才会退回 ASCII 转换或序号命名。
 
 ## 精灵图规格
 

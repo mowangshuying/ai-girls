@@ -22,18 +22,19 @@
       }
     ],
     "fetchedWith": "scripts/fetch_pet_anims.py",
-    "dataGeneratedAt": "2026-11-09T20:47:01.653Z"
+    "dataGeneratedAt": "2026-11-09T20:47:01.653Z",
+    "nameMap": "name-map.json"
   },
   "license": {
     "commercialUse": "prohibited",
     "attribution": "required",
     "notice": "禁止商用；二创须署名 dsh-pet 与 hunmer/aboutme-pets。See ATTRIBUTION.md in the same directory."
   },
-  "frameFormat": "transparent webp sprite sheet, frames ordered left-to-right then top-to-bottom",
+  "frameFormat": "transparent webp sprite sheet, frames ordered left-to-right then top-to-bottom; file names are english slugs from name-map.json",
   "actions": [
     {
       "id": "中秋赏月吃月饼",
-      "file": "中秋赏月吃月饼.webp",
+      "file": "eat-mid-autumn-mooncake.webp",
       "category": "吃喝",
       "frames": 120,
       "columns": 8,
@@ -50,7 +51,7 @@
     },
     {
       "id": "偷吃零食被抓住",
-      "file": "偷吃零食被抓住.webp",
+      "file": "eat-snatch-snacks-caught.webp",
       "category": "吃喝",
       "frames": 120,
       "columns": 8,
@@ -67,7 +68,7 @@
     },
     {
       "id": "吃Token",
-      "file": "吃Token.webp",
+      "file": "eat-tokens.webp",
       "category": "吃喝",
       "frames": 120,
       "columns": 8,
@@ -84,7 +85,7 @@
     },
     {
       "id": "吃冰淇淋融化",
-      "file": "吃冰淇淋融化.webp",
+      "file": "eat-melting-ice-cream.webp",
       "category": "吃喝",
       "frames": 120,
       "columns": 8,
@@ -101,7 +102,7 @@
     },
     {
       "id": "吃午餐",
-      "file": "吃午餐.webp",
+      "file": "eat-lunch.webp",
       "category": "吃喝",
       "frames": 120,
       "columns": 8,
@@ -118,7 +119,7 @@
     },
     {
       "id": "吃大闸蟹",
-      "file": "吃大闸蟹.webp",
+      "file": "eat-hairy-crab.webp",
       "category": "吃喝",
       "frames": 120,
       "columns": 8,
@@ -135,7 +136,7 @@
     },
     {
       "id": "吃年糕",
-      "file": "吃年糕.webp",
+      "file": "eat-rice-cake.webp",
       "category": "吃喝",
       "frames": 120,
       "columns": 8,
@@ -152,7 +153,7 @@
     },
     {
       "id": "吃早餐",
-      "file": "吃早餐.webp",
+      "file": "eat-breakfast.webp",
       "category": "吃喝",
       "frames": 120,
       "columns": 8,
@@ -169,7 +170,7 @@
     },
     {
       "id": "吃晚餐",
-      "file": "吃晚餐.webp",
+      "file": "eat-dinner.webp",
       "category": "吃喝",
       "frames": 120,
       "columns": 8,
@@ -186,7 +187,7 @@
     },
     {
       "id": "吃汤圆",
-      "file": "吃汤圆.webp",
+      "file": "eat-tangyuan.webp",
       "category": "吃喝",
       "frames": 120,
       "columns": 8,
@@ -203,7 +204,7 @@
     },
     {
       "id": "吃白饭",
-      "file": "吃白饭.webp",
+      "file": "eat-plain-rice.webp",
       "category": "吃喝",
       "frames": 120,
       "columns": 8,
@@ -220,7 +221,7 @@
     },
     {
       "id": "吃粽子",
-      "file": "吃粽子.webp",
+      "file": "eat-zongzi.webp",
       "category": "吃喝",
       "frames": 120,
       "columns": 8,
@@ -237,7 +238,7 @@
     },
     {
       "id": "吃糖葫芦",
-      "file": "吃糖葫芦.webp",
+      "file": "eat-tanghulu.webp",
       "category": "吃喝",
       "frames": 120,
       "columns": 8,
@@ -254,7 +255,7 @@
     },
     {
       "id": "吃腊八粥",
-      "file": "吃腊八粥.webp",
+      "file": "eat-laba-congee.webp",
       "category": "吃喝",
       "frames": 120,
       "columns": 8,
@@ -271,7 +272,7 @@
     },
     {
       "id": "吃西瓜",
-      "file": "吃西瓜.webp",
+      "file": "eat-watermelon.webp",
       "category": "吃喝",
       "frames": 120,
       "columns": 8,
@@ -288,7 +289,7 @@
     },
     {
       "id": "吃重阳糕",
-      "file": "吃重阳糕.webp",
+      "file": "eat-chongyang-cake.webp",
       "category": "吃喝",
       "frames": 120,
       "columns": 8,
@@ -305,7 +306,7 @@
     },
     {
       "id": "吃长寿面",
-      "file": "吃长寿面.webp",
+      "file": "eat-longevity-noodles.webp",
       "category": "吃喝",
       "frames": 120,
       "columns": 8,
@@ -322,7 +323,7 @@
     },
     {
       "id": "吃青团",
-      "file": "吃青团.webp",
+      "file": "eat-qingtuan.webp",
       "category": "吃喝",
       "frames": 120,
       "columns": 8,
@@ -339,7 +340,7 @@
     },
     {
       "id": "吃饺子",
-      "file": "吃饺子.webp",
+      "file": "eat-dumplings.webp",
       "category": "吃喝",
       "frames": 120,
       "columns": 8,
@@ -356,7 +357,7 @@
     },
     {
       "id": "大口吃零食",
-      "file": "大口吃零食.webp",
+      "file": "eat-snacks-heartily.webp",
       "category": "吃喝",
       "frames": 120,
       "columns": 8,
@@ -373,7 +374,7 @@
     },
     {
       "id": "涮火锅",
-      "file": "涮火锅.webp",
+      "file": "eat-hotpot.webp",
       "category": "吃喝",
       "frames": 120,
       "columns": 8,
@@ -390,7 +391,7 @@
     },
     {
       "id": "东张西望",
-      "file": "东张西望.webp",
+      "file": "idle-looking-around.webp",
       "category": "待机",
       "frames": 120,
       "columns": 8,
@@ -407,7 +408,7 @@
     },
     {
       "id": "原地小憩沉眠",
-      "file": "原地小憩沉眠.webp",
+      "file": "idle-dozing.webp",
       "category": "待机",
       "frames": 120,
       "columns": 8,
@@ -424,7 +425,7 @@
     },
     {
       "id": "哈欠连天",
-      "file": "哈欠连天.webp",
+      "file": "idle-yawning.webp",
       "category": "待机",
       "frames": 120,
       "columns": 8,
@@ -441,7 +442,7 @@
     },
     {
       "id": "待机呼吸休闲",
-      "file": "待机呼吸休闲.webp",
+      "file": "idle-breathing.webp",
       "category": "待机",
       "frames": 120,
       "columns": 8,
@@ -458,7 +459,7 @@
     },
     {
       "id": "悠闲哼歌",
-      "file": "悠闲哼歌.webp",
+      "file": "idle-humming.webp",
       "category": "待机",
       "frames": 120,
       "columns": 8,
@@ -475,7 +476,7 @@
     },
     {
       "id": "打瞌睡被惊醒",
-      "file": "打瞌睡被惊醒.webp",
+      "file": "idle-startled-awake.webp",
       "category": "待机",
       "frames": 120,
       "columns": 8,
@@ -492,7 +493,7 @@
     },
     {
       "id": "碎碎念-发呆碎碎念",
-      "file": "碎碎念-发呆碎碎念.webp",
+      "file": "idle-blank-mutter.webp",
       "category": "待机",
       "frames": 120,
       "columns": 8,
@@ -509,7 +510,7 @@
     },
     {
       "id": "超大伸懒腰",
-      "file": "超大伸懒腰.webp",
+      "file": "idle-stretching.webp",
       "category": "待机",
       "frames": 120,
       "columns": 8,
@@ -526,7 +527,7 @@
     },
     {
       "id": "原地左转奔跑",
-      "file": "原地左转奔跑.webp",
+      "file": "move-run-turn-left.webp",
       "category": "移动",
       "frames": 120,
       "columns": 8,
@@ -543,7 +544,7 @@
     },
     {
       "id": "原地漂浮踏步",
-      "file": "原地漂浮踏步.webp",
+      "file": "move-float-step.webp",
       "category": "移动",
       "frames": 120,
       "columns": 8,
@@ -560,7 +561,7 @@
     },
     {
       "id": "小幅度原地360度旋转展示",
-      "file": "小幅度原地360度旋转展示.webp",
+      "file": "move-spin-360.webp",
       "category": "移动",
       "frames": 120,
       "columns": 8,
@@ -577,7 +578,7 @@
     },
     {
       "id": "螃蟹走路",
-      "file": "螃蟹走路.webp",
+      "file": "move-crab-walk.webp",
       "category": "移动",
       "frames": 120,
       "columns": 8,
@@ -594,7 +595,7 @@
     },
     {
       "id": "三球抛接",
-      "file": "三球抛接.webp",
+      "file": "play-juggling-3-balls.webp",
       "category": "玩耍",
       "frames": 120,
       "columns": 8,
@@ -611,7 +612,7 @@
     },
     {
       "id": "下五子棋",
-      "file": "下五子棋.webp",
+      "file": "play-gomoku.webp",
       "category": "玩耍",
       "frames": 120,
       "columns": 8,
@@ -628,7 +629,7 @@
     },
     {
       "id": "优雅折扇舞",
-      "file": "优雅折扇舞.webp",
+      "file": "play-fan-dance.webp",
       "category": "玩耍",
       "frames": 120,
       "columns": 8,
@@ -662,7 +663,7 @@
     },
     {
       "id": "动物环绕",
-      "file": "动物环绕.webp",
+      "file": "play-animals-around.webp",
       "category": "玩耍",
       "frames": 120,
       "columns": 8,
@@ -679,7 +680,7 @@
     },
     {
       "id": "原地专心玩魔方",
-      "file": "原地专心玩魔方.webp",
+      "file": "play-rubiks-cube.webp",
       "category": "玩耍",
       "frames": 120,
       "columns": 8,
@@ -696,7 +697,7 @@
     },
     {
       "id": "原地敲击桌面互动",
-      "file": "原地敲击桌面互动.webp",
+      "file": "play-tap-desk.webp",
       "category": "玩耍",
       "frames": 120,
       "columns": 8,
@@ -713,7 +714,7 @@
     },
     {
       "id": "原地跳跃抓碎头顶物品",
-      "file": "原地跳跃抓碎头顶物品.webp",
+      "file": "play-jump-grab-overhead.webp",
       "category": "玩耍",
       "frames": 120,
       "columns": 8,
@@ -730,7 +731,7 @@
     },
     {
       "id": "原地蹲下玩玩具汽车",
-      "file": "原地蹲下玩玩具汽车.webp",
+      "file": "play-toy-car.webp",
       "category": "玩耍",
       "frames": 120,
       "columns": 8,
@@ -747,7 +748,7 @@
     },
     {
       "id": "原地重力下蹲压缩",
-      "file": "原地重力下蹲压缩.webp",
+      "file": "play-gravity-squat.webp",
       "category": "玩耍",
       "frames": 120,
       "columns": 8,
@@ -764,7 +765,7 @@
     },
     {
       "id": "变鸽子",
-      "file": "变鸽子.webp",
+      "file": "play-dove-trick.webp",
       "category": "玩耍",
       "frames": 120,
       "columns": 8,
@@ -781,7 +782,7 @@
     },
     {
       "id": "吹气球",
-      "file": "吹气球.webp",
+      "file": "play-blow-balloon.webp",
       "category": "玩耍",
       "frames": 120,
       "columns": 8,
@@ -798,7 +799,7 @@
     },
     {
       "id": "徽章灵雀现世",
-      "file": "徽章灵雀现世.webp",
+      "file": "play-badge-sparrow.webp",
       "category": "玩耍",
       "frames": 120,
       "columns": 8,
@@ -815,7 +816,7 @@
     },
     {
       "id": "扑克魔术",
-      "file": "扑克魔术.webp",
+      "file": "play-card-trick.webp",
       "category": "玩耍",
       "frames": 120,
       "columns": 8,
@@ -832,7 +833,7 @@
     },
     {
       "id": "折扇吹泡泡特效",
-      "file": "折扇吹泡泡特效.webp",
+      "file": "play-fan-bubbles.webp",
       "category": "玩耍",
       "frames": 120,
       "columns": 8,
@@ -849,7 +850,7 @@
     },
     {
       "id": "抽陀螺",
-      "file": "抽陀螺.webp",
+      "file": "play-spinning-top.webp",
       "category": "玩耍",
       "frames": 120,
       "columns": 8,
@@ -866,7 +867,7 @@
     },
     {
       "id": "撸猫",
-      "file": "撸猫.webp",
+      "file": "play-petting-cat.webp",
       "category": "玩耍",
       "frames": 120,
       "columns": 8,
@@ -883,7 +884,7 @@
     },
     {
       "id": "放风筝",
-      "file": "放风筝.webp",
+      "file": "play-kite.webp",
       "category": "玩耍",
       "frames": 120,
       "columns": 8,
@@ -900,7 +901,7 @@
     },
     {
       "id": "玩水枪",
-      "file": "玩水枪.webp",
+      "file": "play-water-gun.webp",
       "category": "玩耍",
       "frames": 120,
       "columns": 8,
@@ -917,7 +918,7 @@
     },
     {
       "id": "玩游戏气急败坏",
-      "file": "玩游戏气急败坏.webp",
+      "file": "play-game-rage.webp",
       "category": "玩耍",
       "frames": 120,
       "columns": 8,
@@ -934,7 +935,7 @@
     },
     {
       "id": "荡秋千",
-      "file": "荡秋千.webp",
+      "file": "play-swing.webp",
       "category": "玩耍",
       "frames": 120,
       "columns": 8,
@@ -951,7 +952,7 @@
     },
     {
       "id": "蝴蝶蜜蜂环绕头顶开花",
-      "file": "蝴蝶蜜蜂环绕头顶开花.webp",
+      "file": "play-butterfly-bee-bloom.webp",
       "category": "玩耍",
       "frames": 120,
       "columns": 8,
@@ -968,7 +969,7 @@
     },
     {
       "id": "踢毽子",
-      "file": "踢毽子.webp",
+      "file": "play-shuttlecock.webp",
       "category": "玩耍",
       "frames": 120,
       "columns": 8,
@@ -985,7 +986,7 @@
     },
     {
       "id": "骑木马",
-      "file": "骑木马.webp",
+      "file": "play-rocking-horse.webp",
       "category": "玩耍",
       "frames": 120,
       "columns": 8,
@@ -1002,7 +1003,7 @@
     },
     {
       "id": "写代码",
-      "file": "写代码.webp",
+      "file": "work-coding.webp",
       "category": "工作状态",
       "frames": 120,
       "columns": 8,
@@ -1019,7 +1020,7 @@
     },
     {
       "id": "工作状态-原地踱步张望",
-      "file": "工作状态-原地踱步张望.webp",
+      "file": "work-pacing.webp",
       "category": "工作状态",
       "frames": 120,
       "columns": 8,
@@ -1036,7 +1037,7 @@
     },
     {
       "id": "工作状态-垂头叹气冒汗",
-      "file": "工作状态-垂头叹气冒汗.webp",
+      "file": "work-sighing-sweat.webp",
       "category": "工作状态",
       "frames": 120,
       "columns": 8,
@@ -1053,7 +1054,7 @@
     },
     {
       "id": "工作状态-忙碌点按",
-      "file": "工作状态-忙碌点按.webp",
+      "file": "work-busy-clicking.webp",
       "category": "工作状态",
       "frames": 120,
       "columns": 8,
@@ -1070,7 +1071,7 @@
     },
     {
       "id": "工作状态-思考冒泡",
-      "file": "工作状态-思考冒泡.webp",
+      "file": "work-thinking-bubbles.webp",
       "category": "工作状态",
       "frames": 120,
       "columns": 8,
@@ -1087,7 +1088,7 @@
     },
     {
       "id": "工作状态-清点归档",
-      "file": "工作状态-清点归档.webp",
+      "file": "work-inventory.webp",
       "category": "工作状态",
       "frames": 120,
       "columns": 8,
@@ -1104,7 +1105,7 @@
     },
     {
       "id": "工作状态-雀跃庆祝",
-      "file": "工作状态-雀跃庆祝.webp",
+      "file": "work-celebrating.webp",
       "category": "工作状态",
       "frames": 120,
       "columns": 8,
@@ -1121,7 +1122,7 @@
     },
     {
       "id": "深度思考碎碎念",
-      "file": "深度思考碎碎念.webp",
+      "file": "work-deep-think-mutter.webp",
       "category": "工作状态",
       "frames": 120,
       "columns": 8,
@@ -1138,7 +1139,7 @@
     },
     {
       "id": "轻快记录",
-      "file": "轻快记录.webp",
+      "file": "work-quick-notes.webp",
       "category": "工作状态",
       "frames": 120,
       "columns": 8,
@@ -1155,7 +1156,7 @@
     },
     {
       "id": "碎碎念-对屏碎碎念",
-      "file": "碎碎念-对屏碎碎念.webp",
+      "file": "mutter-screen.webp",
       "category": "碎碎念",
       "frames": 120,
       "columns": 8,
@@ -1172,7 +1173,7 @@
     },
     {
       "id": "碎碎念-擦桌碎碎念",
-      "file": "碎碎念-擦桌碎碎念.webp",
+      "file": "mutter-wiping-desk.webp",
       "category": "碎碎念",
       "frames": 120,
       "columns": 8,
@@ -1189,7 +1190,7 @@
     },
     {
       "id": "写福字",
-      "file": "写福字.webp",
+      "file": "season-write-fu.webp",
       "category": "时节",
       "frames": 120,
       "columns": 8,
@@ -1206,7 +1207,7 @@
     },
     {
       "id": "堆雪人",
-      "file": "堆雪人.webp",
+      "file": "season-snowman.webp",
       "category": "时节",
       "frames": 120,
       "columns": 8,
@@ -1223,7 +1224,7 @@
     },
     {
       "id": "拆礼物",
-      "file": "拆礼物.webp",
+      "file": "season-opening-gift.webp",
       "category": "时节",
       "frames": 120,
       "columns": 8,
@@ -1240,7 +1241,7 @@
     },
     {
       "id": "插茱萸赏菊",
-      "file": "插茱萸赏菊.webp",
+      "file": "season-cornel-chrysanthemum.webp",
       "category": "时节",
       "frames": 120,
       "columns": 8,
@@ -1257,7 +1258,7 @@
     },
     {
       "id": "收红包",
-      "file": "收红包.webp",
+      "file": "season-red-envelope.webp",
       "category": "时节",
       "frames": 120,
       "columns": 8,
@@ -1274,7 +1275,7 @@
     },
     {
       "id": "放孔明灯",
-      "file": "放孔明灯.webp",
+      "file": "season-sky-lantern.webp",
       "category": "时节",
       "frames": 120,
       "columns": 8,
@@ -1291,7 +1292,7 @@
     },
     {
       "id": "放河灯",
-      "file": "放河灯.webp",
+      "file": "season-river-lantern.webp",
       "category": "时节",
       "frames": 120,
       "columns": 8,
@@ -1308,7 +1309,7 @@
     },
     {
       "id": "放烟花",
-      "file": "放烟花.webp",
+      "file": "season-fireworks.webp",
       "category": "时节",
       "frames": 120,
       "columns": 8,
@@ -1325,7 +1326,7 @@
     },
     {
       "id": "穿针乞巧",
-      "file": "穿针乞巧.webp",
+      "file": "season-threading-needle.webp",
       "category": "时节",
       "frames": 120,
       "columns": 8,
@@ -1342,7 +1343,7 @@
     },
     {
       "id": "舞狮头",
-      "file": "舞狮头.webp",
+      "file": "season-lion-dance.webp",
       "category": "时节",
       "frames": 120,
       "columns": 8,
@@ -1359,7 +1360,7 @@
     },
     {
       "id": "萌化小幽灵",
-      "file": "萌化小幽灵.webp",
+      "file": "season-cute-ghost.webp",
       "category": "时节",
       "frames": 120,
       "columns": 8,
@@ -1376,7 +1377,7 @@
     },
     {
       "id": "被落叶淹没",
-      "file": "被落叶淹没.webp",
+      "file": "season-fallen-leaves.webp",
       "category": "时节",
       "frames": 120,
       "columns": 8,
@@ -1393,7 +1394,7 @@
     },
     {
       "id": "装点圣诞树",
-      "file": "装点圣诞树.webp",
+      "file": "season-christmas-tree.webp",
       "category": "时节",
       "frames": 120,
       "columns": 8,
@@ -1410,7 +1411,7 @@
     },
     {
       "id": "讨糖南瓜灯",
-      "file": "讨糖南瓜灯.webp",
+      "file": "season-halloween-pumpkin.webp",
       "category": "时节",
       "frames": 120,
       "columns": 8,
@@ -1427,7 +1428,7 @@
     },
     {
       "id": "余额-分文不剩",
-      "file": "余额-分文不剩.webp",
+      "file": "balance-empty-pockets.webp",
       "category": "余额",
       "frames": 120,
       "columns": 8,
@@ -1444,7 +1445,7 @@
     },
     {
       "id": "余额-数金皱眉",
-      "file": "余额-数金皱眉.webp",
+      "file": "balance-counting-coins.webp",
       "category": "余额",
       "frames": 120,
       "columns": 8,
@@ -1461,7 +1462,7 @@
     },
     {
       "id": "余额-袋空如洗",
-      "file": "余额-袋空如洗.webp",
+      "file": "balance-bag-empty.webp",
       "category": "余额",
       "frames": 120,
       "columns": 8,
@@ -1478,7 +1479,7 @@
     },
     {
       "id": "余额-金袋叮当",
-      "file": "余额-金袋叮当.webp",
+      "file": "balance-bag-jingling.webp",
       "category": "余额",
       "frames": 120,
       "columns": 8,
@@ -1495,7 +1496,7 @@
     },
     {
       "id": "余额-钱袋如常",
-      "file": "余额-钱袋如常.webp",
+      "file": "balance-bag-normal.webp",
       "category": "余额",
       "frames": 120,
       "columns": 8,
@@ -1512,7 +1513,7 @@
     },
     {
       "id": "余额-钱袋满溢",
-      "file": "余额-钱袋满溢.webp",
+      "file": "balance-bag-full.webp",
       "category": "余额",
       "frames": 120,
       "columns": 8,
@@ -1529,7 +1530,7 @@
     },
     {
       "id": "被鼠标拖拽悬空反馈",
-      "file": "被鼠标拖拽悬空反馈.webp",
+      "file": "drag-by-cursor.webp",
       "category": "拖拽",
       "frames": 120,
       "columns": 8,
@@ -1546,7 +1547,7 @@
     },
     {
       "id": "傲娇生气",
-      "file": "傲娇生气.webp",
+      "file": "emotion-tsundere-angry.webp",
       "category": "情绪",
       "frames": 120,
       "columns": 8,
@@ -1563,7 +1564,7 @@
     },
     {
       "id": "元气挥手",
-      "file": "元气挥手.webp",
+      "file": "emotion-cheerful-wave.webp",
       "category": "情绪",
       "frames": 120,
       "columns": 8,
@@ -1580,7 +1581,7 @@
     },
     {
       "id": "合扇敲掌·等待不耐烦",
-      "file": "合扇敲掌·等待不耐烦.webp",
+      "file": "emotion-impatient-tap.webp",
       "category": "情绪",
       "frames": 120,
       "columns": 8,
@@ -1597,7 +1598,7 @@
     },
     {
       "id": "害羞惊讶",
-      "file": "害羞惊讶.webp",
+      "file": "emotion-shy-surprised.webp",
       "category": "情绪",
       "frames": 120,
       "columns": 8,
@@ -1614,7 +1615,7 @@
     },
     {
       "id": "开心跃动",
-      "file": "开心跃动.webp",
+      "file": "emotion-happy-bounce.webp",
       "category": "情绪",
       "frames": 120,
       "columns": 8,
@@ -1631,7 +1632,7 @@
     },
     {
       "id": "挠痒咯咯笑",
-      "file": "挠痒咯咯笑.webp",
+      "file": "emotion-giggly-tickle.webp",
       "category": "情绪",
       "frames": 120,
       "columns": 8,
@@ -1648,7 +1649,7 @@
     },
     {
       "id": "是啊，吃什么",
-      "file": "是啊，吃什么.webp",
+      "file": "emotion-what-to-eat.webp",
       "category": "情绪",
       "frames": 120,
       "columns": 8,
@@ -1665,7 +1666,7 @@
     },
     {
       "id": "淑女屈膝礼",
-      "file": "淑女屈膝礼.webp",
+      "file": "emotion-curtsy.webp",
       "category": "情绪",
       "frames": 120,
       "columns": 8,
@@ -1682,7 +1683,7 @@
     },
     {
       "id": "被吓一跳",
-      "file": "被吓一跳.webp",
+      "file": "emotion-startled.webp",
       "category": "情绪",
       "frames": 120,
       "columns": 8,
@@ -1699,7 +1700,7 @@
     },
     {
       "id": "可爱宅舞",
-      "file": "可爱宅舞.webp",
+      "file": "talent-anime-dance.webp",
       "category": "才艺",
       "frames": 120,
       "columns": 8,
@@ -1716,7 +1717,7 @@
     },
     {
       "id": "吹笛子",
-      "file": "吹笛子.webp",
+      "file": "talent-flute.webp",
       "category": "才艺",
       "frames": 120,
       "columns": 8,
@@ -1733,7 +1734,7 @@
     },
     {
       "id": "小提琴演奏",
-      "file": "小提琴演奏.webp",
+      "file": "talent-violin.webp",
       "category": "才艺",
       "frames": 120,
       "columns": 8,
@@ -1750,7 +1751,7 @@
     },
     {
       "id": "轻快摇摆舞",
-      "file": "轻快摇摆舞.webp",
+      "file": "talent-swing-dance.webp",
       "category": "才艺",
       "frames": 120,
       "columns": 8,
@@ -1767,7 +1768,7 @@
     },
     {
       "id": "摇扇纳凉",
-      "file": "摇扇纳凉.webp",
+      "file": "life-fan-cooling.webp",
       "category": "起居",
       "frames": 120,
       "columns": 8,
@@ -1784,7 +1785,7 @@
     },
     {
       "id": "整体换装试色",
-      "file": "整体换装试色.webp",
+      "file": "life-outfit-tryon.webp",
       "category": "起居",
       "frames": 120,
       "columns": 8,
@@ -1801,7 +1802,7 @@
     },
     {
       "id": "晨间刷牙",
-      "file": "晨间刷牙.webp",
+      "file": "life-morning-brush.webp",
       "category": "起居",
       "frames": 120,
       "columns": 8,
@@ -1818,7 +1819,7 @@
     },
     {
       "id": "照镜子",
-      "file": "照镜子.webp",
+      "file": "life-mirror.webp",
       "category": "起居",
       "frames": 120,
       "columns": 8,
