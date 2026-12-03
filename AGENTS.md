@@ -4,10 +4,16 @@
 
 ## 仓库现状
 
-- 还没有应用层：无根 `CMakeLists.txt`、无 `src/`、无任何 `.cpp/.h`。别去搜索构建/测试/lint 命令，它们不存在。
+- 还没有应用层：`src/`、`i18n/`、`stylesheet/` 都只是空目录（各含一个 `.gitkeep` 占位），无根 `CMakeLists.txt`、无任何 `.cpp/.h`。别去搜索构建/测试/lint 命令，它们不存在。
 - 唯一分支 `main`，远程 `origin` 尚无任何分支（仓库从未推送）。历史已为清除 Git LFS 重写过，重写前的备份与 bundle 已删除 —— 不要再改写历史，不要 `push --force`。
 - 提交日志用中文：`type` / `scope` 保持英文（feat/docs/fix/refactor/chore/perf/test），`subject` 与正文写中文。这里刻意覆盖用户级 AGENTS.md 里「subject 也用英文」的要求，别改回去。一次提交只做一件事。
 - 代码注释与标识符仍用英文；只有提交日志和运行期日志文案（`qDebug` / `qInfo` 等）用中文。
+
+## 应用层目录约定
+
+- `i18n/`：本项目的 Qt Linguist 词条（`.ts` / `.qm`）。新增可见字符串后跑 `lupdate` 提取、`lrelease` 产出 `.qm`；FluentUI 自带的 zh-CN / en-US 翻译在子模块内部，不要复制进来。
+- `stylesheet/`：本项目自己的 QSS，命名对齐 `3rdparty/FluentUI/stylesheet/`（按控件类名 `Flu*.qss`）。Light / Dark / Atom One Dark 三套必须同时补齐，只改一套就是缺陷。
+- `src/`、`i18n/`、`stylesheet/` 目前只有 `.gitkeep`，放入第一个真实文件后记得删掉它。
 
 ## 环境（关键：不在 PATH 上）
 

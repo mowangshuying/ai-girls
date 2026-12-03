@@ -49,6 +49,9 @@ add_subdirectory(3rdparty/FluentUI)
 ```
 .
 ├── 3rdparty/FluentUI/     # submodule：Qt Fluent 组件库
+├── src/                   # 应用源代码（暂空，仅 .gitkeep 占位）
+├── i18n/                  # 国际化翻译 .ts / .qm（暂空，仅 .gitkeep 占位）
+├── stylesheet/            # 应用 QSS 样式表（暂空，仅 .gitkeep 占位）
 ├── res/pets/qwen/         # 通义千问娘动作包（106 个 WebP 精灵图）
 │   ├── manifest.json      # 动作清单：帧数 / 行列 / fps / 尺寸 / sha256
 │   ├── name-map.json      # 中文动作 id → 英文文件名 slug
@@ -78,7 +81,7 @@ add_subdirectory(3rdparty/FluentUI)
 
 ## 构建（待应用层落地）
 
-仓库目前只包含依赖与资源，尚未创建根 `CMakeLists.txt` 与 `src/`。规划中的构建方式：
+仓库目前只包含依赖、资源与三个空占位目录（`src/` / `i18n/` / `stylesheet/`），尚未创建根 `CMakeLists.txt`。规划中的构建方式：
 
 普通 PowerShell 里 `cmake` / `ninja` 不在 PATH，需使用 Qt 自带的全路径，或在 VS2022 开发者命令提示符中执行：
 
@@ -100,3 +103,5 @@ $cmake = 'C:\Qt\Tools\CMake_64\bin\cmake.exe'   # 3.30.5
 - [ ] 精灵图播放器（`QTimer` + `paintEvent` 帧矩形裁剪）
 - [ ] 动作清单加载与懒加载缓存
 - [ ] 主题切换与设置面板
+- [ ] 应用样式表（`stylesheet/`，QSS 驱动，Light / Dark / Atom One Dark 同步）
+- [ ] 国际化（`i18n/` 的 `.ts` / `.qm`，`lupdate` / `lrelease` 接进构建）
