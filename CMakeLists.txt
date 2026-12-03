@@ -57,3 +57,18 @@ endif()
 # build/bin can find res/ without copying 209 MB of WebP anywhere. A res/
 # directory next to the executable takes precedence for deployed builds.
 target_compile_definitions(aigirls-garden PRIVATE AGG_RESOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/res")
+
+# One source of truth for the version string: the runtime (QCoreApplication
+# version, --version) and the PE version resource below both read
+# PROJECT_VERSION, so the file metadata can never drift from the app.
+target_compile_definitions(aigirls-garden PRIVATE AGG_APP_VERSION="${PROJECT_VERSION}")
+
+if(WIN32)
+    # exe icon + PE version metadata. winres/app.ico is generated from a sprite
+    # frame by scripts/make_icon.ps1 (its header documents the two-step
+    # regeneration) and committed, so the build itself needs no image tooling.
+    enable_language(RC)
+    set(AGG_APP_ICO "${CMAKE_CURRENT_SOURCE_DIR}/winres/app.ico")
+    configure_file(winres/versioninfo.rc.in "${CMAKE_CURRENT_BINARY_DIR}/winres/versioninfo.rc" @ONLY)
+    target_sources(aigirls-garden PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/winres/versioninfo.rc")
+endif()

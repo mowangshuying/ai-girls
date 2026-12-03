@@ -114,7 +114,14 @@ int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("AI Girls Garden"));
+    // AGG_APP_VERSION comes from CMake's PROJECT_VERSION and feeds the same
+    // value into the PE version resource (winres/versioninfo.rc.in), so the
+    // file properties dialog and --version can never disagree.
+#ifdef AGG_APP_VERSION
+    app.setApplicationVersion(QStringLiteral(AGG_APP_VERSION));
+#else
     app.setApplicationVersion(QStringLiteral("0.1.0"));
+#endif
     app.setOrganizationName(QStringLiteral("ai-girls-garden"));
 
     // Must run before the first FluentUI control exists.

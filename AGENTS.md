@@ -14,6 +14,7 @@
 
 - `i18n/`：本项目的 Qt Linguist 词条（`.ts` / `.qm`）。新增可见字符串后跑 `lupdate` 提取、`lrelease` 产出 `.qm`；FluentUI 自带的 zh-CN / en-US 翻译在子模块内部，不要复制进来。
 - `stylesheet/`：本项目自己的 QSS，命名对齐 `3rdparty/FluentUI/stylesheet/`（按控件类名 `Flu*.qss`）。Light / Dark / Atom One Dark 三套必须同时补齐，只改一套就是缺陷。
+- `winres/`：Windows 构建资源（`app.ico`、`versioninfo.rc.in`），不是运行期素材。图标由 `scripts/make_icon.ps1` 从精灵帧生成（脚本头注释有两步再生成流程），作为普通 blob 提交；版本号单一来源是根 `CMakeLists.txt` 的 `project(... VERSION)`，经 `configure_file` 进 `.rc`、经 `AGG_APP_VERSION` 宏进 `main.cpp`，文件属性与 `--version` 不可能漂移。
 - `src/` 已放入真实源码，`.gitkeep` 已删除；`i18n/`、`stylesheet/` 仍只有 `.gitkeep`，放入第一个真实文件后记得删掉它。
 
 ## 环境（关键：不在 PATH 上）
@@ -109,5 +110,6 @@
 - `--menu-shot <png>`（把 FluentUI 右键菜单渲染成图片）**不能用 offscreen**：offscreen 平台没有中文字体回退，菜单项全部渲染成方框；字形图标倒是正常（`FluIconUtils` 自己加载了 Segoe Fluent Icons）。用默认平台跑，菜单会闪一下再退出。实测 Light 主题（`FluPMenu`）：圆角面板、分隔线、行左侧字形、子菜单右侧 `ChevronRight` 都能出来；勾选态本来就没有 indicator，所以画面里是字形而不是对勾。`FluPMenu` 没有外投影（`WA_TranslucentBackground` + 自绘圆角），所以 `grab()` 拍到的就是完整外观，不像 `FluRoundMenu` 那样有落在另一层的阴影拍不进截图。参考尺寸：5 项 + 2 分隔线的根菜单约 142x168。
 - `--menu-tree`（打印右键菜单的分页结构文本，配 `--menu-max-rows N` 覆盖预算）**可以 offscreen**（纯文本，不依赖字体回退）。实测 `--menu-max-rows 10`：吃喝 21→3×7、玩耍 24→3×8、时节 14→2×7，总数守恒；不传时按主屏可用高度算预算（offscreen 800 高→23 行，只有玩耍拆成 2×12）。这是小屏分页唯一可复现的证据通道——开发机 1040px 工作区预算 30 行，自然状态下不会触发拆分，别用"没拆"证明"逻辑没生效"。
 - `--verify-assets`（全量存在 + sha256 校验，106 张约 5 s，offscreen 可跑）：任何缺失/不符退出码 6，正常包应打 `校验完成：106 个动作，缺失 0，哈希不符 0`。负向证据在临时目录构造（裁剪 manifest + 翻字节 / 删文件），**绝不碰仓库素材**。要证明"解码路径哈希不符只告警、不阻断"，篡改方式必须是**尾部追加一字节**（改哈希但 RIFF 负载完好）——翻中间字节会连解码一起坏，exit=3 证明不了告警语义。告警行要用 cp936 读 stderr（UTF-8 解码会变乱码、正则匹配不到，误判成"没告警"）。
+- **图标/版本资源的验证要解析 PE 的 `.rsrc`，不能只看 `ExtractAssociatedIcon`。** 未嵌图标的 exe 也会返回系统默认图标，"取到了图标"不是证据。可信判据是资源目录树计数：`RT_ICON` 等于生成尺寸数（6）、`RT_GROUP_ICON`/`RT_VERSION` 各 1，group 明细列出 256/64/48/32/24/16 @32bpp。两个坑：P/Invoke `EnumResourceNames` 的 MAKEINTRESOURCE 型 `lpName` 本身就是小整数 ID，不能再 `ReadIntPtr` 解引用（回调静默失败，把"有资源"读成 0）；纯 Python 走目录树时 COFF 头 `SizeOfOptionalHeader` 在 `pe+20`（不是 +16），且资源叶子要先解 `IMAGE_RESOURCE_DATA_ENTRY` 再把 RVA 换算成文件偏移。`Get-Item .VersionInfo` 能证明版本块存在且中文未坏（说明 `#pragma code_page(65001)` 生效），但证明不了图标。
 - 编译成功的判据是 `build\bin\Debug\aigirls-garden.exe` 存在且 `--dump-frame` 退出码为 0；只看 cmake 输出不够。
 - **验证托盘图标只能靠 Win32 窗口类，不能靠 UIA 或像素。** 实测三种判据：① `EnumWindows` 过滤本进程，出现 `Qt690dTrayIconMessageWindowClass | QTrayIconMessageWindow` 即注册成功（这是 Qt 自己建的消息窗口，不受 shell 显示策略影响）；② UIA 枚举 `Shell_TrayWnd` 能看到开始/搜索/时钟/操作中心，但通知区域里的第三方图标在 Win11 是虚拟化的，未展开溢出浮窗时 `FindAll` 返回 0 个按钮，搜 tooltip 也搜不到；③ 对常驻托盘区做像素 diff 得到 0 字节变化（噪声基线也是 0），因为 Win11 默认把新图标收进溢出浮窗，**"像素没变"不等于"图标没注册"**，别据此判定托盘失败。
