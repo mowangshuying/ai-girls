@@ -1,0 +1,22 @@
+# Local build trees
+build/
+out/
+cmake-build-*/
+
+# Editor / IDE
+.vs/
+.vscode/
+.idea/
+CMakeUserPresets.json
+
+# Local caches for fetched upstream data (see scripts/fetch_pet_anims.py)
+.cache/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# OS noise
+Thumbs.db
+Desktop.ini
+.DS_Store
