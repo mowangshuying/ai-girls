@@ -7,7 +7,6 @@
 - 还没有应用层：无根 `CMakeLists.txt`、无 `src/`、无任何 `.cpp/.h`。别去搜索构建/测试/lint 命令，它们不存在。
 - 唯一分支 `main`，远程 `origin` 尚无任何分支（仓库从未推送）。历史已为清除 Git LFS 重写过，重写前的备份与 bundle 已删除 —— 不要再改写历史，不要 `push --force`。
 - 提交日志用中文：`type` / `scope` 保持英文（feat/docs/fix/refactor/chore/perf/test），`subject` 与正文写中文。这里刻意覆盖用户级 AGENTS.md 里「subject 也用英文」的要求，别改回去。一次提交只做一件事。
-- 全部 6 个提交的日志已是中文（`type` / `scope` 仍为英文），不要再改写历史，也不要 `push --force`。
 - 代码注释与标识符仍用英文；只有提交日志和运行期日志文案（`qDebug` / `qInfo` 等）用中文。
 
 ## 环境（关键：不在 PATH 上）
