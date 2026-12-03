@@ -25,8 +25,10 @@
 ## Git LFS 不得回归
 
 - WebP 是普通 Git 对象，`.gitattributes` 内容只有注释加一行 `*.webp binary`。禁止添加 lfs filter、禁止 `git lfs install`、文档/提交信息里不要再出现 LFS。
-- 不变量自检：`git lfs ls-files --all` 无输出，且 `.git\lfs\` 目录不存在。
-- 注意：在本仓库执行任何 `git lfs *` 子命令都会把 `lfs.repositoryformatversion=0` 重新写进 `.git/config`。真要确认干净，先跑 `git config --local --unset lfs.repositoryformatversion`。
+- 不变量自检（不要用 `git lfs *` 命令验证，见下条）：
+  `git check-attr filter -- res/pets/qwen/idle-breathing.webp` 应为 `filter: unspecified`；
+  `git cat-file -s HEAD:res/pets/qwen/idle-breathing.webp` 应约 `2029436`（真实 blob），若是 130 左右说明又退回 LFS 指针。
+- 在本仓库执行任何 `git lfs *` 子命令都会把 `lfs.repositoryformatversion=0` 重新写进 `.git/config`，还会重建 `.git\lfs\` 目录 —— 哪怕只是查询。跑过之后必须清理：`git config --local --unset lfs.repositoryformatversion` + 删掉 `.git\lfs`。
 - 106 个文件 / 209.2 MiB 直接进 Git（`gc` 后单包约 205 MB）。别为了"仓库瘦身"再动这些 blob 或重做历史。
 
 ## 美术资源
