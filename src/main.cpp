@@ -13,6 +13,7 @@
 #include <algorithm>
 
 #include "ActionLibrary.h"
+#include "FluStyleSheetUtils.h"
 #include "PetWindow.h"
 #include "SpriteSheet.h"
 
@@ -68,12 +69,37 @@ void emitReport(const QString& text, const QString& outPath)
 
 } // namespace
 
+// FluentUI keeps the icon font and every .qss file in resources compiled into
+// its STATIC libraries, so the linker may drop their initializers. Registering
+// them here is what makes ":/res/Segoe_Fluent_Icons.ttf" (which FluIconUtils
+// reads without any null check) and the menu stylesheet resolvable.
+//
+// This function must stay at global scope: Q_INIT_RESOURCE declares
+// "extern int qInitResources_<name>()" in the enclosing namespace, so inside an
+// anonymous namespace it would declare a different, never-defined symbol and the
+// link would fail with LNK2019.
+void prepareFluentUiResources()
+{
+    Q_INIT_RESOURCE(UtilsFonts);
+    Q_INIT_RESOURCE(ControlsQss);
+    Q_INIT_RESOURCE(ControlsRes);
+
+    // FluentUI asks for ":/stylesheet/<theme>/<File>.qss" while ControlsQss.qrc
+    // stores the aliases as "StyleSheet/<theme>/<File>.qss", and Qt 6 resource
+    // paths are case sensitive. Point the utils at the prefix that exists so
+    // FluMenu does not silently end up with an empty stylesheet.
+    FluStyleSheetUtils::getUtils()->setStyleSheetDir(QStringLiteral(":/StyleSheet/"));
+}
+
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("AI Girls Garden"));
     app.setApplicationVersion(QStringLiteral("0.1.0"));
     app.setOrganizationName(QStringLiteral("ai-girls-garden"));
+
+    // Must run before the first FluentUI control exists.
+    prepareFluentUiResources();
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("AI 娘花园 —— 桌面宠物"));
@@ -97,8 +123,12 @@ int main(int argc, char** argv)
                                         QStringLiteral("n"), QStringLiteral("-1"));
     const QCommandLineOption outOption(QStringLiteral("out"), QStringLiteral("导出文件路径（默认 frame-<n>.png）。"),
                                        QStringLiteral("path"));
+    const QCommandLineOption menuShotOption(QStringLiteral("menu-shot"),
+                                            QStringLiteral("只把右键菜单渲染成图片后退出（用于校验 FluentUI 样式）。"),
+                                            QStringLiteral("png"));
 
-    parser.addOptions({packOption, actionOption, scaleOption, decodeOption, resOption, listOption, dumpOption, outOption});
+    parser.addOptions({packOption, actionOption, scaleOption, decodeOption, resOption, listOption, dumpOption, outOption,
+                       menuShotOption});
     parser.process(app);
 
     const QString resourceDir = resolveResourceDir(parser.value(resOption));
@@ -163,10 +193,22 @@ int main(int argc, char** argv)
         return 0;
     }
 
-    PetWindow window(sheet, parser.value(scaleOption).toDouble());
+    PetWindow window(sheet, &library, parser.value(scaleOption).toDouble(), parser.value(decodeOption).toDouble());
     // Sit the pet near the bottom-right of the work area so it is easy to spot.
     const QRect available = QGuiApplication::primaryScreen()->availableGeometry();
     window.move(available.right() - window.width() - 64, available.bottom() - window.height() - 64);
     window.show();
+
+    // Verification mode: render the FluentUI context menu to a PNG so its QSS,
+    // glyphs and check state can be checked without a screen capture.
+    if (parser.isSet(menuShotOption)) {
+        const QString shotPath = parser.value(menuShotOption);
+        if (!window.captureMenuTo(shotPath)) {
+            return 5;
+        }
+        emitReport(QStringLiteral("已导出右键菜单：%1").arg(shotPath), parser.value(outOption));
+        return 0;
+    }
+
     return app.exec();
 }

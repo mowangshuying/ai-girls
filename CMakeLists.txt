@@ -9,16 +9,24 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets)
+# Widgets is all the pet itself needs; Svg / Charts / Core5Compat are linked
+# transitively by FluentUI::Controls, and the imported targets must be visible in
+# this directory scope too, otherwise CMake warns that Qt6::Core5Compat does not
+# exist while collecting our executable's dependencies.
+find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Svg Charts Core5Compat)
 
-# FluentUI is deliberately NOT add_subdirectory()'d yet.
+# FluentUI is used for the pet's context menu (FluMenu / FluAction).
 #
-# The pet is a translucent textured window: it needs no Fluent controls. Linking
-# FluentUI::Controls (a STATIC target) would also pull qscintilla (GPL-3) and
-# Qt-Advanced-Docking-System into the final binary, and that licensing question
-# is still open. Revisit this when the settings window is built; the frameless
-# helpers already vendored by the submodule can replace the hand-rolled window
-# flags in PetWindow at that point.
+# EXCLUDE_FROM_ALL keeps the submodule's own examples/Gallery out of the default
+# build: only the targets we actually link get compiled.
+set(BUILD_GALLERY OFF CACHE BOOL "" FORCE)
+set(BUILD_PYTHON_BINDINGS OFF CACHE BOOL "" FORCE)
+add_subdirectory(3rdparty/FluentUI EXCLUDE_FROM_ALL)
+
+# LICENSE NOTE (accepted deliberately, see AGENTS.md "合规红线"): FluentUI::Controls
+# is a STATIC target that PUBLIC-links qscintilla (GPL-3) and
+# Qt-Advanced-Docking-System (LGPL-2.1), so both end up inside this executable
+# even though the menu code itself references neither of them.
 qt_add_executable(aigirls-garden
     src/main.cpp
     src/ActionLibrary.cpp
@@ -28,8 +36,14 @@ qt_add_executable(aigirls-garden
 
 set_target_properties(aigirls-garden PROPERTIES WIN32_EXECUTABLE TRUE)
 
-target_include_directories(aigirls-garden PRIVATE src)
-target_link_libraries(aigirls-garden PRIVATE Qt6::Widgets)
+# The submodule's targets do not export their own header directories, so the two
+# folders we actually use have to be spelled out here.
+target_include_directories(aigirls-garden PRIVATE src 3rdparty/FluentUI/controls 3rdparty/FluentUI/utils)
+# Both FluentUI targets are listed explicitly: our own translation units call into
+# the utility layer directly (FluStyleSheetUtils / FluIconUtils / FluThemeUtils in
+# main.cpp and PetWindow.cpp), so depending on Controls to bring Utils in as a
+# PUBLIC transitive link would hide a real, used dependency.
+target_link_libraries(aigirls-garden PRIVATE Qt6::Widgets FluentUI::Controls FluentUI::Utils)
 
 if(MSVC)
     # Action ids and runtime log text are Chinese, the sources are UTF-8 without
