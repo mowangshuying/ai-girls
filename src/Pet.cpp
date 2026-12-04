@@ -29,6 +29,7 @@
 #include "FluPMenu.h"
 #include "FluThemeUtils.h"
 #include "HeadMenu.h"
+#include "AiGirlsGarden.h"
 
 namespace {
 
@@ -310,19 +311,30 @@ HeadMenu* Pet::ensureHeadMenu()
         headMenu_->hide();
         QToolTip::showText(anchor, QStringLiteral("聊天功能还没实装，敬请期待。"));
     });
-    // 设置 opens the FluentUI menu under the button: play/pause, action
-    // switching, size, topmost and exit -- the old right-click content.
+    // 设置 opens the AiGirlsGarden window -- an empty shell by user decision;
+    // the full menu lives on as the tray menu. show() on an already-created
+    // window just un-hides it, so closing the window is never destructive.
     connect(headMenu_->settingsButton(), &QPushButton::clicked, this, [this] {
-        const QPushButton* gear = headMenu_->settingsButton();
-        const QPoint anchor = gear->mapToGlobal(QPoint(gear->width() / 2, gear->height() + 4));
         headMenu_->hide();
-        FluPMenu* menu = ensureMenu();
-        menu->exec(anchor);
-        raise();
+        AiGirlsGarden* window = ensureMainWindow();
+        window->show();
+        window->raise();
+        window->activateWindow();
         restartIdleCountdown();
     });
     connect(headMenu_->quitButton(), &QPushButton::clicked, qApp, &QApplication::quit);
     return headMenu_;
+}
+
+AiGirlsGarden* Pet::ensureMainWindow()
+{
+    if (!mainWindow_) {
+        // Deliberately unparented: a top-level window owned by the pet would be
+        // pulled into the pet's tool/topmost z-band and could never sit behind
+        // normal work windows. QApplication still deletes it at exit.
+        mainWindow_ = new AiGirlsGarden();
+    }
+    return mainWindow_;
 }
 
 void Pet::ensureTray()
@@ -913,6 +925,10 @@ void Pet::closeEvent(QCloseEvent* event)
 {
     saveState();
     QWidget::closeEvent(event);
+    // Esc is documented as "exit the app". quitOnLastWindowClosed is disabled
+    // (see main.cpp) so that closing the AiGirlsGarden window cannot kill the
+    // pet, which means the promise has to be kept here explicitly.
+    qApp->quit();
 }
 
 void Pet::setTopmost(bool topmost)

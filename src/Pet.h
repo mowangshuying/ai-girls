@@ -14,6 +14,7 @@ class ActionLibrary;
 class FluAction;
 class FluPMenu;
 class HeadMenu;
+class AiGirlsGarden;
 class QTimer;
 class QSystemTrayIcon;
 
@@ -115,6 +116,9 @@ private:
     void bringPetToView();
     // The three round buttons that replaced the direct right-click menu.
     HeadMenu* ensureHeadMenu();
+    // The AiGirlsGarden application window opened by the 设置 button (an empty
+    // shell today, filled later by user decision).
+    AiGirlsGarden* ensureMainWindow();
 
     // Sheet acquisition. A cold decode costs about 1.6 s, so it must not run on
     // the GUI thread: the worker decodes and the finished sheet is handed back
@@ -158,6 +162,7 @@ private:
     QTimer* idleTimer_ = nullptr;
     QSystemTrayIcon* tray_ = nullptr;
     HeadMenu* headMenu_ = nullptr;
+    AiGirlsGarden* mainWindow_ = nullptr;
 
     // Decode plumbing. One worker thread: two concurrent decodes would double the
     // ~105 MB transient peak for no gain, since only the newest intent is applied.

@@ -125,6 +125,11 @@ int main(int argc, char** argv)
     app.setApplicationVersion(QStringLiteral("0.1.0"));
 #endif
     app.setOrganizationName(QStringLiteral("ai-girls-garden"));
+    // Closing the AiGirlsGarden window must never quit the app, and the pet
+    // itself is a Qt::Tool window that the last-window check does not count.
+    // Quitting is therefore explicit: Esc (Pet::closeEvent), the tray menu and
+    // the head menu's 退出 button all call qApp->quit().
+    app.setQuitOnLastWindowClosed(false);
 
     // Must run before the first FluentUI control exists.
     prepareFluentUiResources();
