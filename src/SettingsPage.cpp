@@ -26,9 +26,6 @@ SettingsPage::SettingsPage(QWidget* parent /*= nullptr*/) : QWidget(parent)
     layout->setSpacing(12);
     layout->setAlignment(Qt::AlignTop);
 
-    titleLabel_ = new FluLabel(FluLabelStyle::TitleTextBlockStyle, this);
-    layout->addWidget(titleLabel_);
-
     // ---- theme ----
     themeSectionLabel_ = new FluLabel(FluLabelStyle::SubTitleTextBlockStyle, this);
     layout->addWidget(themeSectionLabel_);
@@ -101,7 +98,7 @@ SettingsPage::SettingsPage(QWidget* parent /*= nullptr*/) : QWidget(parent)
     versionBox_->addVSplitLine();
     fluentUiLink_ = new FluHyperLinkButton(QStringLiteral("https://github.com/mowangshuying/FluentUI"), this);
     versionBox_->addWidget(fluentUiLink_);
-    layout->addWidget(versionBox_);
+    layout->addWidget(versionBox_, 0, Qt::AlignTop);
 
     layout->addStretch();
 
