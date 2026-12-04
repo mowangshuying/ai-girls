@@ -1,6 +1,10 @@
 #include "AiGirlsGarden.h"
 #include <FluUtils.h>
 #include <FluThemeButton.h>
+#include <FluLabel.h>
+#include <FluStackedLayout.h>
+#include <FluVNavigationView.h>
+#include <FluVNavigationSettingsItem.h>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <FramelessHelper/Core/framelessmanager.h>
@@ -9,6 +13,28 @@
 #include <FramelessHelper/Widgets/standardtitlebar.h>
 
 FRAMELESSHELPER_USE_NAMESPACE
+
+namespace {
+// Placeholder page: a transparent QWidget (so the window's themed background
+// shows through) with a title and a one-line body. Plain QWidget on purpose --
+// FluWidget would paint its own palette background and drift from the window
+// colour in dark themes.
+QWidget* makePlaceholderPage(const QString& title, const QString& body)
+{
+    auto page = new QWidget;
+    auto layout = new QVBoxLayout(page);
+    layout->setContentsMargins(24, 24, 24, 24);
+    layout->setSpacing(8);
+    auto titleLabel = new FluLabel(FluLabelStyle::TitleTextBlockStyle, page);
+    titleLabel->setText(title);
+    auto bodyLabel = new FluLabel(FluLabelStyle::BodyTextBlockStyle, page);
+    bodyLabel->setText(body);
+    layout->addWidget(titleLabel);
+    layout->addWidget(bodyLabel);
+    layout->addStretch();
+    return page;
+}
+} // namespace
 
 AiGirlsGarden::AiGirlsGarden(QWidget *parent) : FluFrameLessWidget(parent)
 {
@@ -35,6 +61,34 @@ AiGirlsGarden::AiGirlsGarden(QWidget *parent) : FluFrameLessWidget(parent)
             }
         }
     }
+
+    // Navigation rail, same assembly as FluGalleryWindow: a keyed
+    // FluStackedLayout beside a FluVNavigationView inside the frameless
+    // content row. Icon-text items emit keyChanged(key) on click; the
+    // bottom settings row only emits its own itemClicked, so it needs a
+    // separate connection.
+    navView_ = new FluVNavigationView(this);
+    pages_ = new FluStackedLayout;
+    m_contentLayout->addWidget(navView_);
+    m_contentLayout->addLayout(pages_, 1);
+
+    navView_->insertIconTextItem(FluAwesomeType::Home, tr("首页"), QStringLiteral("HomePage"));
+    navView_->insertIconTextItem(FluAwesomeType::Game, tr("动作"), QStringLiteral("ActionsPage"));
+    auto settingsItem = new FluVNavigationSettingsItem(FluAwesomeType::Settings, tr("设置"), this);
+    settingsItem->setKey(QStringLiteral("SettingPage"));
+    navView_->addItemToBottomLayout(settingsItem);
+
+    pages_->addWidget(QStringLiteral("HomePage"), makePlaceholderPage(tr("首页"), tr("桌宠状态概览（占位页）。")));
+    pages_->addWidget(QStringLiteral("ActionsPage"), makePlaceholderPage(tr("动作"), tr("动作库浏览（占位页）。")));
+    pages_->addWidget(QStringLiteral("SettingPage"), makePlaceholderPage(tr("设置"), tr("应用设置（占位页）。")));
+    pages_->setCurrentWidget(QStringLiteral("HomePage"));
+
+    connect(navView_, &FluVNavigationView::keyChanged, this, [this](const QString& key) {
+        pages_->setCurrentWidget(key);
+    });
+    connect(settingsItem, &FluVNavigationSettingsItem::itemClicked, this, [this] {
+        pages_->setCurrentWidget(QStringLiteral("SettingPage"));
+    });
 
     onThemeChanged();
     connect(FluThemeUtils::getUtils(), &FluThemeUtils::themeChanged, this, [=](FluTheme theme) {
