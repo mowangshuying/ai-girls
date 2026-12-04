@@ -14,7 +14,7 @@
 
 - `i18n/`：本项目的 Qt Linguist 词条（`.ts` / `.qm`）。新增可见字符串后跑 `lupdate` 提取、`lrelease` 产出 `.qm`；FluentUI 自带的 zh-CN / en-US 翻译在子模块内部，不要复制进来。
 - `stylesheet/`：本项目自己的 QSS，命名对齐 `3rdparty/FluentUI/stylesheet/`（按控件类名 `Flu*.qss`）。Light / Dark / Atom One Dark 三套必须同时补齐，只改一套就是缺陷。主窗口的 `AiGirlsGarden.qss` 由根 `CMakeLists.txt` 的 `qt_add_resources` 嵌进 `:/stylesheet/`——和 FluentUI 探测结果同前缀，若探测落到另一大小写形态（Qt < 6.2 才可能）小写 qrc 会拼不上，本机 6.9 命中 lowercase。`AiGirlsGarden::onThemeChanged()` 用 `FluStyleSheetUtils::setQssByFileName("AiGirlsGarden.qss", this, theme)` 应用；注意这个重载拼路径用的是 `FluThemeUtils::getThemeName()`（当前全局主题），第三个参数 theme 实际被忽略。
-- `winres/`：Windows 构建资源（`app.ico`、`versioninfo.rc.in`），不是运行期素材。图标由 `scripts/make_icon.ps1` 从精灵帧生成（脚本头注释有两步再生成流程），作为普通 blob 提交；版本号单一来源是根 `CMakeLists.txt` 的 `project(... VERSION)`，经 `configure_file` 进 `.rc`、经 `AGG_APP_VERSION` 宏进 `main.cpp`，文件属性与 `--version` 不可能漂移。
+- `winres/`：Windows 构建资源（`app.ico`、`app-icon.png`、`versioninfo.rc.in`），不是运行期素材。图标是**原创矢量风徽标**（紫色渐变圆角方块 + 六蓗白花 + 黄色笑脸 + 星芒绿叶，不派生自受商用限制的角色素材），由 `scripts/design_icon.ps1` 用 GDI+ 确定性绘制生成 `app.ico`（六尺寸 PNG 条目）与 `app-icon.png`（256px），作为普通 blob 提交。`app-icon.png` 经 `qt_add_resources` 嵌为 `:/app/app-icon.png`：`main.cpp` 设 app 级图标之外，`AiGirlsGarden` 构造里还得再覆盖一次——`FluFrameLessWidget::initialize()` 会把窗口图标硬设为系统 Computer 图标，晚于 app 级设置，不覆盖标题栏就照样显示电脑。托盘图标仍是角色本身（找回入口，构图规则见 `Pet::trayIconFor()`）；`scripts/make_icon.ps1` 保留为精灵帧裁剪旧管线；版本号单一来源是根 `CMakeLists.txt` 的 `project(... VERSION)`，经 `configure_file` 进 `.rc`、经 `AGG_APP_VERSION` 宏进 `main.cpp`，文件属性与 `--version` 不可能漂移。
 - `src/`、`stylesheet/` 已放入真实文件（`.gitkeep` 已删除）；`i18n/` 仍只有 `.gitkeep`，放入第一个真实文件后记得删掉它。
 
 ## 环境（关键：不在 PATH 上）

@@ -125,6 +125,10 @@ int main(int argc, char** argv)
     app.setApplicationVersion(QStringLiteral("0.1.0"));
 #endif
     app.setOrganizationName(QStringLiteral("ai-girls-garden"));
+    // The designed mark for every window that does not override it. Note the
+    // tray icon deliberately stays the character itself (recovery affordance),
+    // this only drives title bars and taskbar buttons.
+    app.setWindowIcon(QIcon(QStringLiteral(":/app/app-icon.png")));
     // Closing the AiGirlsGarden window must never quit the app, and the pet
     // itself is a Qt::Tool window that the last-window check does not count.
     // Quitting is therefore explicit: Esc (Pet::closeEvent), the tray menu and

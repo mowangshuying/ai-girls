@@ -62,8 +62,9 @@ add_subdirectory(3rdparty/FluentUI EXCLUDE_FROM_ALL)
 │   ├── name-map.json      # 中文动作 id → 英文文件名 slug
 │   └── ATTRIBUTION.md     # 素材署名
 ├── scripts/
+│   ├── design_icon.ps1    # 程序图标生成器：原创矢量徽标（紫渐变圆角方块 + 六蓗白花 + 笑脸）绘制为 app.ico + app-icon.png
 │   ├── fetch_pet_anims.py # 动作包抓取脚本（Python 3 标准库）
-│   ├── make_icon.ps1      # 从精灵帧生成 winres/app.ico（角色包围盒 → 多尺寸 PNG → ICO）
+│   ├── make_icon.ps1      # 旧管线：从精灵帧生成 app.ico（角色包围盒 → 多尺寸 PNG → ICO）
 │   └── package.ps1        # Windows 发布打包（windeployqt + MSVC 运行库 + 自包含校验）
 ├── winres/                # exe 图标与 PE 版本资源模板（构建期资源，版本号单一来源是 CMake）
 ├── RELEASE-NOTES.txt      # 随产物分发的发布与许可说明（必须留在仓库根目录）

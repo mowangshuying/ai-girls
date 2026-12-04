@@ -7,6 +7,7 @@
 #include <FluVNavigationSettingsItem.h>
 #include <QEvent>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QMouseEvent>
 #include <QVBoxLayout>
 #include <QWindow>
@@ -43,6 +44,12 @@ AiGirlsGarden::AiGirlsGarden(QWidget *parent) : FluFrameLessWidget(parent)
 {
     setWindowTitle(tr("ai-girls-garden"));
     resize(1000, 800);
+
+    // FluFrameLessWidget::initialize() stamps a generic Computer icon onto the
+    // window (and StandardTitleBar paints it at the left of the title bar),
+    // which would override the application-level icon. Replace it with the
+    // app's own mark: winres/app-icon.png, embedded as :/app/app-icon.png.
+    setWindowIcon(QIcon(QStringLiteral(":/app/app-icon.png")));
 
     // Embed FluThemeButton into the title bar, same insertion path as
     // FluGalleryWindow: the StandardTitleBar layout is

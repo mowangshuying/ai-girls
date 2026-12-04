@@ -1,10 +1,11 @@
 <#
 .SYNOPSIS
-    Build winres/app.ico from one exported sprite frame.
+    Build an app.ico from one exported sprite frame (legacy sprite-derived path).
 
 .DESCRIPTION
-    The exe icon is the character itself, so it must be regenerable whenever the
-    default action changes. Pipeline: crop the source frame to its alpha bounding
+    The shipped winres/app.ico is now the designed mark from scripts/design_icon.ps1.
+    This script stays for two reasons: the tray icon's bounding-box composition rule
+    mirrors it, and a character-based icon can still be produced on demand. Pipeline: crop the source frame to its alpha bounding
     box (the sheet frames carry a lot of transparent padding), then draw that crop
     centred into square canvases at several icon sizes and pack the PNG payloads
     into an ICO container (PNG-compressed entries, Vista+).

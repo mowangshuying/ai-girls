@@ -61,6 +61,14 @@ qt_add_resources(aigirls-garden "appStylesheets"
         "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/atomOneDark/AiGirlsGarden.qss"
 )
 
+# The designed app mark (scripts/design_icon.ps1), embedded so windows can
+# paint it in their title bar / taskbar button instead of Qt's default.
+qt_add_resources(aigirls-garden "appIcon"
+    PREFIX "/app"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/winres"
+    FILES "${CMAKE_CURRENT_SOURCE_DIR}/winres/app-icon.png"
+)
+
 if(MSVC)
     # Action ids and runtime log text are Chinese, the sources are UTF-8 without
     # a BOM. Without /utf-8 MSVC reads them in the system code page (GBK here)
@@ -79,9 +87,10 @@ target_compile_definitions(aigirls-garden PRIVATE AGG_RESOURCE_DIR="${CMAKE_CURR
 target_compile_definitions(aigirls-garden PRIVATE AGG_APP_VERSION="${PROJECT_VERSION}")
 
 if(WIN32)
-    # exe icon + PE version metadata. winres/app.ico is generated from a sprite
-    # frame by scripts/make_icon.ps1 (its header documents the two-step
-    # regeneration) and committed, so the build itself needs no image tooling.
+    # exe icon + PE version metadata. winres/app.ico is the original designed
+    # mark (flower + smiley on a purple tile), regenerated deterministically by
+    # scripts/design_icon.ps1 and committed, so the build itself needs no image
+    # tooling. scripts/make_icon.ps1 stays as the sprite-frame crop pipeline.
     enable_language(RC)
     set(AGG_APP_ICO "${CMAKE_CURRENT_SOURCE_DIR}/winres/app.ico")
     configure_file(winres/versioninfo.rc.in "${CMAKE_CURRENT_BINARY_DIR}/winres/versioninfo.rc" @ONLY)
