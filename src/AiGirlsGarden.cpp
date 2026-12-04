@@ -81,6 +81,14 @@ AiGirlsGarden::AiGirlsGarden(QWidget *parent) : FluFrameLessWidget(parent)
     settingsItem->setKey(QStringLiteral("SettingPage"));
     navView_->addItemToBottomLayout(settingsItem);
 
+    // Rail width: gallery default is 300, this app wants a slimmer 226.
+    // Must run AFTER every item is inserted -- setViewWidth resizes the rail
+    // itself and pushes the new item width through getAllItems() (menu
+    // button, search box, icon-text rows, bottom settings row). Items added
+    // later would keep their creation-time width, and addItemToBottomLayout
+    // alone never touches width (the settings item is born fixed at 180).
+    navView_->setViewWidth(226);
+
     pages_->addWidget(QStringLiteral("HomePage"), makePlaceholderPage(tr("首页"), tr("桌宠状态概览（占位页）。")));
     pages_->addWidget(QStringLiteral("ActionsPage"), makePlaceholderPage(tr("动作"), tr("动作库浏览（占位页）。")));
     pages_->addWidget(QStringLiteral("SettingPage"), makePlaceholderPage(tr("设置"), tr("应用设置（占位页）。")));
