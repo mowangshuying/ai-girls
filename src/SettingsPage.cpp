@@ -116,7 +116,6 @@ SettingsPage::SettingsPage(QWidget* parent /*= nullptr*/) : QWidget(parent)
 
 void SettingsPage::retranslateUi()
 {
-    titleLabel_->setText(tr("设置"));
     themeSectionLabel_->setText(tr("外观"));
     themeBox_->setTitleInfo(tr("应用主题"), tr("选择应用显示的配色主题。"));
     // setItemText (not clear+addItem): keeps the current index and the

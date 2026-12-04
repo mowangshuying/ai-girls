@@ -44,7 +44,6 @@ signals:
     void languageChanged(const QString& code);
 
 private:
-    FluLabel* titleLabel_ = nullptr;
     FluLabel* themeSectionLabel_ = nullptr;
     FluSettingsSelectBox* themeBox_ = nullptr;
     FluLabel* languageSectionLabel_ = nullptr;
