@@ -56,7 +56,7 @@ add_subdirectory(3rdparty/FluentUI EXCLUDE_FROM_ALL)
 ├── src/                   # 应用源代码（桌宠窗口 / 精灵图播放 / 动作清单解析）
 ├── CMakeLists.txt         # 应用层构建（Qt6 Widgets + FluentUI::Controls / FluentUI::Utils）
 ├── i18n/                  # 国际化翻译 .ts / .qm（暂空，仅 .gitkeep 占位）
-├── stylesheet/            # 应用 QSS 样式表（暂空，仅 .gitkeep 占位）
+├── stylesheet/            # 应用 QSS 样式表（light / dark / atomOneDark 三套，构建时嵌入 :/stylesheet/）
 ├── res/pets/qwen/         # 通义千问娘动作包（106 个 WebP 精灵图）
 │   ├── manifest.json      # 动作清单：帧数 / 行列 / fps / 尺寸 / sha256
 │   ├── name-map.json      # 中文动作 id → 英文文件名 slug

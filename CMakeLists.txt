@@ -48,6 +48,19 @@ target_include_directories(aigirls-garden PRIVATE src 3rdparty/FluentUI/controls
 # PUBLIC transitive link would hide a real, used dependency.
 target_link_libraries(aigirls-garden PRIVATE Qt6::Widgets FluentUI::Controls FluentUI::Utils)
 
+# The app's own QSS lives in stylesheet/<theme>/, mirroring FluentUI's layout,
+# embedded under the same :/stylesheet/ prefix main.cpp probes at startup, so
+# FluStyleSheetUtils::setQssByFileName("AiGirlsGarden.qss", ...) resolves it
+# through the very same dir+theme+filename assembly the FluentUI controls use.
+qt_add_resources(aigirls-garden "appStylesheets"
+    PREFIX "/stylesheet"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet"
+    FILES
+        "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/light/AiGirlsGarden.qss"
+        "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/dark/AiGirlsGarden.qss"
+        "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/atomOneDark/AiGirlsGarden.qss"
+)
+
 if(MSVC)
     # Action ids and runtime log text are Chinese, the sources are UTF-8 without
     # a BOM. Without /utf-8 MSVC reads them in the system code page (GBK here)

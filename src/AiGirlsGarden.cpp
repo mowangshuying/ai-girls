@@ -52,5 +52,12 @@ void AiGirlsGarden::onThemeChanged()
     m_titleBar->minimizeButton()->setActiveForegroundColor(foreground);
     m_titleBar->closeButton()->setActiveForegroundColor(foreground);
     m_titleBar->maximizeButton()->setActiveForegroundColor(foreground);
-    m_titleBar->show();   
+    m_titleBar->show();
+
+    // dir/theme/filename assembly happens inside FluStyleSheetUtils: the base
+    // directory was probed by main.cpp (:/stylesheet/), the theme name comes
+    // from FluThemeUtils -- the same path the FluentUI controls use. The qss
+    // files are embedded by the root CMakeLists via qt_add_resources.
+    FluStyleSheetUtils::setQssByFileName(QStringLiteral("AiGirlsGarden.qss"), this,
+                                         FluThemeUtils::getUtils()->getTheme());
 }
