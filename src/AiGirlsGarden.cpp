@@ -19,13 +19,19 @@
 FRAMELESSHELPER_USE_NAMESPACE
 
 namespace {
-// Placeholder page: a transparent QWidget (so the window's themed background
-// shows through) with a title and a one-line body. Plain QWidget on purpose --
-// FluWidget would paint its own palette background and drift from the window
-// colour in dark themes.
+// Placeholder page: a plain QWidget with a title and a one-line body. Kept as
+// QWidget (not FluWidget) on purpose -- FluWidget would paint its own palette
+// background and drift from the window colour in dark themes. The page is
+// styled from AiGirlsGarden.qss instead, mirroring how the FluentUI gallery
+// gives every page its own background/border rules; WA_StyledBackground is
+// what makes a plain QWidget honour a qss background at all (without it the
+// rule is silently ignored). Colours follow the gallery's one-step-lighter
+// than the window tile, so the content area reads as a card.
 QWidget* makePlaceholderPage(const QString& title, const QString& body)
 {
     auto page = new QWidget;
+    page->setObjectName(QStringLiteral("placeholderPage"));
+    page->setAttribute(Qt::WA_StyledBackground, true);
     auto layout = new QVBoxLayout(page);
     layout->setContentsMargins(24, 24, 24, 24);
     layout->setSpacing(8);

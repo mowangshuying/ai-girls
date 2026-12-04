@@ -6,3 +6,13 @@ AiGirlsGarden {
     color: white;
     background-color: rgb(33, 37, 43);
 }
+
+/* Navigation pages: one step lighter than the window, like the FluentUI
+   gallery's own page tiles (FluHomePage.qss). */
+#placeholderPage {
+    background-color: rgb(40, 44, 52);
+    border-width: 1px;
+    border-style: solid;
+    border-color: rgb(55, 58, 63);
+    border-top-left-radius: 8px;
+}
