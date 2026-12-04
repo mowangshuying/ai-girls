@@ -31,7 +31,7 @@ qt_add_executable(aigirls-garden
     src/main.cpp
     src/ActionLibrary.cpp
     src/SpriteSheet.cpp
-    src/PetWindow.cpp
+    src/Pet.cpp
     src/Behavior.cpp
 )
 
@@ -42,7 +42,7 @@ set_target_properties(aigirls-garden PROPERTIES WIN32_EXECUTABLE TRUE)
 target_include_directories(aigirls-garden PRIVATE src 3rdparty/FluentUI/controls 3rdparty/FluentUI/utils)
 # Both FluentUI targets are listed explicitly: our own translation units call into
 # the utility layer directly (FluStyleSheetUtils / FluIconUtils / FluThemeUtils in
-# main.cpp and PetWindow.cpp), so depending on Controls to bring Utils in as a
+# main.cpp and Pet.cpp), so depending on Controls to bring Utils in as a
 # PUBLIC transitive link would hide a real, used dependency.
 target_link_libraries(aigirls-garden PRIVATE Qt6::Widgets FluentUI::Controls FluentUI::Utils)
 

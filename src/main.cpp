@@ -22,7 +22,7 @@
 #include "ActionLibrary.h"
 #include "Behavior.h"
 #include "FluStyleSheetUtils.h"
-#include "PetWindow.h"
+#include "Pet.h"
 #include "SpriteSheet.h"
 
 namespace {
@@ -292,7 +292,7 @@ int main(int argc, char** argv)
     // it, so the character's share of the canvas is measurable without the shell —
     // Win11 hides tray icons in an overflow flyout (see AGENTS.md).
     if (parser.isSet(trayIconOption)) {
-        const QIcon icon = PetWindow::trayIconFor(sheet);
+        const QIcon icon = Pet::trayIconFor(sheet);
         const QPixmap pixmap = icon.pixmap(QSize(128, 128));
         QString outPath = parser.value(trayIconOption);
         if (outPath.isEmpty()) {
@@ -326,7 +326,7 @@ int main(int argc, char** argv)
         displayScale = settings.value(QLatin1String(petsettings::kDisplayScale), displayScale).toReal();
     }
 
-    PetWindow window(sheet, &library, displayScale, parser.value(decodeOption).toDouble(),
+    Pet window(sheet, &library, displayScale, parser.value(decodeOption).toDouble(),
                      parser.value(menuRowsOption).toInt());
     window.restoreState();
     window.show();

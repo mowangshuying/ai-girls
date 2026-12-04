@@ -1,4 +1,4 @@
-#include "PetWindow.h"
+#include "Pet.h"
 
 #include <QAction>
 #include <QApplication>
@@ -125,7 +125,7 @@ void setMenuMark(FluAction* item, bool active, const QIcon& placeholder)
 
 } // namespace
 
-PetWindow::PetWindow(const SpriteSheet& sheet, const ActionLibrary* library, qreal displayScale, qreal decodeScale,
+Pet::Pet(const SpriteSheet& sheet, const ActionLibrary* library, qreal displayScale, qreal decodeScale,
                      int menuMaxRows, QWidget* parent)
     : QWidget(parent), sheet_(sheet), library_(library), decodeScale_(decodeScale),
       displayScale_(std::clamp(displayScale, 0.05, 2.0)), menuMaxRows_(menuMaxRows)
@@ -141,7 +141,7 @@ PetWindow::PetWindow(const SpriteSheet& sheet, const ActionLibrary* library, qre
 
     timer_ = new QTimer(this);
     timer_->setTimerType(Qt::PreciseTimer);
-    connect(timer_, &QTimer::timeout, this, &PetWindow::onTick);
+    connect(timer_, &QTimer::timeout, this, &Pet::onTick);
 
     sizeValues_ = {0.20, 0.26, 0.32, 0.42, 0.55};
 
@@ -190,7 +190,7 @@ PetWindow::PetWindow(const SpriteSheet& sheet, const ActionLibrary* library, qre
     ensureTray();
 }
 
-PetWindow::~PetWindow()
+Pet::~Pet()
 {
     // The worker captures this pointer to report back, so the window may not
     // finish destructing while a decode is still running.
@@ -217,7 +217,7 @@ bool reachableOnSomeScreen(const QPoint& topLeft, const QSize& size)
 
 }
 
-void PetWindow::restoreState()
+void Pet::restoreState()
 {
     QSettings settings;
     const bool topmost = settings.value(QLatin1String(petsettings::kTopmost), true).toBool();
@@ -235,7 +235,7 @@ void PetWindow::restoreState()
     move(available.right() - width() - 64, available.bottom() - height() - 64);
 }
 
-void PetWindow::saveState() const
+void Pet::saveState() const
 {
     QSettings settings;
     settings.setValue(QLatin1String(petsettings::kWindowPos), pos());
@@ -243,7 +243,7 @@ void PetWindow::saveState() const
     settings.setValue(QLatin1String(petsettings::kTopmost), topmost_);
 }
 
-QIcon PetWindow::trayIconFor(const SpriteSheet& sheet)
+QIcon Pet::trayIconFor(const SpriteSheet& sheet)
 {
     // The character is the icon: frameImage() already composites one frame onto a
     // transparent ARGB32_Premultiplied image, so no extra asset has to ship.
@@ -269,7 +269,7 @@ QIcon PetWindow::trayIconFor(const SpriteSheet& sheet)
     return QIcon(QPixmap::fromImage(canvas));
 }
 
-void PetWindow::ensureTray()
+void Pet::ensureTray()
 {
     if (tray_) {
         return;
@@ -296,7 +296,7 @@ void PetWindow::ensureTray()
     qInfo().noquote() << QStringLiteral("托盘已就绪：单击找回宠物，右键打开菜单。");
 }
 
-void PetWindow::bringPetToView()
+void Pet::bringPetToView()
 {
     show();
     QScreen* screen = QGuiApplication::primaryScreen();
@@ -325,7 +325,7 @@ void PetWindow::bringPetToView()
     qInfo().noquote() << QStringLiteral("从托盘找回宠物：%1").arg(sheet_.action().id);
 }
 
-void PetWindow::collectBehaviourActions()
+void Pet::collectBehaviourActions()
 {
     if (!library_) {
         return;
@@ -341,7 +341,7 @@ void PetWindow::collectBehaviourActions()
     }
 }
 
-void PetWindow::restartIdleCountdown()
+void Pet::restartIdleCountdown()
 {
     if (!idleTimer_) {
         return;
@@ -350,7 +350,7 @@ void PetWindow::restartIdleCountdown()
     idleTimer_->start(kIdleDelayMinMs + int(QRandomGenerator::global()->bounded(span + 1)));
 }
 
-bool PetWindow::takeCached(const QString& file, SpriteSheet* out)
+bool Pet::takeCached(const QString& file, SpriteSheet* out)
 {
     const auto cached = sheetCache_.constFind(file);
     if (cached == sheetCache_.constEnd()) {
@@ -362,7 +362,7 @@ bool PetWindow::takeCached(const QString& file, SpriteSheet* out)
     return true;
 }
 
-void PetWindow::cacheSheet(const SpriteSheet& sheet)
+void Pet::cacheSheet(const SpriteSheet& sheet)
 {
     const QString file = sheet.action().file;
     if (file.isEmpty() || sheetCache_.contains(file)) {
@@ -393,7 +393,7 @@ void PetWindow::cacheSheet(const SpriteSheet& sheet)
     }
 }
 
-void PetWindow::requestSheet(const QString& file, Wanted mode, bool loopUntilStopped)
+void Pet::requestSheet(const QString& file, Wanted mode, bool loopUntilStopped)
 {
     if (file.isEmpty() || !library_) {
         return;
@@ -417,7 +417,7 @@ void PetWindow::requestSheet(const QString& file, Wanted mode, bool loopUntilSto
     }
 }
 
-void PetWindow::startBackgroundDecode(const PetAction& action)
+void Pet::startBackgroundDecode(const PetAction& action)
 {
     // The worker gets a copy: ActionLibrary belongs to the GUI thread, and
     // SpriteSheet::load() only ever touches QImage/QImageReader, which are
@@ -438,7 +438,7 @@ void PetWindow::startBackgroundDecode(const PetAction& action)
     });
 }
 
-void PetWindow::onSheetDecoded(const QString& file, const SpriteSheet& sheet, bool ok, const QString& error, qint64 elapsedMs)
+void Pet::onSheetDecoded(const QString& file, const SpriteSheet& sheet, bool ok, const QString& error, qint64 elapsedMs)
 {
     if (decodingFile_ == file) {
         decodingFile_.clear();
@@ -466,7 +466,7 @@ void PetWindow::onSheetDecoded(const QString& file, const SpriteSheet& sheet, bo
     applyWanted(sheet, mode, loops);
 }
 
-void PetWindow::applyWanted(const SpriteSheet& sheet, Wanted mode, bool loopUntilStopped)
+void Pet::applyWanted(const SpriteSheet& sheet, Wanted mode, bool loopUntilStopped)
 {
     switch (mode) {
     case Wanted::Base:
@@ -490,7 +490,7 @@ void PetWindow::applyWanted(const SpriteSheet& sheet, Wanted mode, bool loopUnti
     }
 }
 
-void PetWindow::beginOverride(const SpriteSheet& sheet, bool loopUntilStopped)
+void Pet::beginOverride(const SpriteSheet& sheet, bool loopUntilStopped)
 {
     if (sheet.action().file == sheet_.action().file) {
         return;
@@ -504,7 +504,7 @@ void PetWindow::beginOverride(const SpriteSheet& sheet, bool loopUntilStopped)
                              .arg(sheet.action().id, sheet.action().file);
 }
 
-void PetWindow::prefetch(const QString& file)
+void Pet::prefetch(const QString& file)
 {
     if (file.isEmpty() || !library_) {
         return;
@@ -522,7 +522,7 @@ void PetWindow::prefetch(const QString& file)
 }
 
 
-void PetWindow::applySheet(const SpriteSheet& sheet)
+void Pet::applySheet(const SpriteSheet& sheet)
 {
     sheet_ = sheet;
     frame_ = 0;
@@ -537,7 +537,7 @@ void PetWindow::applySheet(const SpriteSheet& sheet)
     update();
 }
 
-void PetWindow::playOverride(const QString& file, bool loopUntilStopped)
+void Pet::playOverride(const QString& file, bool loopUntilStopped)
 {
     if (file.isEmpty() || !library_ || !playing_) {
         return;
@@ -549,7 +549,7 @@ void PetWindow::playOverride(const QString& file, bool loopUntilStopped)
 }
 
 
-void PetWindow::endOverride()
+void Pet::endOverride()
 {
     // A drag can end before its reaction finished decoding. That pending override
     // has to be dropped, otherwise it would take the stage after the button is
@@ -567,7 +567,7 @@ void PetWindow::endOverride()
 }
 
 
-void PetWindow::setSheet(const SpriteSheet& sheet)
+void Pet::setSheet(const SpriteSheet& sheet)
 {
     // An explicit sheet is the looping base: it drops any behaviour override that
     // was borrowing the stage, becomes the window title, and is what the menu
@@ -586,7 +586,7 @@ void PetWindow::setSheet(const SpriteSheet& sheet)
     restartIdleCountdown();
 }
 
-void PetWindow::setDisplayScale(qreal displayScale)
+void Pet::setDisplayScale(qreal displayScale)
 {
     displayScale_ = std::clamp(displayScale, 0.05, 2.0);
     // Keep the feet in place: grow/shrink around the bottom edge.
@@ -598,14 +598,14 @@ void PetWindow::setDisplayScale(qreal displayScale)
     saveState();
 }
 
-QSize PetWindow::displaySize() const
+QSize Pet::displaySize() const
 {
     const PetAction& action = sheet_.action();
     return QSize(std::max(1, int(std::lround(action.frameWidth * displayScale_))),
                  std::max(1, int(std::lround(action.frameHeight * displayScale_))));
 }
 
-void PetWindow::onTick()
+void Pet::onTick()
 {
     const int count = sheet_.frameCount();
     if (count <= 0) {
@@ -622,7 +622,7 @@ void PetWindow::onTick()
     update();
 }
 
-void PetWindow::setPlaying(bool playing)
+void Pet::setPlaying(bool playing)
 {
     // Pausing hands the stage back first, so the frozen frame is the action the
     // user chose rather than whatever idle bit happened to be mid-cycle.
@@ -639,13 +639,13 @@ void PetWindow::setPlaying(bool playing)
     refreshChecks();
 }
 
-void PetWindow::paintEvent(QPaintEvent* /*event*/)
+void Pet::paintEvent(QPaintEvent* /*event*/)
 {
     QPainter painter(this);
     sheet_.paintFrame(&painter, rect(), frame_);
 }
 
-void PetWindow::mousePressEvent(QMouseEvent* event)
+void Pet::mousePressEvent(QMouseEvent* event)
 {
     if (event->button() == Qt::LeftButton) {
         dragging_ = true;
@@ -661,7 +661,7 @@ void PetWindow::mousePressEvent(QMouseEvent* event)
     QWidget::mousePressEvent(event);
 }
 
-void PetWindow::mouseMoveEvent(QMouseEvent* event)
+void Pet::mouseMoveEvent(QMouseEvent* event)
 {
     if (dragging_ && (event->buttons() & Qt::LeftButton)) {
         move(event->globalPosition().toPoint() - dragOffset_);
@@ -671,7 +671,7 @@ void PetWindow::mouseMoveEvent(QMouseEvent* event)
     QWidget::mouseMoveEvent(event);
 }
 
-void PetWindow::mouseReleaseEvent(QMouseEvent* event)
+void Pet::mouseReleaseEvent(QMouseEvent* event)
 {
     if (event->button() == Qt::LeftButton) {
         dragging_ = false;
@@ -688,7 +688,7 @@ void PetWindow::mouseReleaseEvent(QMouseEvent* event)
     QWidget::mouseReleaseEvent(event);
 }
 
-FluPMenu* PetWindow::ensureMenu()
+FluPMenu* Pet::ensureMenu()
 {
     if (menu_) {
         refreshChecks();
@@ -699,7 +699,7 @@ FluPMenu* PetWindow::ensureMenu()
     // The popup takes the foreground while it is open; put the sprite back on top
     // once it goes away. aboutToHide() also covers the dismissal paths that do not
     // come back through the blocking exec().
-    connect(menu_, &QMenu::aboutToHide, this, &PetWindow::raise);
+    connect(menu_, &QMenu::aboutToHide, this, &Pet::raise);
 
     // Play / pause. The glyph doubles as the state indicator, because FluPMenuStyle
     // draws no check indicator.
@@ -803,7 +803,7 @@ FluPMenu* PetWindow::ensureMenu()
     return menu_;
 }
 
-void PetWindow::refreshChecks()
+void Pet::refreshChecks()
 {
     if (!menu_) {
         return;
@@ -830,7 +830,7 @@ void PetWindow::refreshChecks()
     }
 }
 
-void PetWindow::switchAction(const QString& key)
+void Pet::switchAction(const QString& key)
 {
     if (!library_) {
         return;
@@ -852,13 +852,13 @@ void PetWindow::switchAction(const QString& key)
 }
 
 
-void PetWindow::closeEvent(QCloseEvent* event)
+void Pet::closeEvent(QCloseEvent* event)
 {
     saveState();
     QWidget::closeEvent(event);
 }
 
-void PetWindow::setTopmost(bool topmost)
+void Pet::setTopmost(bool topmost)
 {
     if (topmost_ == topmost) {
         return;
@@ -881,7 +881,7 @@ void PetWindow::setTopmost(bool topmost)
 
 }
 
-bool PetWindow::captureMenuTo(const QString& path)
+bool Pet::captureMenuTo(const QString& path)
 {
     FluPMenu* menu = ensureMenu();
     menu->show();
@@ -900,7 +900,7 @@ bool PetWindow::captureMenuTo(const QString& path)
     return true;
 }
 
-QString PetWindow::menuTreeText()
+QString Pet::menuTreeText()
 {
     FluPMenu* menu = ensureMenu();
     const int budget = menuMaxRows_ > 0 ? menuMaxRows_ : menuRowBudget(menu);
@@ -935,7 +935,7 @@ QString PetWindow::menuTreeText()
     return text;
 }
 
-void PetWindow::contextMenuEvent(QContextMenuEvent* event)
+void Pet::contextMenuEvent(QContextMenuEvent* event)
 {
     FluPMenu* menu = ensureMenu();
     // QContextMenuEvent is not a QSinglePointEvent: map its widget-local
@@ -951,7 +951,7 @@ void PetWindow::contextMenuEvent(QContextMenuEvent* event)
     restartIdleCountdown();
 }
 
-void PetWindow::keyPressEvent(QKeyEvent* event)
+void Pet::keyPressEvent(QKeyEvent* event)
 {
     restartIdleCountdown();
     if (event->key() == Qt::Key_Escape) {

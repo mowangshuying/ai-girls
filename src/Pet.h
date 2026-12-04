@@ -16,7 +16,7 @@ class FluPMenu;
 class QTimer;
 class QSystemTrayIcon;
 
-// QSettings keys shared between main() and PetWindow: main() must read the
+// QSettings keys shared between main() and Pet: main() must read the
 // scale before any window exists, so the two sides cannot own separate copies
 // of the key names.
 namespace petsettings {
@@ -30,7 +30,7 @@ inline constexpr char kTopmost[] = "topmost";
 // The sprite itself stays a plain QWidget so the character is not tied to any
 // widget styling. The context menu however is FluentUI's own FluPMenu (with
 // FluAction items), which is what pulls FluentUI::Controls into the binary.
-class PetWindow : public QWidget {
+class Pet : public QWidget {
     Q_OBJECT
 public:
     // displayScale maps one manifest frame (640x360) to on-screen pixels.
@@ -38,10 +38,10 @@ public:
     // menuMaxRows overrides the per-screen menu row budget (0 = derive from the
     // primary screen); it exists so the pagination self-check can exercise the
     // split paths on a large developer display.
-    explicit PetWindow(const SpriteSheet& sheet, const ActionLibrary* library = nullptr, qreal displayScale = 0.32,
+    explicit Pet(const SpriteSheet& sheet, const ActionLibrary* library = nullptr, qreal displayScale = 0.32,
                        qreal decodeScale = 0.5, int menuMaxRows = 0, QWidget* parent = nullptr);
     // Waits for the decode worker, which captures this pointer to report back.
-    ~PetWindow() override;
+    ~Pet() override;
 
     // Frame rate and geometry always come from the manifest, never from here.
     void setSheet(const SpriteSheet& sheet);
