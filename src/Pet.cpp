@@ -317,7 +317,17 @@ HeadMenu* Pet::ensureHeadMenu()
     connect(headMenu_->settingsButton(), &QPushButton::clicked, this, [this] {
         headMenu_->hide();
         AiGirlsGarden* window = ensureMainWindow();
-        window->show();
+        if (!window->isVisible()) {
+            // framelesshelper owns this window's geometry: a manual move()
+            // before show() gets corrected by its margin bookkeeping (measured
+            // 30 px vertical drift against the work-area centre). waitReady()
+            // is the library's own path -- it blocks until the frameless
+            // takeover finished, then centres the real window rect on the
+            // desktop work area. An already-open window is only raised, never
+            // re-centred under the user's cursor.
+            window->show();
+            window->waitReady();
+        }
         window->raise();
         window->activateWindow();
         restartIdleCountdown();
