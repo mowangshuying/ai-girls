@@ -32,6 +32,7 @@ qt_add_executable(aigirls-garden
     src/ActionLibrary.cpp
     src/SpriteSheet.cpp
     src/Pet.cpp
+    src/HeadMenu.cpp
     src/Behavior.cpp
 )
 

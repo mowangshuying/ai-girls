@@ -165,9 +165,13 @@ int main(int argc, char** argv)
     const QCommandLineOption trayIconOption(QStringLiteral("tray-icon"),
                                            QStringLiteral("只导出系统托盘图标为图片后退出（校验角色占比，不依赖 shell 托盘显示）。"),
                                            QStringLiteral("png"));
+    const QCommandLineOption headMenuOption(QStringLiteral("head-menu"),
+                                            QStringLiteral("只把头顶快捷按钮渲染成图片后退出（校验三圆钮与字形）。"),
+                                            QStringLiteral("png"));
 
     parser.addOptions({packOption, actionOption, scaleOption, decodeOption, resOption, listOption, dumpOption, outOption,
-                       menuShotOption, menuTreeOption, menuRowsOption, verifyOption, trayIconOption});
+                       menuShotOption, menuTreeOption, menuRowsOption, verifyOption, trayIconOption,
+                       headMenuOption});
     parser.process(app);
 
     const QString resourceDir = resolveResourceDir(parser.value(resOption));
@@ -312,7 +316,8 @@ int main(int argc, char** argv)
     // self-check that must remain runnable while the pet is on screen.
     QLockFile instanceLock(QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
                                 .filePath(QStringLiteral("ai-girls-garden.lock")));
-    if (!parser.isSet(menuShotOption) && !parser.isSet(menuTreeOption) && !instanceLock.tryLock(0)) {
+    if (!parser.isSet(menuShotOption) && !parser.isSet(menuTreeOption) && !parser.isSet(headMenuOption) &&
+        !instanceLock.tryLock(0)) {
         qWarning().noquote() << QStringLiteral("已有一个 AI 娘花园在运行，本次启动取消。");
         return 4;
     }
@@ -347,6 +352,17 @@ int main(int argc, char** argv)
     // the split paths on a display that would never need them.
     if (parser.isSet(menuTreeOption)) {
         emitReport(window.menuTreeText(), parser.value(outOption));
+        return 0;
+    }
+
+    // Verification mode: render the head shortcut buttons to a PNG so their
+    // geometry and glyphs are checkable without a screen capture.
+    if (parser.isSet(headMenuOption)) {
+        const QString shotPath = parser.value(headMenuOption);
+        if (!window.captureHeadMenuTo(shotPath)) {
+            return 5;
+        }
+        emitReport(QStringLiteral("已导出头顶按钮：%1").arg(shotPath), parser.value(outOption));
         return 0;
     }
 

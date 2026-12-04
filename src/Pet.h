@@ -13,6 +13,7 @@
 class ActionLibrary;
 class FluAction;
 class FluPMenu;
+class HeadMenu;
 class QTimer;
 class QSystemTrayIcon;
 
@@ -52,6 +53,11 @@ public:
     // offscreen self-check so QSS loading and glyph rendering are verifiable
     // without a screen capture.
     bool captureMenuTo(const QString& path);
+
+    // Renders the three head shortcut buttons into a PNG without popping them
+    // up. Used by --head-menu so the discs and glyphs are verifiable without a
+    // screen capture (the shell-independent pattern the menu/tray checks use).
+    bool captureHeadMenuTo(const QString& path);
 
     // Plain-text outline of the built menu (titles + child counts, one line per
     // entry). Used by --menu-tree to prove the small-screen pagination without
@@ -107,6 +113,8 @@ private:
     // monitor there is no way back in; the tray is that way.
     void ensureTray();
     void bringPetToView();
+    // The three round buttons that replaced the direct right-click menu.
+    HeadMenu* ensureHeadMenu();
 
     // Sheet acquisition. A cold decode costs about 1.6 s, so it must not run on
     // the GUI thread: the worker decodes and the finished sheet is handed back
@@ -149,6 +157,7 @@ private:
     QStringList idlePool_;
     QTimer* idleTimer_ = nullptr;
     QSystemTrayIcon* tray_ = nullptr;
+    HeadMenu* headMenu_ = nullptr;
 
     // Decode plumbing. One worker thread: two concurrent decodes would double the
     // ~105 MB transient peak for no gain, since only the newest intent is applied.

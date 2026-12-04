@@ -9,11 +9,13 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPixmap>
+#include <QPushButton>
 #include <QGuiApplication>
 #include <QRandomGenerator>
 #include <QSettings>
 #include <QScreen>
 #include <QSystemTrayIcon>
+#include <QToolTip>
 #include <QTextStream>
 #include <QTimer>
 
@@ -26,6 +28,7 @@
 #include "FluIconUtils.h"
 #include "FluPMenu.h"
 #include "FluThemeUtils.h"
+#include "HeadMenu.h"
 
 namespace {
 
@@ -290,6 +293,36 @@ QIcon Pet::trayIconFor(const SpriteSheet& sheet)
                           frame, box);
     }
     return QIcon(QPixmap::fromImage(canvas));
+}
+
+HeadMenu* Pet::ensureHeadMenu()
+{
+    if (headMenu_) {
+        return headMenu_;
+    }
+    headMenu_ = new HeadMenu(this);
+    // 对话 is a placeholder until the chat feature exists: the button is part
+    // of the interaction shape the user asked for, and clicking it says so
+    // instead of silently doing nothing.
+    connect(headMenu_->chatButton(), &QPushButton::clicked, this, [this] {
+        const QPushButton* chat = headMenu_->chatButton();
+        const QPoint anchor = chat->mapToGlobal(QPoint(chat->width() / 2, -6));
+        headMenu_->hide();
+        QToolTip::showText(anchor, QStringLiteral("聊天功能还没实装，敬请期待。"));
+    });
+    // 设置 opens the FluentUI menu under the button: play/pause, action
+    // switching, size, topmost and exit -- the old right-click content.
+    connect(headMenu_->settingsButton(), &QPushButton::clicked, this, [this] {
+        const QPushButton* gear = headMenu_->settingsButton();
+        const QPoint anchor = gear->mapToGlobal(QPoint(gear->width() / 2, gear->height() + 4));
+        headMenu_->hide();
+        FluPMenu* menu = ensureMenu();
+        menu->exec(anchor);
+        raise();
+        restartIdleCountdown();
+    });
+    connect(headMenu_->quitButton(), &QPushButton::clicked, qApp, &QApplication::quit);
+    return headMenu_;
 }
 
 void Pet::ensureTray()
@@ -905,6 +938,19 @@ void Pet::setTopmost(bool topmost)
 
 }
 
+bool Pet::captureHeadMenuTo(const QString& path)
+{
+    HeadMenu* menu = ensureHeadMenu();
+    menu->adjustSize();
+    const QPixmap pixmap = menu->grab();
+    if (pixmap.isNull() || !pixmap.save(path)) {
+        qWarning().noquote() << QStringLiteral("导出头顶按钮失败：%1").arg(path);
+        return false;
+    }
+    qInfo().noquote() << QStringLiteral("已导出头顶按钮：%1（%2x%3）").arg(path).arg(pixmap.width()).arg(pixmap.height());
+    return true;
+}
+
 bool Pet::captureMenuTo(const QString& path)
 {
     FluPMenu* menu = ensureMenu();
@@ -961,17 +1007,12 @@ QString Pet::menuTreeText()
 
 void Pet::contextMenuEvent(QContextMenuEvent* event)
 {
-    FluPMenu* menu = ensureMenu();
-    // QContextMenuEvent is not a QSinglePointEvent: map its widget-local
-    // position to global coordinates instead.
-    // This is QMenu::exec(): it blocks and runs its own adjustPosition(), which is
-    // what keeps the popup on screen near the edges -- the manual clamp the
-    // FluRoundMenu path needed is gone. aboutToHide() already raised the sprite, the
-    // explicit call covers the paths that signal does not fire on.
-    menu->exec(mapToGlobal(event->pos()));
-    raise();
-    // Opening the menu counts as attention: the pet should not start an idle bit
-    // right after the user dismissed it.
+    Q_UNUSED(event)
+    // The direct menu popup is gone: right click now shows the three round
+    // buttons above the head, and 设置 opens the same FluPMenu from there.
+    ensureHeadMenu()->popUp();
+    // Opening the buttons counts as attention: the pet should not start an idle
+    // bit right after the user dismissed them.
     restartIdleCountdown();
 }
 
