@@ -2,8 +2,13 @@
 
 #include <FluFrameLessWidget.h>
 
-class FluVNavigationView;
+class FluLabel;
 class FluStackedLayout;
+class FluVNavigationIconTextItem;
+class FluVNavigationSettingsItem;
+class FluVNavigationView;
+class QTranslator;
+class SettingsPage;
 
 class AiGirlsGarden : public FluFrameLessWidget
 {
@@ -22,6 +27,32 @@ protected:
     bool eventFilter(QObject *obj, QEvent *event) override;
 
 private:
+    // Re-run every tr() call and push the results onto the stored widgets.
+    // Qt broadcasts QEvent::LanguageChange on translator install/remove but
+    // only uic-generated code retranslates itself; hand-built UIs must do it
+    // explicitly, so the languageChanged handler calls this right after
+    // applyLanguage(). applyLanguage itself never calls it: the constructor
+    // runs it before any widget exists.
+    void retranslateUi();
+
+    // Install (en-US) or remove (zh-CN) the app translator. Called once from
+    // the constructor BEFORE any tr() string is built, and again whenever
+    // SettingsPage emits languageChanged(). zh-CN is the source language:
+    // no translator, tr() returns the Chinese literals.
+    void applyLanguage(const QString& code);
+
     FluVNavigationView* navView_ = nullptr;
     FluStackedLayout* pages_ = nullptr;
+    QTranslator* translator_ = nullptr;
+
+    // Strings the constructor sets through tr(); kept as members so
+    // retranslateUi() can re-set them in place after a language swap.
+    FluVNavigationIconTextItem* homeItem_ = nullptr;
+    FluVNavigationIconTextItem* actionsItem_ = nullptr;
+    FluVNavigationSettingsItem* settingsItem_ = nullptr;
+    FluLabel* homeTitle_ = nullptr;
+    FluLabel* homeBody_ = nullptr;
+    FluLabel* actionsTitle_ = nullptr;
+    FluLabel* actionsBody_ = nullptr;
+    SettingsPage* settingsPage_ = nullptr;
 };

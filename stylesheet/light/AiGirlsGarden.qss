@@ -15,3 +15,13 @@ AiGirlsGarden {
     border-color: rgb(229, 229, 229);
     border-top-left-radius: 8px;
 }
+
+/* Settings page (src/SettingsPage.cpp): same card treatment as the
+   placeholder pages; its setting boxes bring their own FluentUI styling. */
+#settingsPage {
+    background-color: rgb(249, 249, 249);
+    border-width: 1px;
+    border-style: solid;
+    border-color: rgb(229, 229, 229);
+    border-top-left-radius: 8px;
+}

@@ -35,6 +35,7 @@ qt_add_executable(aigirls-garden
     src/HeadMenu.cpp
     src/Behavior.cpp
     src/AiGirlsGarden.cpp
+    src/SettingsPage.cpp
 )
 
 set_target_properties(aigirls-garden PROPERTIES WIN32_EXECUTABLE TRUE)
@@ -67,6 +68,17 @@ qt_add_resources(aigirls-garden "appIcon"
     PREFIX "/app"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}/winres"
     FILES "${CMAKE_CURRENT_SOURCE_DIR}/winres/app-icon.png"
+)
+
+# UI strings for the settings page language switch. zh-CN is the source
+# language (tr() falls back to the literals, no catalog needed); en-US loads
+# this compiled catalog. Regenerate after adding visible strings:
+#   lupdate src/AiGirlsGarden.cpp src/SettingsPage.cpp -ts i18n/ai-girls-garden_en_US.ts
+#   lrelease i18n/ai-girls-garden_en_US.ts -qm i18n/ai-girls-garden_en_US.qm
+qt_add_resources(aigirls-garden "appI18n"
+    PREFIX "/i18n"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/i18n"
+    FILES "${CMAKE_CURRENT_SOURCE_DIR}/i18n/ai-girls-garden_en_US.qm"
 )
 
 if(MSVC)

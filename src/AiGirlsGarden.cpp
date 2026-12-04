@@ -1,14 +1,21 @@
 #include "AiGirlsGarden.h"
+#include "Pet.h" // petsettings::kLanguage
+#include "SettingsPage.h"
 #include <FluUtils.h>
 #include <FluThemeButton.h>
 #include <FluLabel.h>
 #include <FluStackedLayout.h>
+#include <FluVNavigationIconTextItem.h>
 #include <FluVNavigationView.h>
 #include <FluVNavigationSettingsItem.h>
+#include <QApplication>
+#include <QDebug>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QMouseEvent>
+#include <QSettings>
+#include <QTranslator>
 #include <QVBoxLayout>
 #include <QWindow>
 #include <FramelessHelper/Core/framelessmanager.h>
@@ -27,7 +34,10 @@ namespace {
 // what makes a plain QWidget honour a qss background at all (without it the
 // rule is silently ignored). Colours follow the gallery's one-step-lighter
 // than the window tile, so the content area reads as a card.
-QWidget* makePlaceholderPage(const QString& title, const QString& body)
+// The two labels are handed back through out-params so retranslateUi() can
+// re-run their tr() calls after a language swap.
+QWidget* makePlaceholderPage(const QString& title, const QString& body,
+                             FluLabel** titleOut, FluLabel** bodyOut)
 {
     auto page = new QWidget;
     page->setObjectName(QStringLiteral("placeholderPage"));
@@ -42,12 +52,24 @@ QWidget* makePlaceholderPage(const QString& title, const QString& body)
     layout->addWidget(titleLabel);
     layout->addWidget(bodyLabel);
     layout->addStretch();
+    *titleOut = titleLabel;
+    *bodyOut = bodyLabel;
     return page;
 }
 } // namespace
 
 AiGirlsGarden::AiGirlsGarden(QWidget *parent) : FluFrameLessWidget(parent)
 {
+    // The translator has to exist before the first tr() call below, so a
+    // saved en-US choice is already reflected while the UI is being built.
+    // zh-CN is the source language: no translator, tr() returns the literals.
+    translator_ = new QTranslator(this);
+    {
+        QSettings settings;
+        applyLanguage(settings.value(QLatin1String(petsettings::kLanguage),
+                                     QStringLiteral("zh-CN")).toString());
+    }
+
     setWindowTitle(tr("ai-girls-garden"));
     resize(1000, 800);
 
@@ -88,11 +110,11 @@ AiGirlsGarden::AiGirlsGarden(QWidget *parent) : FluFrameLessWidget(parent)
     m_contentLayout->addWidget(navView_);
     m_contentLayout->addLayout(pages_, 1);
 
-    navView_->insertIconTextItem(FluAwesomeType::Home, tr("首页"), QStringLiteral("HomePage"));
-    navView_->insertIconTextItem(FluAwesomeType::Game, tr("动作"), QStringLiteral("ActionsPage"));
-    auto settingsItem = new FluVNavigationSettingsItem(FluAwesomeType::Settings, tr("设置"), this);
-    settingsItem->setKey(QStringLiteral("SettingPage"));
-    navView_->addItemToBottomLayout(settingsItem);
+    homeItem_ = navView_->insertIconTextItem(FluAwesomeType::Home, tr("首页"), QStringLiteral("HomePage"));
+    actionsItem_ = navView_->insertIconTextItem(FluAwesomeType::Game, tr("动作"), QStringLiteral("ActionsPage"));
+    settingsItem_ = new FluVNavigationSettingsItem(FluAwesomeType::Settings, tr("设置"), this);
+    settingsItem_->setKey(QStringLiteral("SettingPage"));
+    navView_->addItemToBottomLayout(settingsItem_);
 
     // Rail width: gallery default is 300, this app wants a slimmer 226.
     // Must run AFTER every item is inserted -- setViewWidth resizes the rail
@@ -102,16 +124,26 @@ AiGirlsGarden::AiGirlsGarden(QWidget *parent) : FluFrameLessWidget(parent)
     // alone never touches width (the settings item is born fixed at 180).
     navView_->setViewWidth(226);
 
-    pages_->addWidget(QStringLiteral("HomePage"), makePlaceholderPage(tr("首页"), tr("桌宠状态概览（占位页）。")));
-    pages_->addWidget(QStringLiteral("ActionsPage"), makePlaceholderPage(tr("动作"), tr("动作库浏览（占位页）。")));
-    pages_->addWidget(QStringLiteral("SettingPage"), makePlaceholderPage(tr("设置"), tr("应用设置（占位页）。")));
+    pages_->addWidget(QStringLiteral("HomePage"),
+                      makePlaceholderPage(tr("首页"), tr("桌宠状态概览（占位页）。"), &homeTitle_, &homeBody_));
+    pages_->addWidget(QStringLiteral("ActionsPage"),
+                      makePlaceholderPage(tr("动作"), tr("动作库浏览（占位页）。"), &actionsTitle_, &actionsBody_));
+    // The settings page is real now (language switch + about), modeled on the
+    // FluentUI gallery's FluSettingPage. It persists the language choice
+    // itself and only tells us to swap the translator.
+    settingsPage_ = new SettingsPage;
+    pages_->addWidget(QStringLiteral("SettingPage"), settingsPage_);
     pages_->setCurrentWidget(QStringLiteral("HomePage"));
 
     connect(navView_, &FluVNavigationView::keyChanged, this, [this](const QString& key) {
         pages_->setCurrentWidget(key);
     });
-    connect(settingsItem, &FluVNavigationSettingsItem::itemClicked, this, [this] {
+    connect(settingsItem_, &FluVNavigationSettingsItem::itemClicked, this, [this] {
         pages_->setCurrentWidget(QStringLiteral("SettingPage"));
+    });
+    connect(settingsPage_, &SettingsPage::languageChanged, this, [this](const QString& code) {
+        applyLanguage(code);
+        retranslateUi();
     });
 
     // Dragging fallback: WM_NCHITTEST on this window answers HTCLIENT across
@@ -161,3 +193,39 @@ void AiGirlsGarden::onThemeChanged()
     FluStyleSheetUtils::setQssByFileName(QStringLiteral("AiGirlsGarden.qss"), this,
                                          FluThemeUtils::getUtils()->getTheme());
 }
+
+void AiGirlsGarden::applyLanguage(const QString& code)
+{
+    // zh-CN is the source language: removing the translator makes every tr()
+    // call fall back to its Chinese literal. en-US loads the catalog compiled
+    // by lrelease from i18n/ai-girls-garden_en_US.ts (embedded under :/i18n/
+    // by the root CMakeLists, same mechanism as the app stylesheets).
+    if (code == QLatin1String("en-US")) {
+        if (translator_->load(QStringLiteral(":/i18n/ai-girls-garden_en_US.qm")))
+            qApp->installTranslator(translator_);
+        else
+            qWarning().noquote() << QStringLiteral("翻译资源加载失败，界面保持中文。");
+    } else {
+        // Removing a translator that was never installed is harmless.
+        qApp->removeTranslator(translator_);
+    }
+    // Deliberately does NOT call retranslateUi(): the constructor runs this
+    // before any widget exists (tr() then takes effect during construction),
+    // and the runtime caller (the languageChanged lambda) retranslates right
+    // after. install/removeTranslator also broadcasts QEvent::LanguageChange,
+    // but only uic-generated code acts on it by itself.
+}
+
+void AiGirlsGarden::retranslateUi()
+{
+    setWindowTitle(tr("ai-girls-garden"));
+    homeItem_->getLabel()->setText(tr("首页"));
+    actionsItem_->getLabel()->setText(tr("动作"));
+    settingsItem_->getLabel()->setText(tr("设置"));
+    homeTitle_->setText(tr("首页"));
+    homeBody_->setText(tr("桌宠状态概览（占位页）。"));
+    actionsTitle_->setText(tr("动作"));
+    actionsBody_->setText(tr("动作库浏览（占位页）。"));
+    settingsPage_->retranslateUi();
+}
+

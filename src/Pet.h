@@ -25,6 +25,9 @@ namespace petsettings {
 inline constexpr char kDisplayScale[] = "displayScale";
 inline constexpr char kWindowPos[] = "windowPos";
 inline constexpr char kTopmost[] = "topmost";
+// UI language of the main window ("zh-CN" default / "en-US"), read by
+// AiGirlsGarden before it builds any tr() string and written by SettingsPage.
+inline constexpr char kLanguage[] = "language";
 }
 
 // The pet: a borderless, transparent, always-on-top sprite window.
