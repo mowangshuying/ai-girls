@@ -41,7 +41,7 @@ QWidget* makePlaceholderPage(const QString& title, const QString& body)
 
 AiGirlsGarden::AiGirlsGarden(QWidget *parent) : FluFrameLessWidget(parent)
 {
-    setWindowTitle(tr("AiGirlsGarden"));
+    setWindowTitle(tr("ai-girls-garden"));
     resize(1000, 800);
 
     // Embed FluThemeButton into the title bar, same insertion path as
