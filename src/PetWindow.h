@@ -58,6 +58,12 @@ public:
     // a screen capture and without depending on font fallback.
     QString menuTreeText();
 
+    // The tray icon built from a sheet (first frame, cropped to the character's
+    // opaque bounding box). Public so --tray-icon can export it for pixel checks
+    // without depending on the shell's tray rendering (Win11 hides tray icons in
+    // an overflow flyout, see AGENTS.md).
+    static QIcon trayIconFor(const SpriteSheet& sheet);
+
     // Session state that outlives a run. restoreState() applies the saved position
     // and topmost flag, falling back to the documented bottom-right spot when
     // nothing was saved or the saved spot is no longer on any screen; saveState()
@@ -101,7 +107,6 @@ private:
     // monitor there is no way back in; the tray is that way.
     void ensureTray();
     void bringPetToView();
-    static QIcon trayIconFor(const SpriteSheet& sheet);
 
     // Sheet acquisition. A cold decode costs about 1.6 s, so it must not run on
     // the GUI thread: the worker decodes and the finished sheet is handed back

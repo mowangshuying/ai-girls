@@ -8,6 +8,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QIcon>
+#include <QPixmap>
 #include <QScreen>
 #include <QSettings>
 #include <QStandardPaths>
@@ -160,8 +162,12 @@ int main(int argc, char** argv)
     const QCommandLineOption verifyOption(QStringLiteral("verify-assets"),
                                           QStringLiteral("逐个校验动作包精灵图的存在与 sha256 后退出（只读，全量哈希约数秒）。"));
 
+    const QCommandLineOption trayIconOption(QStringLiteral("tray-icon"),
+                                           QStringLiteral("只导出系统托盘图标为图片后退出（校验角色占比，不依赖 shell 托盘显示）。"),
+                                           QStringLiteral("png"));
+
     parser.addOptions({packOption, actionOption, scaleOption, decodeOption, resOption, listOption, dumpOption, outOption,
-                       menuShotOption, menuTreeOption, menuRowsOption, verifyOption});
+                       menuShotOption, menuTreeOption, menuRowsOption, verifyOption, trayIconOption});
     parser.process(app);
 
     const QString resourceDir = resolveResourceDir(parser.value(resOption));
@@ -278,6 +284,25 @@ int main(int argc, char** argv)
                                 .arg(sheet.frameRect(index).y())
                                 .arg(sheet.frameRect(index).width())
                                 .arg(sheet.frameRect(index).height())),
+                   parser.value(outOption));
+        return 0;
+    }
+
+    // Verification mode: export the tray icon exactly as QSystemTrayIcon receives
+    // it, so the character's share of the canvas is measurable without the shell —
+    // Win11 hides tray icons in an overflow flyout (see AGENTS.md).
+    if (parser.isSet(trayIconOption)) {
+        const QIcon icon = PetWindow::trayIconFor(sheet);
+        const QPixmap pixmap = icon.pixmap(QSize(128, 128));
+        QString outPath = parser.value(trayIconOption);
+        if (outPath.isEmpty()) {
+            outPath = QStringLiteral("tray-icon.png");
+        }
+        if (pixmap.isNull() || !pixmap.save(outPath)) {
+            qWarning().noquote() << QStringLiteral("导出托盘图标失败：%1").arg(outPath);
+            return 4;
+        }
+        emitReport(QStringLiteral("已导出托盘图标：%1（%2x%3）").arg(outPath).arg(pixmap.width()).arg(pixmap.height()),
                    parser.value(outOption));
         return 0;
     }

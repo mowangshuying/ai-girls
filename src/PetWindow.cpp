@@ -69,6 +69,30 @@ FluAction* submenuRow(QWidget* owner, FluPMenu* subMenu, const QString& title, F
     return row;
 }
 
+// Bounding box of the non-transparent pixels of an ARGB32_Premultiplied image
+// (memory order B,G,R,A on little-endian), null when the image is empty. Used
+// to trim the transparent padding of a 16:9 sheet frame down to the character
+// itself -- the same rule scripts/make_icon.ps1 applies to the exe icon.
+QRect opaqueBoundingBox(const QImage& image)
+{
+    int minX = image.width(), minY = image.height(), maxX = -1, maxY = -1;
+    for (int y = 0; y < image.height(); ++y) {
+        const uchar* line = image.constScanLine(y);
+        for (int x = 0; x < image.width(); ++x) {
+            if (line[x * 4 + 3] != 0) {
+                minX = qMin(minX, x);
+                maxX = qMax(maxX, x);
+                minY = qMin(minY, y);
+                maxY = qMax(maxY, y);
+            }
+        }
+    }
+    if (maxX < minX || maxY < minY) {
+        return QRect();
+    }
+    return QRect(minX, minY, maxX - minX + 1, maxY - minY + 1);
+}
+
 // Rows a single popup can show before it would leave the work area.
 // FluPMenuStyle deliberately does not draw CE_MenuScroller, so an over-tall
 // menu is not scrollable: the overflow is simply unreachable. A category that
@@ -223,7 +247,26 @@ QIcon PetWindow::trayIconFor(const SpriteSheet& sheet)
 {
     // The character is the icon: frameImage() already composites one frame onto a
     // transparent ARGB32_Premultiplied image, so no extra asset has to ship.
-    return QIcon(QPixmap::fromImage(sheet.frameImage(0, QSize(64, 64))));
+    // But the frames are 16:9: fitting one into a square canvas leaves the figure
+    // a narrow band that the shell then shrinks to a few tray pixels. Crop to the
+    // opaque bounding box first and re-centre it in a square with a small margin
+    // — the same rule scripts/make_icon.ps1 applies to the exe icon.
+    // 256 keeps the figure ~115 px tall from the 320x180 decoded frame, so the
+    // 120 px canvas fill is a near 1:1 copy instead of a blurry upscale.
+    const QImage frame = sheet.frameImage(0, QSize(256, 256));
+    const QRect box = opaqueBoundingBox(frame);
+    QImage canvas(128, 128, QImage::Format_ARGB32_Premultiplied);
+    canvas.fill(Qt::transparent);
+    if (!box.isEmpty()) {
+        QPainter painter(&canvas);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        // ~6% margin so the figure does not touch the tray's rounded corners.
+        const QSize fitted = box.size().scaled(QSize(120, 120), Qt::KeepAspectRatio);
+        painter.drawImage(QRect((128 - fitted.width()) / 2, (128 - fitted.height()) / 2,
+                                fitted.width(), fitted.height()),
+                          frame, box);
+    }
+    return QIcon(QPixmap::fromImage(canvas));
 }
 
 void PetWindow::ensureTray()
