@@ -23,7 +23,9 @@
 #include "ActionLibrary.h"
 #include "FluAction.h"
 #include "FluDef.h"
+#include "FluIconUtils.h"
 #include "FluPMenu.h"
+#include "FluThemeUtils.h"
 
 namespace {
 
@@ -48,6 +50,27 @@ QIcon markPlaceholder(const QSize& iconSize)
     QPixmap pixmap(iconSize);
     pixmap.fill(Qt::transparent);
     return QIcon(pixmap);
+}
+
+// Glyph ink height is a design property, not a pipeline one: every FluAction
+// renders its glyph at 0.7 of the icon slot, but ChromeClose's X fills the em
+// box (measured 14 px ink in the 20 px slot) while Pause / Pin / Zoom /
+// MapLayers carry built-in padding (12 px), which made the quit row read as
+// oversized. Re-render a glyph shrunk to the 12 px ink height and centred in
+// the slot. The app has no runtime theme switch (no setTheme call in src/),
+// so the one-off custom icon is not at risk of FluAction::onThemeChanged
+// replacing it with the unbalanced 30 px render.
+QIcon balancedGlyphIcon(FluAwesomeType type, int slot)
+{
+    const QPixmap glyph = FluIconUtils::getFluentIconPixmap(type, FluThemeUtils::getUtils()->getTheme(), slot, slot);
+    const int ink = slot * 12 / 14; // 20 -> 17, X ink 14 -> 12
+    QPixmap canvas(slot, slot);
+    canvas.fill(Qt::transparent);
+    QPainter painter(&canvas);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    painter.drawPixmap((slot - ink) / 2, (slot - ink) / 2, ink, ink, glyph);
+    painter.end();
+    return QIcon(canvas);
 }
 
 // Submenu row. QMenu::addMenu() would use the child's menuAction(), a plain
@@ -795,7 +818,8 @@ FluPMenu* Pet::ensureMenu()
 
     menu_->addSeparator();
 
-    quitAction_ = new FluAction(FluAwesomeType::ChromeClose, QStringLiteral("退出应用"), menu_);
+    quitAction_ = new FluAction(balancedGlyphIcon(FluAwesomeType::ChromeClose, menu_->getMenuItemIconWH()),
+                                QStringLiteral("退出应用"), menu_);
     menu_->addAction(quitAction_);
     connect(quitAction_, &QAction::triggered, qApp, &QApplication::quit);
 
