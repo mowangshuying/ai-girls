@@ -6,9 +6,11 @@
 #include <FluLabel.h>
 #include <FluSettingsSelectBox.h>
 #include <FluSettingsVersionBox.h>
+#include <FluThemeUtils.h>
 
 #include <QIcon>
 #include <QSettings>
+#include <QSignalBlocker>
 #include <QVBoxLayout>
 
 SettingsPage::SettingsPage(QWidget* parent /*= nullptr*/) : QWidget(parent)
@@ -26,6 +28,41 @@ SettingsPage::SettingsPage(QWidget* parent /*= nullptr*/) : QWidget(parent)
 
     titleLabel_ = new FluLabel(FluLabelStyle::TitleTextBlockStyle, this);
     layout->addWidget(titleLabel_);
+
+    // ---- theme ----
+    themeSectionLabel_ = new FluLabel(FluLabelStyle::SubTitleTextBlockStyle, this);
+    layout->addWidget(themeSectionLabel_);
+
+    themeBox_ = new FluSettingsSelectBox(this);
+    themeBox_->setIcon(FluAwesomeType::Color);
+    themeBox_->getComboBox()->addItem(tr("浅色"));
+    themeBox_->getComboBox()->addItem(tr("深色"));
+    // Proper noun, not tr()-wrapped: identical text in either language.
+    themeBox_->getComboBox()->addItem(QStringLiteral("Atom One Dark"));
+    // FluTheme is Light=0 / Dark=1 / AtomOneDark=2 (utils/FluThemeUtils.h),
+    // so the enum value IS the combo row -- same mapping the gallery
+    // reference relies on.
+    {
+        QSignalBlocker blocker(themeBox_->getComboBox());
+        themeBox_->getComboBox()->setCurrentIndex(
+            static_cast<int>(FluThemeUtils::getUtils()->getTheme()));
+    }
+    layout->addWidget(themeBox_);
+    connect(themeBox_->getComboBox(), &FluComboBox::currentIndexChanged, this, [this](int index) {
+        // setTheme persists through FluConfigUtils (same store the title-bar
+        // FluThemeButton already uses) and broadcasts themeChanged; no extra
+        // app-side persistence here.
+        FluThemeUtils::getUtils()->setTheme(static_cast<FluTheme>(index));
+    });
+    // The title-bar FluThemeButton cycles the same enum without touching this
+    // combo; mirror every theme change back into it (blocked, so the write
+    // cannot look like a user edit and cannot loop).
+    connect(FluThemeUtils::getUtils(), &FluThemeUtils::themeChanged, this, [this](FluTheme theme) {
+        QSignalBlocker blocker(themeBox_->getComboBox());
+        themeBox_->getComboBox()->setCurrentIndex(static_cast<int>(theme));
+    });
+
+    layout->addSpacing(24);
 
     // ---- language ----
     languageSectionLabel_ = new FluLabel(FluLabelStyle::SubTitleTextBlockStyle, this);
@@ -83,6 +120,12 @@ SettingsPage::SettingsPage(QWidget* parent /*= nullptr*/) : QWidget(parent)
 void SettingsPage::retranslateUi()
 {
     titleLabel_->setText(tr("设置"));
+    themeSectionLabel_->setText(tr("外观"));
+    themeBox_->setTitleInfo(tr("应用主题"), tr("选择应用显示的配色主题。"));
+    // setItemText (not clear+addItem): keeps the current index and the
+    // blocked-signal contract; row 2 is the untranslated proper noun.
+    themeBox_->getComboBox()->setItemText(0, tr("浅色"));
+    themeBox_->getComboBox()->setItemText(1, tr("深色"));
     languageSectionLabel_->setText(tr("语言"));
     languageBox_->setTitleInfo(tr("界面语言"), tr("选择界面显示的语言。"));
     aboutSectionLabel_->setText(tr("关于"));

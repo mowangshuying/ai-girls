@@ -5,41 +5,41 @@
     <name>AiGirlsGarden</name>
     <message>
         <location filename="../src/AiGirlsGarden.cpp" line="73"/>
-        <location filename="../src/AiGirlsGarden.cpp" line="221"/>
+        <location filename="../src/AiGirlsGarden.cpp" line="230"/>
         <source>ai-girls-garden</source>
         <translation>ai-girls-garden</translation>
     </message>
     <message>
         <location filename="../src/AiGirlsGarden.cpp" line="113"/>
-        <location filename="../src/AiGirlsGarden.cpp" line="128"/>
-        <location filename="../src/AiGirlsGarden.cpp" line="222"/>
-        <location filename="../src/AiGirlsGarden.cpp" line="225"/>
+        <location filename="../src/AiGirlsGarden.cpp" line="137"/>
+        <location filename="../src/AiGirlsGarden.cpp" line="231"/>
+        <location filename="../src/AiGirlsGarden.cpp" line="234"/>
         <source>首页</source>
         <translation>Home</translation>
     </message>
     <message>
         <location filename="../src/AiGirlsGarden.cpp" line="114"/>
-        <location filename="../src/AiGirlsGarden.cpp" line="130"/>
-        <location filename="../src/AiGirlsGarden.cpp" line="223"/>
-        <location filename="../src/AiGirlsGarden.cpp" line="227"/>
+        <location filename="../src/AiGirlsGarden.cpp" line="139"/>
+        <location filename="../src/AiGirlsGarden.cpp" line="232"/>
+        <location filename="../src/AiGirlsGarden.cpp" line="236"/>
         <source>动作</source>
         <translation>Actions</translation>
     </message>
     <message>
         <location filename="../src/AiGirlsGarden.cpp" line="115"/>
-        <location filename="../src/AiGirlsGarden.cpp" line="224"/>
+        <location filename="../src/AiGirlsGarden.cpp" line="233"/>
         <source>设置</source>
         <translation>Settings</translation>
     </message>
     <message>
-        <location filename="../src/AiGirlsGarden.cpp" line="128"/>
-        <location filename="../src/AiGirlsGarden.cpp" line="226"/>
+        <location filename="../src/AiGirlsGarden.cpp" line="137"/>
+        <location filename="../src/AiGirlsGarden.cpp" line="235"/>
         <source>桌宠状态概览（占位页）。</source>
         <translation>Desktop pet status overview (placeholder page).</translation>
     </message>
     <message>
-        <location filename="../src/AiGirlsGarden.cpp" line="130"/>
-        <location filename="../src/AiGirlsGarden.cpp" line="228"/>
+        <location filename="../src/AiGirlsGarden.cpp" line="139"/>
+        <location filename="../src/AiGirlsGarden.cpp" line="237"/>
         <source>动作库浏览（占位页）。</source>
         <translation>Action library browsing (placeholder page).</translation>
     </message>
@@ -47,47 +47,74 @@
 <context>
     <name>SettingsPage</name>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="85"/>
+        <location filename="../src/SettingsPage.cpp" line="38"/>
+        <location filename="../src/SettingsPage.cpp" line="127"/>
+        <source>浅色</source>
+        <translation>Light</translation>
+    </message>
+    <message>
+        <location filename="../src/SettingsPage.cpp" line="39"/>
+        <location filename="../src/SettingsPage.cpp" line="128"/>
+        <source>深色</source>
+        <translation>Dark</translation>
+    </message>
+    <message>
+        <location filename="../src/SettingsPage.cpp" line="122"/>
         <source>设置</source>
         <translation>Settings</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="86"/>
+        <location filename="../src/SettingsPage.cpp" line="123"/>
+        <source>外观</source>
+        <translation>Appearance</translation>
+    </message>
+    <message>
+        <location filename="../src/SettingsPage.cpp" line="124"/>
+        <source>应用主题</source>
+        <translation>App theme</translation>
+    </message>
+    <message>
+        <location filename="../src/SettingsPage.cpp" line="124"/>
+        <source>选择应用显示的配色主题。</source>
+        <translation>Choose which color theme the app displays.</translation>
+    </message>
+    <message>
+        <location filename="../src/SettingsPage.cpp" line="129"/>
         <source>语言</source>
         <translation>Language</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="87"/>
+        <location filename="../src/SettingsPage.cpp" line="130"/>
         <source>界面语言</source>
         <translation>Display language</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="87"/>
+        <location filename="../src/SettingsPage.cpp" line="130"/>
         <source>选择界面显示的语言。</source>
         <translation>Choose which language the interface uses.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="88"/>
+        <location filename="../src/SettingsPage.cpp" line="131"/>
         <source>关于</source>
         <translation>About</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="89"/>
+        <location filename="../src/SettingsPage.cpp" line="132"/>
         <source>AI 娘花园 桌面宠物</source>
         <translation>AI Girls Garden Desktop Pet</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="90"/>
+        <location filename="../src/SettingsPage.cpp" line="133"/>
         <source>素材与组件版权归各自所有者，详见仓库 ATTRIBUTION.md。</source>
         <translation>Assets and components belong to their respective owners; see ATTRIBUTION.md in the repository.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="96"/>
+        <location filename="../src/SettingsPage.cpp" line="139"/>
         <source>项目仓库</source>
         <translation>Project repository</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="97"/>
+        <location filename="../src/SettingsPage.cpp" line="140"/>
         <source>UI 组件：FluentUI</source>
         <translation>UI components: FluentUI</translation>
     </message>

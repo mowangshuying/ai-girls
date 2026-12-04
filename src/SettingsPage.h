@@ -8,9 +8,9 @@ class FluSettingsVersionBox;
 class FluHyperLinkButton;
 
 // Settings page of the main window, modeled on the FluentUI gallery's
-// FluSettingPage (3rdparty/FluentUI/gallery/FluSettingPage.cpp): a language
-// switch and an about section, built from the same controls
-// (FluSettingsSelectBox / FluSettingsVersionBox / FluHyperLinkButton).
+// FluSettingPage (3rdparty/FluentUI/gallery/FluSettingPage.cpp): a theme
+// switch, a language switch and an about section, built from the same
+// controls (FluSettingsSelectBox / FluSettingsVersionBox / FluHyperLinkButton).
 //
 // Two deliberate deviations from the reference:
 //   - The page is a plain QWidget with WA_StyledBackground (repo rule: pages
@@ -45,6 +45,8 @@ signals:
 
 private:
     FluLabel* titleLabel_ = nullptr;
+    FluLabel* themeSectionLabel_ = nullptr;
+    FluSettingsSelectBox* themeBox_ = nullptr;
     FluLabel* languageSectionLabel_ = nullptr;
     FluSettingsSelectBox* languageBox_ = nullptr;
     FluLabel* aboutSectionLabel_ = nullptr;
