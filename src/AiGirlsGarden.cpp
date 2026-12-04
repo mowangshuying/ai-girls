@@ -5,8 +5,11 @@
 #include <FluStackedLayout.h>
 #include <FluVNavigationView.h>
 #include <FluVNavigationSettingsItem.h>
+#include <QEvent>
 #include <QHBoxLayout>
+#include <QMouseEvent>
 #include <QVBoxLayout>
+#include <QWindow>
 #include <FramelessHelper/Core/framelessmanager.h>
 #include <FramelessHelper/Widgets/framelesswidgetshelper.h>
 #include <FramelessHelper/Widgets/standardsystembutton.h>
@@ -90,10 +93,32 @@ AiGirlsGarden::AiGirlsGarden(QWidget *parent) : FluFrameLessWidget(parent)
         pages_->setCurrentWidget(QStringLiteral("SettingPage"));
     });
 
+    // Dragging fallback: WM_NCHITTEST on this window answers HTCLIENT across
+    // the whole title bar (measured), so framelesshelper's HTCAPTION path is
+    // not reachable here. Pressing the bare bar therefore starts a system move
+    // explicitly -- the same pattern Qt's own frameless examples use. The
+    // filter sits on the title bar widget itself: presses on child controls
+    // (theme/min/max/close buttons) are consumed by those widgets and never
+    // reach it, so buttons keep working.
+    m_titleBar->installEventFilter(this);
+
     onThemeChanged();
     connect(FluThemeUtils::getUtils(), &FluThemeUtils::themeChanged, this, [=](FluTheme theme) {
         onThemeChanged();
     });
+}
+
+bool AiGirlsGarden::eventFilter(QObject *obj, QEvent *event)
+{
+    if (obj == m_titleBar && event->type() == QEvent::MouseButtonPress) {
+        const auto *mouse = static_cast<QMouseEvent *>(event);
+        if (mouse->button() == Qt::LeftButton) {
+            if (auto *handle = windowHandle()) {
+                std::ignore = handle->startSystemMove();
+            }
+        }
+    }
+    return FluFrameLessWidget::eventFilter(obj, event);
 }
 
 void AiGirlsGarden::onThemeChanged()
