@@ -116,6 +116,15 @@ AiGirlsGarden::AiGirlsGarden(QWidget *parent) : FluFrameLessWidget(parent)
     settingsItem_->setKey(QStringLiteral("SettingPage"));
     navView_->addItemToBottomLayout(settingsItem_);
 
+    // The gallery rail ships a search box above the items; this app has no
+    // search semantics (a handful of pages, all reachable by click), so it is
+    // hidden through the control's own API -- the submodule stays untouched.
+    // Nothing shows it again: only setOnlyCollapseView() calls showSearchItem
+    // and we never call that. setViewWidth below still pushes a width onto
+    // the hidden item, which is harmless (hidden widgets take no layout
+    // space).
+    navView_->hideSearchItem();
+
     // Rail width: gallery default is 300, this app wants a slimmer 226.
     // Must run AFTER every item is inserted -- setViewWidth resizes the rail
     // itself and pushes the new item width through getAllItems() (menu
