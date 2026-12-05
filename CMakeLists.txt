@@ -60,6 +60,9 @@ qt_add_resources(aigirls-garden "appStylesheets"
         "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/light/AiGirlsGarden.qss"
         "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/dark/AiGirlsGarden.qss"
         "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/atomOneDark/AiGirlsGarden.qss"
+        "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/light/HeadMenu.qss"
+        "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/dark/HeadMenu.qss"
+        "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/atomOneDark/HeadMenu.qss"
 )
 
 # The designed app mark (scripts/design_icon.ps1), embedded so windows can

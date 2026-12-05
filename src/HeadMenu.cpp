@@ -1,36 +1,32 @@
 #include "HeadMenu.h"
 
-#include <QColor>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QIcon>
-#include <QPixmap>
 #include <QPushButton>
 #include <QScreen>
 
-#include "FluDef.h"
 #include "FluIconUtils.h"
+#include "FluStyleSheetUtils.h"
+#include "FluThemeUtils.h"
 
 namespace {
 
 constexpr int kButtonDiameter = 44;
 constexpr int kGlyphPixel = 22;
 
-// Dark disc + light ring, matching the mock the user supplied. The glyph comes
-// from the same Fluent icon font the menu uses, drawn near-white because the
-// disc is dark; the radius is half the diameter so the button stays a circle.
-QPushButton* roundButton(FluAwesomeType glyph, const QString& tip)
+// The object name is the whole styling contract: stylesheet/<theme>/HeadMenu.qss
+// matches QPushButton#headMenuButton and owns the disc fill, ring and radius.
+// Deliberately no setStyleSheet here -- a colour baked into this TU would pin the
+// buttons to one theme and silently win over the QSS.
+QPushButton* roundButton(const QString& tip)
 {
     QPushButton* button = new QPushButton;
+    button->setObjectName(QStringLiteral("headMenuButton"));
     button->setFixedSize(kButtonDiameter, kButtonDiameter);
     button->setCursor(Qt::PointingHandCursor);
     button->setToolTip(tip);
-    button->setIcon(QIcon(FluIconUtils::getFluentIconPixmap(glyph, QColor(240, 240, 240), kGlyphPixel, kGlyphPixel)));
     button->setIconSize(QSize(kGlyphPixel, kGlyphPixel));
-    button->setStyleSheet(QStringLiteral(
-        "QPushButton { background-color: #1c1c1c; border: 2px solid #d0d0d0; border-radius: 22px; }"
-        "QPushButton:hover { background-color: #333333; }"
-        "QPushButton:pressed { background-color: #454545; }"));
     return button;
 }
 
@@ -41,9 +37,9 @@ HeadMenu::HeadMenu(QWidget* pet)
 {
     setAttribute(Qt::WA_TranslucentBackground, true);
 
-    chat_ = roundButton(FluAwesomeType::Message, QStringLiteral("对话"));
-    settings_ = roundButton(FluAwesomeType::Settings, QStringLiteral("设置"));
-    quit_ = roundButton(FluAwesomeType::PowerButton, QStringLiteral("退出"));
+    chat_ = roundButton(QStringLiteral("对话"));
+    settings_ = roundButton(QStringLiteral("设置"));
+    quit_ = roundButton(QStringLiteral("退出"));
 
     QHBoxLayout* row = new QHBoxLayout(this);
     row->setContentsMargins(0, 0, 0, 0);
@@ -51,6 +47,28 @@ HeadMenu::HeadMenu(QWidget* pet)
     row->addWidget(chat_);
     row->addWidget(settings_);
     row->addWidget(quit_);
+
+    applyTheme();
+    // The pet is not in the main window's widget tree, so AiGirlsGarden's own
+    // onThemeChanged() never reaches these buttons -- subscribe directly, the same
+    // single source of truth the title-bar button and the Settings combo use.
+    connect(FluThemeUtils::getUtils(), &FluThemeUtils::themeChanged, this, [this](FluTheme) { applyTheme(); });
+}
+
+void HeadMenu::applyTheme()
+{
+    const FluTheme theme = FluThemeUtils::getUtils()->getTheme();
+
+    // getFluentIconPixmap(type, theme, w, h) picks the pen colour FluentUI uses
+    // for controls in that theme, so the glyph flips to dark on the light discs.
+    chat_->setIcon(QIcon(FluIconUtils::getFluentIconPixmap(chatGlyph_, theme, kGlyphPixel, kGlyphPixel)));
+    settings_->setIcon(QIcon(FluIconUtils::getFluentIconPixmap(settingsGlyph_, theme, kGlyphPixel, kGlyphPixel)));
+    quit_->setIcon(QIcon(FluIconUtils::getFluentIconPixmap(quitGlyph_, theme, kGlyphPixel, kGlyphPixel)));
+
+    // The theme argument is not what picks the file: this overload assembles
+    // <styleSheetDir>/<currentTheme>/<fileName> from FluThemeUtils, which is the
+    // same assembly AiGirlsGarden::onThemeChanged() relies on.
+    FluStyleSheetUtils::setQssByFileName(QStringLiteral("HeadMenu.qss"), this, theme);
 }
 
 void HeadMenu::popUp()
