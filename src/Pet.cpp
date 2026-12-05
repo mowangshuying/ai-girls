@@ -43,6 +43,20 @@ constexpr int kCacheCapacity = 3;
 constexpr int kIdleDelayMinMs = 45000;
 constexpr int kIdleDelayMaxMs = 90000;
 
+// Fling physics. Releasing the drag is only a throw when the cursor was still
+// moving: below kFlingMinSpeedPxPerS the pet simply stays where it was let go,
+// which is what a slow, deliberate drag should feel like.
+constexpr int kFlingSampleWindowMs = 120;   // how far back the speed is measured
+constexpr int kFlingTickMs = 16;            // ~60 Hz integration step
+constexpr qreal kFlingMinSpeedPxPerS = 250.0;
+constexpr qreal kFlingStopSpeedPxPerS = 20.0;
+constexpr qreal kFlingMaxSpeedPxPerS = 4000.0;  // clamp a violent flick
+// Exponential friction: the speed is multiplied by this fraction every second,
+// so the travelled distance converges and the settle time barely depends on how
+// hard the flick was.
+constexpr qreal kFlingRetainPerSecond = 0.25;
+constexpr qreal kFlingRestitution = 0.55;   // speed kept after bouncing off an edge
+
 // FluPMenuStyle draws no check indicator at all (its CE_MenuItem handler looks at
 // neither checkState nor QAction::isChecked), so the active entry keeps being
 // marked with a CheckMark glyph. The style only reserves the icon column once some
@@ -170,6 +184,11 @@ Pet::Pet(const SpriteSheet& sheet, const ActionLibrary* library, qreal displaySc
     timer_->setTimerType(Qt::PreciseTimer);
     connect(timer_, &QTimer::timeout, this, &Pet::onTick);
 
+    // Only ever running while a throw is in flight; see beginFling().
+    flingTimer_ = new QTimer(this);
+    flingTimer_->setTimerType(Qt::PreciseTimer);
+    connect(flingTimer_, &QTimer::timeout, this, &Pet::onFlingTick);
+
     sizeValues_ = {0.20, 0.26, 0.32, 0.42, 0.55};
 
     // The sheet handed in by main() is the looping base; overrides only borrow
@@ -192,7 +211,9 @@ Pet::Pet(const SpriteSheet& sheet, const ActionLibrary* library, qreal displaySc
     connect(idleTimer_, &QTimer::timeout, this, [this] {
         // QMenu::exec() runs a nested event loop, so this can fire while the
         // context menu is open; swapping the animation behind it would surprise.
-        if (!playing_ || dragging_ || !overrideFile_.isEmpty() || (menu_ && menu_->isVisible())) {
+        // A throw in flight counts as "busy" too: an idle bit starting while the
+        // pet is still skittering across the screen would look unrelated.
+        if (!playing_ || dragging_ || flinging_ || !overrideFile_.isEmpty() || (menu_ && menu_->isVisible())) {
             restartIdleCountdown();
             return;
         }
@@ -726,6 +747,10 @@ void Pet::paintEvent(QPaintEvent* /*event*/)
 void Pet::mousePressEvent(QMouseEvent* event)
 {
     if (event->button() == Qt::LeftButton) {
+        // Grabbing a pet that is still flying cancels the throw; it is not a
+        // settle, so the spot is not written and the animation is not handed
+        // back yet -- the new drag's override takes over a few lines below.
+        stopFling(false);
         dragging_ = true;
         dragOffset_ = event->globalPosition().toPoint() - frameGeometry().topLeft();
         setCursor(Qt::ClosedHandCursor);
@@ -733,6 +758,11 @@ void Pet::mousePressEvent(QMouseEvent* event)
         // the button is held and hand back to the base on release.
         playOverride(dragFile_, true);
         restartIdleCountdown();
+        // Start the speed window from scratch: a sample from the previous drag
+        // would leak into this one's release velocity.
+        dragClock_.start();
+        dragSamples_.clear();
+        noteDragSample(event->globalPosition().toPoint());
         event->accept();
         return;
     }
@@ -743,6 +773,7 @@ void Pet::mouseMoveEvent(QMouseEvent* event)
 {
     if (dragging_ && (event->buttons() & Qt::LeftButton)) {
         move(event->globalPosition().toPoint() - dragOffset_);
+        noteDragSample(event->globalPosition().toPoint());
         event->accept();
         return;
     }
@@ -754,16 +785,135 @@ void Pet::mouseReleaseEvent(QMouseEvent* event)
     if (event->button() == Qt::LeftButton) {
         dragging_ = false;
         setCursor(Qt::OpenHandCursor);
-        // Let go of the drag reaction; the base action takes the stage back.
-        endOverride();
-        restartIdleCountdown();
-        // Only on release: saving per move event would hammer the registry for a
-        // position that is still changing.
-        saveState();
+        // A release that still carries speed turns into a throw. The drag
+        // reaction then keeps the stage and the spot stays unsaved until the
+        // pet has actually settled -- see stopFling().
+        beginFling();
+        if (!flinging_) {
+            // Let go of the drag reaction; the base action takes the stage back.
+            endOverride();
+            restartIdleCountdown();
+            // Only on release: saving per move event would hammer the registry
+            // for a position that is still changing.
+            saveState();
+        }
         event->accept();
         return;
     }
     QWidget::mouseReleaseEvent(event);
+}
+
+void Pet::noteDragSample(const QPoint& globalPos)
+{
+    if (!dragClock_.isValid()) {
+        return;
+    }
+    const qint64 now = dragClock_.elapsed();
+    dragSamples_.append(qMakePair(now, globalPos));
+    // Keep only the trailing window; older samples would drag the average down
+    // and make a fast flick read as slow.
+    while (!dragSamples_.isEmpty() && now - dragSamples_.first().first > kFlingSampleWindowMs) {
+        dragSamples_.removeFirst();
+    }
+}
+
+void Pet::beginFling()
+{
+    if (dragSamples_.size() < 2) {
+        return;
+    }
+    const qint64 span = dragSamples_.last().first - dragSamples_.first().first;
+    if (span <= 0) {
+        return;
+    }
+    const QPoint delta = dragSamples_.last().second - dragSamples_.first().second;
+    QPointF velocity(qreal(delta.x()) * 1000.0 / qreal(span), qreal(delta.y()) * 1000.0 / qreal(span));
+    const qreal speed = std::hypot(velocity.x(), velocity.y());
+    if (speed < kFlingMinSpeedPxPerS) {
+        return;
+    }
+    if (speed > kFlingMaxSpeedPxPerS) {
+        velocity *= kFlingMaxSpeedPxPerS / speed;
+    }
+    flingVelocity_ = velocity;
+    flinging_ = true;
+    flingClock_.start();
+    flingLastMs_ = 0;
+    flingTimer_->start(kFlingTickMs);
+}
+
+void Pet::stopFling(bool settle)
+{
+    if (!flinging_) {
+        return;
+    }
+    flinging_ = false;
+    flingTimer_->stop();
+    flingVelocity_ = QPointF();
+    dragSamples_.clear();
+    if (settle) {
+        // The throw is over: give the animation back and persist the resting spot.
+        endOverride();
+        restartIdleCountdown();
+        saveState();
+    }
+}
+
+void Pet::onFlingTick()
+{
+    if (!flinging_) {
+        flingTimer_->stop();
+        return;
+    }
+    const qint64 now = flingClock_.elapsed();
+    const qreal dt = flingLastMs_ == 0 ? qreal(kFlingTickMs) / 1000.0
+                                       : qreal(now - flingLastMs_) / 1000.0;
+    flingLastMs_ = now;
+    if (dt <= 0.0) {
+        return;
+    }
+
+    // Exponential decay over the real elapsed time, so a stalled timer tick
+    // cannot make the pet drift further than the wall clock allows.
+    flingVelocity_ *= std::pow(kFlingRetainPerSecond, dt);
+
+    QPoint next = pos() + QPoint(int(std::lround(flingVelocity_.x() * dt)),
+                                 int(std::lround(flingVelocity_.y() * dt)));
+
+    // Bounce off the work area of the screen the sprite is on. qMax guards the
+    // case where the sprite is larger than the screen itself, the same way
+    // bringPetToView() does.
+    QScreen* screen = QGuiApplication::screenAt(frameGeometry().center());
+    if (!screen) {
+        screen = QGuiApplication::primaryScreen();
+    }
+    if (screen) {
+        const QRect available = screen->availableGeometry();
+        const int left = available.left();
+        const int right = qMax(left, available.right() - width());
+        const int top = available.top();
+        const int bottom = qMax(top, available.bottom() - height());
+        if (next.x() < left) {
+            next.setX(left);
+            flingVelocity_.setX(-flingVelocity_.x() * kFlingRestitution);
+        } else if (next.x() > right) {
+            next.setX(right);
+            flingVelocity_.setX(-flingVelocity_.x() * kFlingRestitution);
+        }
+        if (next.y() < top) {
+            next.setY(top);
+            flingVelocity_.setY(-flingVelocity_.y() * kFlingRestitution);
+        } else if (next.y() > bottom) {
+            next.setY(bottom);
+            flingVelocity_.setY(-flingVelocity_.y() * kFlingRestitution);
+        }
+    }
+
+    move(next);
+
+    if (std::hypot(flingVelocity_.x(), flingVelocity_.y()) < kFlingStopSpeedPxPerS) {
+        stopFling(true);
+    }
 }
 
 FluPMenu* Pet::ensureMenu()

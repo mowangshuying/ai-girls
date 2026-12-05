@@ -1,8 +1,11 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QIcon>
+#include <QPair>
 #include <QPoint>
+#include <QPointF>
 #include <QThreadPool>
 #include <QStringList>
 #include <QVector>
@@ -93,6 +96,8 @@ protected:
 
 private slots:
     void onTick();
+    // Integrates one fling step: move, bounce off the work area, bleed speed.
+    void onFlingTick();
     // Loads another action from the library; keeps the current one on failure.
     void switchAction(const QString& key);
     void setTopmost(bool topmost);
@@ -111,6 +116,16 @@ private:
     void applySheet(const SpriteSheet& sheet);
     void collectBehaviourActions();
     void restartIdleCountdown();
+
+    // Fling. A drag that is released while still moving keeps its velocity: the
+    // sprite skitters across the desktop, bounces off the work area and bleeds
+    // speed until it settles. beginFling() decides from the recent drag samples
+    // whether the release was fast enough to count as a throw; stopFling() ends
+    // it, and `settle` says whether this is the natural stop (hand the animation
+    // back and persist the spot) or an interruption (grabbed mid-flight).
+    void noteDragSample(const QPoint& globalPos);
+    void beginFling();
+    void stopFling(bool settle);
 
     // Tray entry point. The sprite is a Qt::Tool window with no task bar entry, so
     // once it is behind an exclusive-fullscreen window or left outside every
@@ -147,6 +162,20 @@ private:
     bool dragging_ = false;
     bool topmost_ = true;
     QPoint dragOffset_;
+
+    // Fling plumbing. The drag records where the cursor was over the last
+    // ~120 ms; at release that window is turned into a px/s velocity, and the
+    // timer integrates the throw (friction + edge bounce) until it settles.
+    // No gravity: the pet has always been free-floating and its saved spot can
+    // be anywhere on the desktop, so a throw settles where momentum dies out
+    // rather than falling to the taskbar.
+    QElapsedTimer dragClock_;
+    QVector<QPair<qint64, QPoint>> dragSamples_;
+    QTimer* flingTimer_ = nullptr;
+    QElapsedTimer flingClock_;
+    QPointF flingVelocity_;
+    qint64 flingLastMs_ = 0;
+    bool flinging_ = false;
 
     // Behaviour layers. baseFile_ loops forever and is what the menu marks with
     // the CheckMark glyph; overrideFile_ is a transient action (the drag reaction
