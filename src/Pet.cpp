@@ -57,6 +57,21 @@ constexpr qreal kFlingMaxSpeedPxPerS = 4000.0;  // clamp a violent flick
 constexpr qreal kFlingRetainPerSecond = 0.25;
 constexpr qreal kFlingRestitution = 0.55;   // speed kept after bouncing off an edge
 
+// Window-origin bounds inside which the character -- not its transparent 16:9 window
+// -- stays on screen. One definition on purpose: the fling bounce and bringPetToView()
+// used to carry their own copy of this arithmetic, and the two drifted apart, so
+// restoring the pet from the tray dragged a correctly parked sprite back inside.
+QRect visibleOriginBounds(const QRect& available, const QRect& visible)
+{
+    const int left = available.left() - visible.left();
+    const int top = available.top() - visible.top();
+    // qMax keeps the range valid when the sprite is bigger than the screen, the same
+    // way the old window-rect clamp did.
+    return QRect(QPoint(left, top),
+                 QPoint(qMax(left, available.right() - visible.right()),
+                        qMax(top, available.bottom() - visible.bottom())));
+}
+
 // FluPMenuStyle draws no check indicator at all (its CE_MenuItem handler looks at
 // neither checkState nor QAction::isChecked), so the active entry keeps being
 // marked with a CheckMark glyph. The style only reserves the icon column once some
@@ -401,21 +416,17 @@ void Pet::bringPetToView()
     QScreen* screen = QGuiApplication::primaryScreen();
     if (screen) {
         // A monitor change or a drag to a dead edge can leave the whole sprite
-        // unreachable; keep at least a corner inside the work area. qMax guards
-        // the case where the sprite is larger than the screen itself.
-        const QRect available = screen->availableGeometry();
-        const QRect here = frameGeometry();
-        const int keep = qMin(40, qMin(width(), height()));
-        if (!available.intersects(here)) {
-            move(available.right() - width(), available.bottom() - height());
-        } else {
-            const int x = qBound(available.left(), here.left(),
-                                 qMax(available.left(), available.right() - keep));
-            const int y = qBound(available.top(), here.top(),
-                                 qMax(available.top(), available.bottom() - keep));
-            if (x != here.left() || y != here.top()) {
-                move(x, y);
-            }
+        // unreachable, so pull it back inside the work area -- measured against the
+        // character, through the same helper onFlingTick() uses. Clamping the window
+        // rect instead (the old version, which also kept a bare 40 px of it on
+        // screen) undid a legitimate edge resting position: a pet parked at -86 was
+        // dragged back to 0 and looked like it had never bounced at all.
+        const QRect bounds = visibleOriginBounds(screen->availableGeometry(), visibleSpriteRect());
+        const QPoint here = pos();
+        const int x = qBound(bounds.left(), here.x(), bounds.right());
+        const int y = qBound(bounds.top(), here.y(), bounds.bottom());
+        if (x != here.x() || y != here.y()) {
+            move(x, y);
         }
     }
     raise();
@@ -704,6 +715,33 @@ QSize Pet::displaySize() const
                  std::max(1, int(std::lround(action.frameHeight * displayScale_))));
 }
 
+QRect Pet::visibleSpriteRect() const
+{
+    const QSize window = size();
+    const QRect cell = sheet_.frameRect(0);
+    const QRect bounds = sheet_.opaqueBounds();
+    if (cell.isEmpty() || bounds.isEmpty() || window.isEmpty()) {
+        // No sheet (or a fully transparent one): the window is all there is.
+        return QRect(QPoint(0, 0), window);
+    }
+
+    // Reproduce the fit-and-centre transform SpriteSheet::paintFrame() draws with,
+    // so the box lines up with the pixels instead of drifting by the rounding.
+    QSize fitted = cell.size();
+    fitted.scale(window, Qt::KeepAspectRatio);
+    if (fitted.isEmpty()) {
+        return QRect(QPoint(0, 0), window);
+    }
+    const QPoint origin((window.width() - fitted.width()) / 2,
+                        (window.height() - fitted.height()) / 2);
+    const qreal sx = qreal(fitted.width()) / qreal(cell.width());
+    const qreal sy = qreal(fitted.height()) / qreal(cell.height());
+    const QRect out(origin + QPoint(int(std::lround(bounds.x() * sx)), int(std::lround(bounds.y() * sy))),
+                    QSize(qMax(1, int(std::lround(bounds.width() * sx))),
+                          qMax(1, int(std::lround(bounds.height() * sy)))));
+    return out.intersected(QRect(QPoint(0, 0), window));
+}
+
 void Pet::onTick()
 {
     const int count = sheet_.frameCount();
@@ -880,32 +918,43 @@ void Pet::onFlingTick()
     QPoint next = pos() + QPoint(int(std::lround(flingVelocity_.x() * dt)),
                                  int(std::lround(flingVelocity_.y() * dt)));
 
-    // Bounce off the work area of the screen the sprite is on. qMax guards the
-    // case where the sprite is larger than the screen itself, the same way
-    // bringPetToView() does.
+    // Bounce off the work area of the screen the sprite is on, measured against
+    // the character's visible box rather than the window rect: a 16:9 frame is
+    // mostly transparent padding (~90 px on each side at the default size), so
+    // clamping the window made the pet reverse well before it looked like it had
+    // reached the edge. qMax guards the case where the sprite is larger than the
+    // screen itself, the same way bringPetToView() does.
     QScreen* screen = QGuiApplication::screenAt(frameGeometry().center());
     if (!screen) {
         screen = QGuiApplication::primaryScreen();
     }
     if (screen) {
-        const QRect available = screen->availableGeometry();
-        const int left = available.left();
-        const int right = qMax(left, available.right() - width());
-        const int top = available.top();
-        const int bottom = qMax(top, available.bottom() - height());
-        if (next.x() < left) {
-            next.setX(left);
-            flingVelocity_.setX(-flingVelocity_.x() * kFlingRestitution);
-        } else if (next.x() > right) {
-            next.setX(right);
-            flingVelocity_.setX(-flingVelocity_.x() * kFlingRestitution);
+        const QRect bounds = visibleOriginBounds(screen->availableGeometry(), visibleSpriteRect());
+        // Only reflect when the pet is actually heading into that edge. A slow drag
+        // can leave the window outside these bounds (dragging has never clamped),
+        // and reversing a velocity that already points back inside would fling the
+        // pet straight off screen again instead of letting it walk back.
+        if (next.x() < bounds.left()) {
+            next.setX(bounds.left());
+            if (flingVelocity_.x() < 0.0) {
+                flingVelocity_.setX(-flingVelocity_.x() * kFlingRestitution);
+            }
+        } else if (next.x() > bounds.right()) {
+            next.setX(bounds.right());
+            if (flingVelocity_.x() > 0.0) {
+                flingVelocity_.setX(-flingVelocity_.x() * kFlingRestitution);
+            }
         }
-        if (next.y() < top) {
-            next.setY(top);
-            flingVelocity_.setY(-flingVelocity_.y() * kFlingRestitution);
-        } else if (next.y() > bottom) {
-            next.setY(bottom);
-            flingVelocity_.setY(-flingVelocity_.y() * kFlingRestitution);
+        if (next.y() < bounds.top()) {
+            next.setY(bounds.top());
+            if (flingVelocity_.y() < 0.0) {
+                flingVelocity_.setY(-flingVelocity_.y() * kFlingRestitution);
+            }
+        } else if (next.y() > bounds.bottom()) {
+            next.setY(bounds.bottom());
+            if (flingVelocity_.y() > 0.0) {
+                flingVelocity_.setY(-flingVelocity_.y() * kFlingRestitution);
+            }
         }
     }
 

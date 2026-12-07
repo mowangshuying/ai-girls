@@ -56,6 +56,14 @@ public:
     void setDisplayScale(qreal displayScale);
     QSize displaySize() const;
 
+    // Where the character actually is, in window coordinates: the sheet frame's
+    // opaque bounding box mapped through the same fit-and-centre transform
+    // paintEvent() uses. Equal to rect() when the sheet carries no bounds, so
+    // callers can always use it as a rect. This is what the fling bounce clamps
+    // against -- clamping the window rect instead makes the pet reverse ~90 px
+    // short of the screen edge, because that much of the frame is transparent.
+    QRect visibleSpriteRect() const;
+
     // Renders the FluentUI context menu into a PNG without exec(). Used by the
     // offscreen self-check so QSS loading and glyph rendering are verifiable
     // without a screen capture.

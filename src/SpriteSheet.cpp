@@ -8,6 +8,16 @@
 #include <algorithm>
 #include <cmath>
 
+namespace {
+
+// A pixel belongs to the character once its alpha reaches this. WebP sheets carry
+// faint fringes from lossy compression, and a single alpha=1/255 speck in an
+// otherwise empty margin would stretch the opaque box back out to the full frame --
+// exactly the padding the box exists to ignore.
+constexpr uchar kOpaqueAlphaThreshold = 8;
+
+} // namespace
+
 bool SpriteSheet::load(const PetAction& action, qreal decodeScale, QString* error)
 {
     action_ = action;
@@ -71,7 +81,47 @@ bool SpriteSheet::load(const PetAction& action, qreal decodeScale, QString* erro
     // A uniform premultiplied format keeps the QPainter path predictable; when the
     // decoder already produced it this is a shallow copy.
     sheet_ = decoded.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    computeOpaqueBounds();
     return true;
+}
+
+void SpriteSheet::computeOpaqueBounds()
+{
+    opaqueBounds_ = QRect();
+    if (sheet_.isNull() || action_.columns <= 0 || action_.frames <= 0) {
+        return;
+    }
+
+    // Walk the frames, not the sheet: each frame is measured against its own cell
+    // origin so the boxes of all frames land in one shared coordinate space and can
+    // be unioned. Scanning the sheet linearly instead would mix cell coordinates.
+    // ~7 M alpha byte reads for a 0.5 decode, which is why this lives in load().
+    int minX = sheet_.width(), minY = sheet_.height(), maxX = -1, maxY = -1;
+    for (int index = 0; index < action_.frames; ++index) {
+        const QRect cell = frameRect(index);
+        if (cell.isEmpty()) {
+            continue;
+        }
+        for (int y = cell.top(); y <= cell.bottom(); ++y) {
+            // Format_ARGB32_Premultiplied is B,G,R,A in memory on little-endian.
+            const uchar* line = sheet_.constScanLine(y);
+            for (int x = cell.left(); x <= cell.right(); ++x) {
+                if (line[x * 4 + 3] >= kOpaqueAlphaThreshold) {
+                    const int localX = x - cell.left();
+                    const int localY = y - cell.top();
+                    minX = qMin(minX, localX);
+                    maxX = qMax(maxX, localX);
+                    minY = qMin(minY, localY);
+                    maxY = qMax(maxY, localY);
+                }
+            }
+        }
+    }
+
+    if (maxX < minX || maxY < minY) {
+        return;  // a fully transparent sheet: callers fall back to the frame rect
+    }
+    opaqueBounds_ = QRect(minX, minY, maxX - minX + 1, maxY - minY + 1);
 }
 
 QSize SpriteSheet::frameSize() const
