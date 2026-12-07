@@ -27,7 +27,7 @@ SettingsPage::SettingsPage(QWidget* parent /*= nullptr*/) : QWidget(parent)
     layout->setAlignment(Qt::AlignTop);
 
     // ---- theme ----
-    themeSectionLabel_ = new FluLabel(FluLabelStyle::SubTitleTextBlockStyle, this);
+    themeSectionLabel_ = new FluLabel(FluLabelStyle::BodyStrongTextBlockStyle, this);
     layout->addWidget(themeSectionLabel_);
 
     themeBox_ = new FluSettingsSelectBox(this);
@@ -62,7 +62,7 @@ SettingsPage::SettingsPage(QWidget* parent /*= nullptr*/) : QWidget(parent)
     layout->addSpacing(24);
 
     // ---- language ----
-    languageSectionLabel_ = new FluLabel(FluLabelStyle::SubTitleTextBlockStyle, this);
+    languageSectionLabel_ = new FluLabel(FluLabelStyle::BodyStrongTextBlockStyle, this);
     layout->addWidget(languageSectionLabel_);
 
     languageBox_ = new FluSettingsSelectBox(this);
@@ -84,7 +84,7 @@ SettingsPage::SettingsPage(QWidget* parent /*= nullptr*/) : QWidget(parent)
     layout->addSpacing(24);
 
     // ---- about ----
-    aboutSectionLabel_ = new FluLabel(FluLabelStyle::SubTitleTextBlockStyle, this);
+    aboutSectionLabel_ = new FluLabel(FluLabelStyle::BodyStrongTextBlockStyle, this);
     layout->addWidget(aboutSectionLabel_);
 
     versionBox_ = new FluSettingsVersionBox(this);
