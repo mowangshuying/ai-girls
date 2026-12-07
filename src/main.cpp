@@ -170,6 +170,8 @@ int main(int argc, char** argv)
                                             QStringLiteral("n"), QStringLiteral("0"));
     const QCommandLineOption verifyOption(QStringLiteral("verify-assets"),
                                           QStringLiteral("逐个校验动作包精灵图的存在与 sha256 后退出（只读，全量哈希约数秒）。"));
+    const QCommandLineOption gaitOption(QStringLiteral("gait-metrics"),
+                                        QStringLiteral("逐个解码动作表并打印步态实测（步幅预算/剪影宽度变化/活动区间）后退出。"));
 
     const QCommandLineOption trayIconOption(QStringLiteral("tray-icon"),
                                            QStringLiteral("只导出系统托盘图标为图片后退出（校验角色占比，不依赖 shell 托盘显示）。"),
@@ -179,7 +181,7 @@ int main(int argc, char** argv)
                                             QStringLiteral("png"));
 
     parser.addOptions({packOption, actionOption, scaleOption, decodeOption, resOption, listOption, dumpOption, outOption,
-                       menuShotOption, menuTreeOption, menuRowsOption, verifyOption, trayIconOption,
+                       menuShotOption, menuTreeOption, menuRowsOption, verifyOption, gaitOption, trayIconOption,
                        headMenuOption});
     parser.process(app);
 
@@ -232,6 +234,79 @@ int main(int argc, char** argv)
                        .arg(mismatch),
                    parser.value(outOption));
         return (missing || mismatch) ? 6 : 0;
+    }
+
+    // Gait metrics. The walk gate has to be calibrated against the code path that will
+    // actually run, not against an offline probe: sampling density changes the stride
+    // budget outright (the same sheet measured 67.3 px at a 2-frame step and 38.8 px at a
+    // 6-frame step), so a threshold copied from an offline table would be wrong. The
+    // in-place idle bit rides along as the negative control -- without it there is nothing
+    // to compare a candidate against, and a near-tied table is not evidence.
+    if (parser.isSet(gaitOption)) {
+        for (const PetAction& action : library.actions()) {
+            if (!action.file.startsWith(QStringLiteral("move-"))
+                && !action.file.startsWith(QStringLiteral("idle-breathing"))) {
+                continue;
+            }
+            SpriteSheet sheet;
+            QString sheetError;
+            if (!sheet.load(action, parser.value(decodeOption).toDouble(), &sheetError)) {
+                emitReport(QStringLiteral("%1\t解码失败 %2").arg(action.file, sheetError),
+                           parser.value(outOption));
+                continue;
+            }
+            const QPair<int, int> window = sheet.motionWindow();
+            emitReport(QStringLiteral("%1\t支撑期后移比 %2\t活动 %3-%4 / %5 帧")
+                           .arg(action.file)
+                           .arg(sheet.stanceTravelRatio(), 0, 'f', 4)
+                           .arg(window.first)
+                           .arg(window.second)
+                           .arg(sheet.frameCount()),
+                       parser.value(outOption));
+            // The line above only answers the GATE. It sums the stances that are monotonic
+            // in the travel direction, so an oscillating foot contributes almost nothing.
+            // onTick() does not use that number: it follows stanceShift() verbatim, forward
+            // frames included. So the gate score is not the distance the window travels.
+            // rawSum is that distance -- the net displacement of one cycle in decoded
+            // pixels -- and the per-stance runs show whether the foot slides or rocks.
+            const QVector<qreal>& shift = sheet.stanceShift();
+            qreal rawSum = 0.0;
+            int nonZero = 0;
+            QStringList runText;
+            int runStart = -1;
+            qreal runSum = 0.0;
+            for (int i = 0; i < shift.size(); ++i) {
+                rawSum += shift[i];
+                if (shift[i] != 0.0) {
+                    ++nonZero;
+                    if (runStart < 0) {
+                        runStart = i;
+                        runSum = 0.0;
+                    }
+                    runSum += shift[i];
+                } else if (runStart >= 0) {
+                    runText << QStringLiteral("%1-%2:%3")
+                                   .arg(runStart)
+                                   .arg(i - 1)
+                                   .arg(runSum, 0, 'f', 2);
+                    runStart = -1;
+                }
+            }
+            if (runStart >= 0) {
+                runText << QStringLiteral("%1-%2:%3")
+                               .arg(runStart)
+                               .arg(shift.size() - 1)
+                               .arg(runSum, 0, 'f', 2);
+            }
+            emitReport(QStringLiteral("%1\t逐帧净位移 %2 解码px\t重复迈步 %3 段\t非零帧 %4\t支撑段 %5")
+                           .arg(action.file)
+                           .arg(rawSum, 0, 'f', 2)
+                           .arg(sheet.stanceStepCount())
+                           .arg(nonZero)
+                           .arg(runText.isEmpty() ? QStringLiteral("(none)") : runText.join(QLatin1Char(' '))),
+                       parser.value(outOption));
+        }
+        return 0;
     }
 
     if (parser.isSet(listOption)) {

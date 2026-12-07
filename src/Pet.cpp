@@ -43,6 +43,55 @@ constexpr int kCacheCapacity = 3;
 constexpr int kIdleDelayMinMs = 45000;
 constexpr int kIdleDelayMaxMs = 90000;
 
+// Walking. The window follows the PLANTED FOOT frame by frame. Screen foot x = window x +
+// foot x inside the canvas, so keeping the planted foot still on screen -- which is what
+// walking looks like -- requires d(window) = -d(foot). The per-frame series comes from
+// SpriteSheet::stanceShift(), measured on the decode worker; nothing here declares a
+// distance or a speed.
+// Both earlier approaches were wrong. A random 150-350 px asked the feet to cover several
+// times their real stride. Averaging a measured total over the active frames was better
+// calibrated but still constant-speed, and a foot's real per-frame displacement is not
+// constant, so it slid too. Length comes from walking MORE ROUNDS, never from going faster.
+constexpr int kWalkDelayMinMs = 15000;
+constexpr int kWalkDelayMaxMs = 20000;
+constexpr int kWalkRoundsMin = 3;
+constexpr int kWalkRoundsMax = 6;
+
+// A sheet earns a window translation only if its planted foot actually slides BACKWARD
+// inside the canvas. That is how a walk cycle is drawn: the body advances while the foot
+// stays on the ground, so in a fixed canvas the foot travels backward by about one stride
+// per stance. An in-place performance has no such slide, however much its legs swing.
+// Cadence is the second half of the test, and the one that actually matters here.
+// Amplitude alone cannot separate a gait from a rotation. Measured on this build with
+// --gait-metrics (the shipped code path; an offline probe uses the INVERTED sign convention
+// and was the source of an earlier wrong verdict), denominator = 320 decoded px:
+//   move-synth-walk     ratio 0.2407  steps 4  net +77.01 px  (built to walk: +40 px/stance)
+//   move-crab-walk      ratio 0.0436  steps 2  net +20.79 px  <-- the one real walker here
+//   move-run-turn-left  ratio 0.0479  steps 1  net +13.44 px  (one 49-frame turn arc)
+//   move-spin-360       ratio 0.0113  steps 1  net  +5.66 px
+//   move-float-step     ratio 0.0000  steps 0  net  -9.69 px
+//   idle-breathing      ratio 0.0000  steps 0  net  -1.29 px  (real in-place control)
+//   move-synth-inplace  ratio 0.0000  steps 0  net  -0.51 px  (built to oscillate)
+// run-turn-left scores a HIGHER ratio than crab-walk yet must not walk: its whole score is
+// one continuous drift over frames 71-119 (+15.34 px), which is the arc of the turn, not a
+// step -- translating for it slides the pet sideways with its feet planted. crab-walk slides
+// in separate repeated stances (36-42:+8.12, 47-51:+4.45, 66-75:+4.85). Repeating is what a
+// gait is, so the gate requires at least two distinct backward-slide stances.
+constexpr int kWalkMinStepCount = 2;
+
+// Amplitude floor, deliberately low: kStanceMinStepPx already forces every counted stance
+// to clear 2.0 decoded px, so cadence carries the discrimination and this only rejects
+// sheets whose steps are individually real but collectively negligible.
+constexpr qreal kWalkMinStanceRatio = 0.02;
+
+// Both halves must hold. Kept as one predicate so the veto in beginOverride() and the
+// arming in applySheet() can never drift apart.
+bool sheetCanCarryWalk(const SpriteSheet& sheet)
+{
+    return sheet.stanceStepCount() >= kWalkMinStepCount
+        && sheet.stanceTravelRatio() >= kWalkMinStanceRatio;
+}
+
 // Fling physics. Releasing the drag is only a throw when the cursor was still
 // moving: below kFlingMinSpeedPxPerS the pet simply stays where it was let go,
 // which is what a slow, deliberate drag should feel like.
@@ -245,6 +294,13 @@ Pet::Pet(const SpriteSheet& sheet, const ActionLibrary* library, qreal displaySc
         restartIdleCountdown();
     });
     restartIdleCountdown();
+
+    // Walking countdown, same re-arming shape as the idle one: one-shot, re-armed
+    // after every fire including the ones that bail for busy.
+    walkTimer_ = new QTimer(this);
+    walkTimer_->setSingleShot(true);
+    connect(walkTimer_, &QTimer::timeout, this, &Pet::startWalk);
+    restartWalkCountdown();
 
     resize(displaySize());
     if (sheet_.frameCount() > 1) {
@@ -452,6 +508,23 @@ void Pet::collectBehaviourActions()
             dragFile_ = action.file;
         } else if (action.file.startsWith(QLatin1String("idle-"))) {
             idlePool_.append(action.file);
+        } else if (action.file.startsWith(QLatin1String("move-"))) {
+            // Candidates, not a verdict. Which of these can actually carry the pet is
+            // decided from measured pixels in applySheet(), because nothing is decoded
+            // yet at this point. Listing the whole move-* family means a genuine forward
+            // sheet added later starts walking on its own, with no code change.
+            // The verdict is deliberately not inherited from history here: an earlier
+            // revision hard-coded this list after a BODY-CENTROID measurement scored
+            // move-crab-walk at 0.4 px, apparently identical to idle-breathing, and wrote
+            // it off as an in-place march. That measurement was an artefact -- in an
+            // alternating gait the left foot swings forward exactly as the right swings
+            // back, so a merged centroid cancels the stride it is supposed to reveal.
+            // The per-foot re-measurement that followed did NOT rescue crab-walk: dense
+            // stance sampling shows its left foot oscillating around x~143 (net -1.28 px
+            // per stance) while the right stays pinned at x~176. Every shipped move-*
+            // sheet is in-place, so the whole family is listed as candidates and each one
+            // is refused by its own pixels in beginOverride().
+            walkPool_.append(action.file);
         }
     }
 }
@@ -463,6 +536,69 @@ void Pet::restartIdleCountdown()
     }
     const int span = kIdleDelayMaxMs - kIdleDelayMinMs;
     idleTimer_->start(kIdleDelayMinMs + int(QRandomGenerator::global()->bounded(span + 1)));
+}
+
+void Pet::restartWalkCountdown()
+{
+    if (!walkTimer_) {
+        return;
+    }
+    const int span = kWalkDelayMaxMs - kWalkDelayMinMs;
+    walkTimer_->start(kWalkDelayMinMs + int(QRandomGenerator::global()->bounded(span + 1)));
+}
+
+void Pet::startWalk()
+{
+    // The same busy rules as the idle countdown: a walk must not start behind a menu,
+    // a drag, a throw, or another override.
+    if (!playing_ || dragging_ || flinging_ || !overrideFile_.isEmpty()
+        || (menu_ && menu_->isVisible()) || walkPool_.isEmpty()) {
+        restartWalkCountdown();
+        return;
+    }
+    QStringList pool;
+    for (const QString& file : walkPool_) {
+        if (file != baseFile_) {
+            pool.append(file);
+        }
+    }
+    if (pool.isEmpty()) {
+        restartWalkCountdown();
+        return;
+    }
+    const int index = int(QRandomGenerator::global()->bounded(int(pool.size())));
+    // How far is deliberately NOT decided here: the distance comes from the sheet's own
+    // measured stride in applySheet(), the first place the pixels exist. What is randomised
+    // is how many rounds the pet walks, so a longer stroll means more steps at the same
+    // honest speed instead of a faster slide -- which is the whole skating bug.
+    walkRounds_ = kWalkRoundsMin
+                  + int(QRandomGenerator::global()->bounded(kWalkRoundsMax - kWalkRoundsMin + 1));
+    walkDir_ = QRandomGenerator::global()->bounded(2) == 0 ? -1 : 1;
+    // Only the intent is recorded here. The gait may still need a background decode
+    // that takes over a second, and translating during it would slide the base
+    // action -- feet planted, window moving -- using the previous walk's step.
+    // applySheet() arms the walk once this exact sheet is on screen.
+    const QString gait = pool.at(index);
+    walkPendingFile_ = gait;
+    playOverride(gait, false);
+    const PetAction* picked = library_->find(gait);
+    qInfo().noquote() << QStringLiteral("自主行走：%1（%2，%3，%4 轮）")
+                             .arg(picked ? picked->id : gait, gait,
+                                  walkDir_ < 0 ? QStringLiteral("向左") : QStringLiteral("向右"),
+                                  QString::number(walkRounds_));
+    restartWalkCountdown();
+}
+
+void Pet::stopWalk()
+{
+    walking_ = false;
+    walkPendingFile_.clear();
+    walkFile_.clear();
+    mirrored_ = false;
+    walkCarry_ = 0.0;
+    // Cleared here as well as armed in applySheet(): a walk cut short by the menu, the
+    // screen edge or a drag must not leave rounds outstanding for the next one.
+    walkRoundsLeft_ = 0;
 }
 
 bool Pet::takeCached(const QString& file, SpriteSheet* out)
@@ -610,6 +746,26 @@ void Pet::beginOverride(const SpriteSheet& sheet, bool loopUntilStopped)
     if (sheet.action().file == sheet_.action().file) {
         return;
     }
+    // A walk the gait's own pixels refuse must not be performed in place. This veto has
+    // to happen BEFORE overrideFile_ is set: applySheet() runs after the override is
+    // already committed, so rejecting there still plays the whole gait out on the spot.
+    // That is what "the pet keeps running in place" actually was -- the walk scheduler
+    // picked a gait, announced a direction and a round count, and then translated nothing.
+    // A locomotion intent that cannot locomote is not a performance worth showing; the
+    // base action simply keeps playing. The sheet stays reachable from the menu, where
+    // picking it is an explicit request to watch it rather than a failed attempt to walk.
+    if (!walkPendingFile_.isEmpty() && sheet.action().file == walkPendingFile_
+        && !sheetCanCarryWalk(sheet)) {
+        // Permanent, not per-attempt: leaving it in means every walk countdown pays
+        // another ~1.4 s cold decode to arrive at the same rejection.
+        walkPool_.removeAll(sheet.action().file);
+        walkPendingFile_.clear();
+        qInfo().noquote() << QStringLiteral("步态无重复迈步（比 %1，%2 段），取消行走：%3")
+                                 .arg(sheet.stanceTravelRatio(), 0, 'f', 4)
+                                 .arg(sheet.stanceStepCount())
+                                 .arg(sheet.action().file);
+        return;
+    }
     overrideFile_ = sheet.action().file;
     overrideLoops_ = loopUntilStopped;
     // The window title stays on the base action: an idle bit borrowing the stage
@@ -639,9 +795,66 @@ void Pet::prefetch(const QString& file)
 
 void Pet::applySheet(const SpriteSheet& sheet)
 {
+    // A walk belongs to the gait that armed it. If a different sheet is taking the
+    // stage -- the menu picked a new base, an idle bit slipped in -- the walk ends
+    // here. setSheet() clears overrideFile_ without going through endOverride(), and
+    // onTick()'s round-end test keys off overrideFile_, so an uncancelled walk would
+    // keep translating the new sheet with the previous gait's envelope until the
+    // screen clamp stopped it. This is the one choke point every sheet change
+    // passes through, which is why the guard lives here and not in setSheet().
+    if (walking_ && sheet.action().file != walkFile_) {
+        stopWalk();
+    }
     sheet_ = sheet;
     frame_ = 0;
     resize(displaySize());
+    if (!walkPendingFile_.isEmpty()) {
+        if (sheet.action().file == walkPendingFile_ && sheetCanCarryWalk(sheet)) {
+            // The gait is on screen now, so this is where the walk arms -- not in
+            // startWalk(). A cold decode takes over a second, and translating during it
+            // would slide the base action with its feet planted.
+            walkPendingFile_.clear();
+            walking_ = true;
+            // The guard at the top of this function compares against this, so it has
+            // to name the sheet the walk was armed against. Left empty it would
+            // degrade into "stop on every sheet change" -- safe by accident, wrong
+            // in intent, and it would also stop a walk that is being re-armed onto
+            // the very same gait.
+            walkFile_ = sheet.action().file;
+            // The gait sheets face left, so a rightward walk mirrors the character to
+            // face where it is going instead of moonwalking.
+            mirrored_ = (walkDir_ > 0);
+            walkCarry_ = 0.0;
+            walkRoundsLeft_ = qMax(1, walkRounds_);
+            // No distance and no per-frame step are computed here any more: onTick reads
+            // stanceShift()[frame_] and moves the window by the planted foot's own
+            // displacement. Declaring either was the source of the sliding.
+            qInfo().noquote() << QStringLiteral("步态支撑期后移比 %1，逐帧跟随：%2")
+                                     .arg(sheet.stanceTravelRatio(), 0, 'f', 4)
+                                     .arg(sheet.action().file);
+        } else if (sheet.action().file == walkPendingFile_) {
+            // Backstop for the paths that do not go through beginOverride() (the menu
+            // picking this exact sheet as base while a walk is pending). The walk path
+            // itself is refused upstream in beginOverride(), BEFORE the override is
+            // committed, so a gait that cannot carry the pet is never performed in place.
+            // Rejecting only here used to leave overrideFile_ set, which played the whole
+            // gait out on the spot -- the "pet keeps running in place" symptom.
+            // Drop it from the pool for good, not just for this attempt: leaving it in
+            // means every walk countdown pays another ~1.4 s cold decode (and the ~105 MB
+            // peak behind it) to arrive at the same rejection. A real forward sheet added
+            // later clears the bar and walks without a code change.
+            walkPool_.removeAll(sheet.action().file);
+            qInfo().noquote() << QStringLiteral("步态无支撑期后移（比 %1），不平移：%2")
+                                     .arg(sheet.stanceTravelRatio(), 0, 'f', 4)
+                                     .arg(sheet.action().file);
+            walkPendingFile_.clear();
+        } else {
+            // Something else took the stage before the gait landed (an idle bit, or
+            // the user picking an action). Drop the pending walk instead of letting
+            // it arm later against an unrelated sheet.
+            walkPendingFile_.clear();
+        }
+    }
     timer_->setInterval(qMax(1, 1000 / qMax(1, sheet_.action().fps)));
     // Respecting the current play state keeps a paused pet from resuming on its own.
     if (playing_ && sheet_.frameCount() > 1) {
@@ -666,6 +879,8 @@ void Pet::playOverride(const QString& file, bool loopUntilStopped)
 
 void Pet::endOverride()
 {
+    // The walk rides on the override: handing the stage back ends it.
+    stopWalk();
     // A drag can end before its reaction finished decoding. That pending override
     // has to be dropped, otherwise it would take the stage after the button is
     // already gone.
@@ -744,7 +959,13 @@ QRect Pet::visibleSpriteRect() const
     const QRect out(origin + QPoint(int(std::lround(bounds.x() * sx)), int(std::lround(bounds.y() * sy))),
                     QSize(qMax(1, int(std::lround(bounds.width() * sx))),
                           qMax(1, int(std::lround(bounds.height() * sy)))));
-    return out.intersected(QRect(QPoint(0, 0), window));
+    const QRect clipped = out.intersected(QRect(QPoint(0, 0), window));
+    if (mirrored_) {
+        // Mirror the box about the window's vertical centre line, so the clamp follows
+        // the pixels the user sees rather than the un-mirrored sheet.
+        return QRect(QPoint(window.width() - clipped.x() - clipped.width(), clipped.y()), clipped.size());
+    }
+    return clipped;
 }
 
 void Pet::onTick()
@@ -756,11 +977,62 @@ void Pet::onTick()
     const int next = (frame_ + 1) % count;
     // A one-shot behaviour bit gives the stage back after exactly one loop. The
     // base action and the drag reaction (overrideLoops_) keep looping instead.
+    // A walk is the exception that has to be counted rather than assumed: its speed is
+    // pinned to the sheet's measured stride, so the only way to go further is to keep the
+    // same gait running for more rounds. Ending at the first wrap would cut every walk to
+    // one stride (a couple of dozen pixels) and make the calibration invisible.
     if (next == 0 && !overrideFile_.isEmpty() && !overrideLoops_) {
-        endOverride();
-        return;
+        if (walking_ && walkRoundsLeft_ > 1) {
+            --walkRoundsLeft_;
+        } else {
+            endOverride();
+            return;
+        }
     }
     frame_ = next;
+    // The window follows the planted foot, frame by frame. stanceShift()[i] is that foot's
+    // own displacement inside the canvas, so moving the window by its negation keeps the
+    // foot still on screen. Frames where the foot switches or does not slide carry 0, so the
+    // pinned lead-in and the settling tail advance the animation without moving the window
+    // -- no separate active-window gate is needed, the series already encodes it.
+    if (walking_) {
+        const QVector<qreal>& shift = sheet_.stanceShift();
+        if (frame_ >= 0 && frame_ < shift.size() && shift[frame_] != 0.0) {
+            // The source sheets face left. Walking left (walkDir_ -1, unmirrored) the body
+            // advances left while the planted foot slides RIGHT inside the canvas, so the
+            // window moves by -shift. Walking right mirrors the sprite, which flips canvas
+            // x, so it moves by +shift. Both cases are walkDir_ * shift.
+            // stanceShift is in decoded pixels while the widget draws at displayScale_, so
+            // the ratio converts between them without needing the frame width.
+            const qreal scale = displayScale_ / decodeScale_;
+            walkCarry_ += qreal(walkDir_) * shift[frame_] * scale;
+            // Truncate toward zero and keep the remainder's sign, so a leftward walk
+            // accumulates fractional pixels exactly as a rightward one does.
+            const int step = (walkCarry_ >= 0.0) ? int(walkCarry_) : -int(-walkCarry_);
+            walkCarry_ -= qreal(step);
+            if (step != 0) {
+                QPoint target = pos() + QPoint(step, 0);
+                QScreen* screen = QGuiApplication::screenAt(frameGeometry().center());
+                if (!screen) {
+                    screen = QGuiApplication::primaryScreen();
+                }
+                if (screen) {
+                    // Same clamp the fling bounce and the tray recall use: the character's
+                    // visible box, not the window rect.
+                    const QRect bounds = visibleOriginBounds(screen->availableGeometry(), visibleSpriteRect());
+                    target.setX(qBound(bounds.left(), target.x(), bounds.right()));
+                }
+                if (target == pos()) {
+                    // The edge is reached: end the walk instead of straining against the
+                    // clamp for the rest of the round.
+                    stopWalk();
+                    endOverride();
+                } else {
+                    move(target);
+                }
+            }
+        }
+    }
     update();
 }
 
@@ -784,6 +1056,12 @@ void Pet::setPlaying(bool playing)
 void Pet::paintEvent(QPaintEvent* /*event*/)
 {
     QPainter painter(this);
+    if (mirrored_) {
+        // Mirror about the window's vertical centre line: the gait sheets face right,
+        // so a leftward walk flips the character to face where it is going.
+        painter.translate(width(), 0);
+        painter.scale(-1, 1);
+    }
     sheet_.paintFrame(&painter, rect(), frame_);
 }
 
@@ -794,6 +1072,9 @@ void Pet::mousePressEvent(QMouseEvent* event)
         // settle, so the spot is not written and the animation is not handed
         // back yet -- the new drag's override takes over a few lines below.
         stopFling(false);
+        // Grabbing the pet cancels a walk in progress: a walk that keeps translating
+        // under the user's cursor would fight the drag.
+        stopWalk();
         dragging_ = true;
         dragOffset_ = event->globalPosition().toPoint() - frameGeometry().topLeft();
         setCursor(Qt::ClosedHandCursor);

@@ -124,6 +124,14 @@ private:
     void applySheet(const SpriteSheet& sheet);
     void collectBehaviourActions();
     void restartIdleCountdown();
+    // Autonomous walking. The pet picks a gait sheet, faces the direction it is
+    // heading (mirrored when going right, because the gait sheets face left) and
+    // translates the window in step with the animation. The walk arms in
+    // applySheet(), the only moment the gait is actually on screen and its real
+    // frame count is known, so the feet never slide over the ground.
+    void startWalk();
+    void stopWalk();
+    void restartWalkCountdown();
 
     // Fling. A drag that is released while still moving keeps its velocity: the
     // sprite skitters across the desktop, bounces off the work area and bleeds
@@ -200,6 +208,37 @@ private:
     QString dragFile_;
     QStringList idlePool_;
     QTimer* idleTimer_ = nullptr;
+    // Walking. The pool holds every move-* sheet as a CANDIDATE and each one is judged by
+    // its own pixels when it lands (see kWalkMinStanceRatio), so an in-place performance is
+    // vetoed at that moment rather than excluded by a hardcoded file list that would also
+    // veto a future real walk. walkDir_ is 1 for right, -1 for left, and mirrored_ follows
+    // it so the character faces where it is going.
+    // walkPendingFile_ is the gait chosen but not yet on screen: a cold decode takes
+    // over a second, and the walk must not run during it.
+    QStringList walkPool_;
+    QTimer* walkTimer_ = nullptr;
+    QString walkPendingFile_;
+    // The gait the current walk was armed against. walkPendingFile_ is empty once
+    // the walk is running, so it cannot answer "is the sheet on screen still the one
+    // this walk belongs to?" -- without this, picking another action from the menu
+    // mid-walk leaves the old envelope translating an unrelated sheet, and because
+    // setSheet() clears overrideFile_ the round-end test never fires, so the slide
+    // only stops at the screen edge.
+    QString walkFile_;
+    bool walking_ = false;
+    bool mirrored_ = false;
+    int walkDir_ = 1;
+    // How many gait rounds this walk lasts. Chosen in startWalk(). There is deliberately no
+    // distance and no per-frame step member: onTick moves the window by the planted foot's
+    // own displacement from SpriteSheet::stanceShift(), so neither is declared anywhere.
+    // More rounds means a longer stroll at the feet's own speed, which is the only way to
+    // lengthen a walk without the feet starting to skate.
+    int walkRounds_ = 1;
+    // Rounds still owed by the current walk, counted down in onTick() at each gait wrap.
+    int walkRoundsLeft_ = 0;
+    // Sub-pixel remainder of the foot-following translation, so a slow stance still
+    // accumulates whole pixels instead of truncating to zero on every frame.
+    qreal walkCarry_ = 0.0;
     QSystemTrayIcon* tray_ = nullptr;
     HeadMenu* headMenu_ = nullptr;
     AiGirlsGarden* mainWindow_ = nullptr;
