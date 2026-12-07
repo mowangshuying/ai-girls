@@ -48,68 +48,74 @@
     <name>SettingsPage</name>
     <message>
         <location filename="../src/SettingsPage.cpp" line="35"/>
-        <location filename="../src/SettingsPage.cpp" line="123"/>
+        <location filename="../src/SettingsPage.cpp" line="124"/>
         <source>浅色</source>
         <translation>Light</translation>
     </message>
     <message>
         <location filename="../src/SettingsPage.cpp" line="36"/>
-        <location filename="../src/SettingsPage.cpp" line="124"/>
+        <location filename="../src/SettingsPage.cpp" line="125"/>
         <source>深色</source>
         <translation>Dark</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="119"/>
+        <location filename="../src/SettingsPage.cpp" line="39"/>
+        <location filename="../src/SettingsPage.cpp" line="126"/>
+        <source>暗色</source>
+        <translation>Atom One Dark</translation>
+    </message>
+    <message>
+        <location filename="../src/SettingsPage.cpp" line="120"/>
         <source>外观</source>
         <translation>Appearance</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="120"/>
+        <location filename="../src/SettingsPage.cpp" line="121"/>
         <source>应用主题</source>
         <translation>App theme</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="120"/>
+        <location filename="../src/SettingsPage.cpp" line="121"/>
         <source>选择应用显示的配色主题。</source>
         <translation>Choose which color theme the app displays.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="125"/>
+        <location filename="../src/SettingsPage.cpp" line="127"/>
         <source>语言</source>
         <translation>Language</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="126"/>
+        <location filename="../src/SettingsPage.cpp" line="128"/>
         <source>界面语言</source>
         <translation>Display language</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="126"/>
+        <location filename="../src/SettingsPage.cpp" line="128"/>
         <source>选择界面显示的语言。</source>
         <translation>Choose which language the interface uses.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="127"/>
+        <location filename="../src/SettingsPage.cpp" line="129"/>
         <source>关于</source>
         <translation>About</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="128"/>
+        <location filename="../src/SettingsPage.cpp" line="130"/>
         <source>AI 娘花园 桌面宠物</source>
         <translation>AI Girls Garden Desktop Pet</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="129"/>
+        <location filename="../src/SettingsPage.cpp" line="131"/>
         <source>素材与组件版权归各自所有者，详见仓库 ATTRIBUTION.md。</source>
         <translation>Assets and components belong to their respective owners; see ATTRIBUTION.md in the repository.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="135"/>
+        <location filename="../src/SettingsPage.cpp" line="137"/>
         <source>项目仓库</source>
         <translation>Project repository</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="136"/>
+        <location filename="../src/SettingsPage.cpp" line="138"/>
         <source>UI 组件：FluentUI</source>
         <translation>UI components: FluentUI</translation>
     </message>

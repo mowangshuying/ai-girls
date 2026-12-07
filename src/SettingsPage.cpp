@@ -34,8 +34,9 @@ SettingsPage::SettingsPage(QWidget* parent /*= nullptr*/) : QWidget(parent)
     themeBox_->setIcon(FluAwesomeType::Color);
     themeBox_->getComboBox()->addItem(tr("浅色"));
     themeBox_->getComboBox()->addItem(tr("深色"));
-    // Proper noun, not tr()-wrapped: identical text in either language.
-    themeBox_->getComboBox()->addItem(QStringLiteral("Atom One Dark"));
+    // The Chinese name IS the source string (zh-CN is the source language), so
+    // zh-CN shows 暗色 and en-US translates it back to the proper noun.
+    themeBox_->getComboBox()->addItem(tr("暗色"));
     // FluTheme is Light=0 / Dark=1 / AtomOneDark=2 (utils/FluThemeUtils.h),
     // so the enum value IS the combo row -- same mapping the gallery
     // reference relies on.
@@ -119,9 +120,10 @@ void SettingsPage::retranslateUi()
     themeSectionLabel_->setText(tr("外观"));
     themeBox_->setTitleInfo(tr("应用主题"), tr("选择应用显示的配色主题。"));
     // setItemText (not clear+addItem): keeps the current index and the
-    // blocked-signal contract; row 2 is the untranslated proper noun.
+    // blocked-signal contract.
     themeBox_->getComboBox()->setItemText(0, tr("浅色"));
     themeBox_->getComboBox()->setItemText(1, tr("深色"));
+    themeBox_->getComboBox()->setItemText(2, tr("暗色"));
     languageSectionLabel_->setText(tr("语言"));
     languageBox_->setTitleInfo(tr("界面语言"), tr("选择界面显示的语言。"));
     aboutSectionLabel_->setText(tr("关于"));
