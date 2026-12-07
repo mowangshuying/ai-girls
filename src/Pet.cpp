@@ -353,7 +353,13 @@ HeadMenu* Pet::ensureHeadMenu()
     connect(headMenu_->settingsButton(), &QPushButton::clicked, this, [this] {
         headMenu_->hide();
         AiGirlsGarden* window = ensureMainWindow();
-        if (!window->isVisible()) {
+        // isVisible() is TRUE for a minimised window, so the old "not visible"
+        // guard skipped the restore entirely: raise() and activateWindow() do
+        // not undo minimisation, so clicking 设置 on a minimised window brought
+        // nothing back. showNormal() un-hides AND un-minimises in one shot.
+        const bool firstShow = !window->isVisible();
+        window->showNormal();
+        if (firstShow) {
             // framelesshelper owns this window's geometry: a manual move()
             // before show() gets corrected by its margin bookkeeping (measured
             // 30 px vertical drift against the work-area centre). waitReady()
@@ -361,7 +367,6 @@ HeadMenu* Pet::ensureHeadMenu()
             // takeover finished, then centres the real window rect on the
             // desktop work area. An already-open window is only raised, never
             // re-centred under the user's cursor.
-            window->show();
             window->waitReady();
         }
         window->raise();
