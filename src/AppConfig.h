@@ -54,14 +54,20 @@ void setWindowPos(const QPoint& pos);
 QString language(const QString& fallback);
 void setLanguage(const QString& language);
 
-// Model-access settings (user-provided connection for the far-future chat feature, see the
-// project-positioning chapter of AGENTS.md: 用户自备、可关、断网即静默). They are inert today:
-// nothing talks to a model yet; the settings page owns these as the single config entry.
-// URL and context length are not secret, so they live in config.json ("pet/modelUrl",
+// Model-access settings (the user's own connection for the chat page: 用户自备、可关、
+// 断网即静默, see the project-positioning chapter of AGENTS.md). URL and context length are
+// not secret, so they live in config.json ("pet/modelUrl", "pet/modelName",
 // "pet/modelContextLen"). An empty/blank URL means "not configured" and reads back as the
-// caller's fallback.
+// caller's fallback -- and it is the gate ChatPage checks before it will send anything.
 QString modelUrl(const QString& fallback);
 void setModelUrl(const QString& url);
+
+// The model identifier ChatPage puts in the "model" field of every request body. Same
+// storage and trimming rules as the URL: blank means unconfigured, and saving a blank
+// clears the entry.
+QString modelName(const QString& fallback);
+void setModelName(const QString& name);
+
 int modelContextLen(int fallback);
 void setModelContextLen(int value);
 

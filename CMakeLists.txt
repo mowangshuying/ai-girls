@@ -9,11 +9,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
-# Widgets is all the pet itself needs; Svg / Charts / Core5Compat are linked
+# Widgets is all the pet's window needs; Network is what the chat page's single
+# /chat/completions call runs on (ChatClient); Svg / Charts / Core5Compat are linked
 # transitively by FluentUI::Controls, and the imported targets must be visible in
 # this directory scope too, otherwise CMake warns that Qt6::Core5Compat does not
 # exist while collecting our executable's dependencies.
-find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Svg Charts Core5Compat)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Network Svg Charts Core5Compat)
 
 # FluentUI is used for the pet's context menu (FluMenu / FluAction).
 #
@@ -38,6 +39,9 @@ qt_add_executable(ai-girls
     src/SettingsPage.cpp
     src/ModelEditDialog.cpp
     src/AppConfig.cpp
+    src/MessageBubble.cpp
+    src/ChatClient.cpp
+    src/ChatPage.cpp
 )
 
 set_target_properties(ai-girls PROPERTIES WIN32_EXECUTABLE TRUE)
@@ -48,8 +52,9 @@ target_include_directories(ai-girls PRIVATE src 3rdparty/FluentUI/controls 3rdpa
 # Both FluentUI targets are listed explicitly: our own translation units call into
 # the utility layer directly (FluStyleSheetUtils / FluIconUtils / FluThemeUtils in
 # main.cpp and Pet.cpp), so depending on Controls to bring Utils in as a
-# PUBLIC transitive link would hide a real, used dependency.
-target_link_libraries(ai-girls PRIVATE Qt6::Widgets FluentUI::Controls FluentUI::Utils)
+# PUBLIC transitive link would hide a real, used dependency. Qt6::Network is listed
+# for the same reason: src/ChatClient.cpp calls QNetworkAccessManager directly.
+target_link_libraries(ai-girls PRIVATE Qt6::Widgets Qt6::Network FluentUI::Controls FluentUI::Utils)
 
 # The app's own QSS lives in stylesheet/<theme>/, mirroring FluentUI's layout,
 # embedded under the same :/stylesheet/ prefix main.cpp probes at startup, so

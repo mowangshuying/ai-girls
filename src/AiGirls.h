@@ -7,6 +7,7 @@ class FluStackedLayout;
 class FluVNavigationIconTextItem;
 class FluVNavigationSettingsItem;
 class FluVNavigationView;
+class ChatPage;
 class QTranslator;
 class SettingsPage;
 
@@ -55,7 +56,8 @@ private:
     FluLabel* homeBody_ = nullptr;
     FluLabel* actionsTitle_ = nullptr;
     FluLabel* actionsBody_ = nullptr;
-    FluLabel* chatTitle_ = nullptr;
-    FluLabel* chatBody_ = nullptr;
+    // Real page (not a placeholder): its own retranslateUi() owns the strings,
+    // so nothing is stored here beyond the pointer.
+    ChatPage* chatPage_ = nullptr;
     SettingsPage* settingsPage_ = nullptr;
 };

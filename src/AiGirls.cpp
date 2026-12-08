@@ -1,5 +1,6 @@
 #include "AiGirls.h"
 #include "AppConfig.h"
+#include "ChatPage.h"
 #include "SettingsPage.h"
 #include <FluUtils.h>
 #include <FluThemeButton.h>
@@ -137,8 +138,11 @@ AiGirls::AiGirls(QWidget *parent) : FluFrameLessWidget(parent)
                       makePlaceholderPage(tr("首页"), tr("桌宠状态概览（占位页）。"), &homeTitle_, &homeBody_));
     pages_->addWidget(QStringLiteral("ActionsPage"),
                       makePlaceholderPage(tr("动作"), tr("动作库浏览（占位页）。"), &actionsTitle_, &actionsBody_));
-    pages_->addWidget(QStringLiteral("ChatPage"),
-                      makePlaceholderPage(tr("会话"), tr("单会话对话入口（占位页）。"), &chatTitle_, &chatBody_));
+    // The 会话 page is real now: bubbles + one non-streaming request per turn,
+    // gated on the user's own endpoint (see ChatPage). Its strings live in the
+    // page itself, so retranslateUi() is called on it instead of storing labels.
+    chatPage_ = new ChatPage;
+    pages_->addWidget(QStringLiteral("ChatPage"), chatPage_);
     // The settings page is real now (language switch + about), modeled on the
     // FluentUI gallery's FluSettingPage. It persists the language choice
     // itself and only tells us to swap the translator.
@@ -238,8 +242,7 @@ void AiGirls::retranslateUi()
     homeBody_->setText(tr("桌宠状态概览（占位页）。"));
     actionsTitle_->setText(tr("动作"));
     actionsBody_->setText(tr("动作库浏览（占位页）。"));
-    chatTitle_->setText(tr("会话"));
-    chatBody_->setText(tr("单会话对话入口（占位页）。"));
+    chatPage_->retranslateUi();
     settingsPage_->retranslateUi();
 }
 

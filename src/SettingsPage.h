@@ -9,8 +9,8 @@ class FluHyperLinkButton;
 
 // Settings page of the main window, modeled on the FluentUI gallery's
 // FluSettingPage (3rdparty/FluentUI/gallery/FluSettingPage.cpp): a theme
-// switch, a language switch, model-access fields (URL / API key / context
-// length) and an about section, built from the same controls
+// switch, a language switch, model-access fields (URL / API key / model name /
+// context length) and an about section, built from the same controls
 // (FluSettingsSelectBox / FluSettingsVersionBox / FluHyperLinkButton).
 //
 // Two deliberate deviations from the reference:
@@ -61,9 +61,11 @@ private:
     // so the page holds nothing but the value labels to refresh.
     FluSettingsSelectBox* modelUrlCard_ = nullptr;
     FluSettingsSelectBox* modelKeyCard_ = nullptr;
+    FluSettingsSelectBox* modelNameCard_ = nullptr;
     FluSettingsSelectBox* modelContextCard_ = nullptr;
     FluLabel* modelUrlValueLabel_ = nullptr;
     FluLabel* modelKeyValueLabel_ = nullptr;
+    FluLabel* modelNameValueLabel_ = nullptr;
     FluLabel* modelContextValueLabel_ = nullptr;
     FluLabel* aboutSectionLabel_ = nullptr;
     FluSettingsVersionBox* versionBox_ = nullptr;

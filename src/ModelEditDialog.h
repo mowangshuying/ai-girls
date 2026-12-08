@@ -24,6 +24,7 @@ public:
     {
         Url,     // FluLineEdit, plain echo
         Key,     // FluLineEdit, password echo
+        Name,    // FluLineEdit, plain echo, no placeholder (the model id)
         Context, // FluSpinBox, 512..1048576
     };
 
@@ -38,6 +39,6 @@ public:
 
 private:
     Field m_field;
-    FluLineEdit* m_edit = nullptr; // Url / Key
+    FluLineEdit* m_edit = nullptr; // Url / Key / Name
     FluSpinBox* m_spin = nullptr;  // Context
 };

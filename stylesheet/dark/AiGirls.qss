@@ -26,3 +26,75 @@ AiGirls {
     border-color: rgb(55, 55, 55);
     border-top-left-radius: 8px;
 }
+
+/* Chat page (src/ChatPage.cpp): same card treatment as the other pages. The page
+   sets WA_StyledBackground, which is what makes these rules apply at all. */
+#chatPage {
+    background-color: rgb(39, 39, 39);
+    border-width: 1px;
+    border-style: solid;
+    border-color: rgb(55, 55, 55);
+    border-top-left-radius: 8px;
+}
+
+/* Message bubbles (src/MessageBubble.cpp): objectName msgBrowser on the inner
+   QTextBrowser, role carried by the dynamic property "User" / "Assistant".
+   Alignment lives in C++; only the palette lives here. Text colour is spelled out
+   because once QSS paints a background the widget stops following the FluentUI
+   palette for its text.
+   The user's own line takes the dark-theme accent (the same light blue the
+   submodule uses for checked controls) as a translucent wash over the card; the
+   reply sits on the window colour, one step recessed. border stays split into three
+   properties and every corner is named explicitly -- a border or border-radius
+   shorthand silently resets the per-corner radii. */
+#msgBrowser[role="User"] {
+    background-color: rgba(118, 185, 237, 40);
+    color: rgb(255, 255, 255);
+    border-width: 1px;
+    border-style: solid;
+    border-color: rgba(118, 185, 237, 80);
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+    border-bottom-right-radius: 8px;
+}
+
+#msgBrowser[role="Assistant"] {
+    background-color: rgb(32, 32, 32);
+    color: rgb(255, 255, 255);
+    border-width: 1px;
+    border-style: solid;
+    border-color: rgb(55, 55, 55);
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+    border-bottom-left-radius: 8px;
+}
+
+/* Empty-state hint and the one-line status strip (unconfigured endpoint, failed
+   request): secondary text colour, never a dialog. */
+#chatEmptyHint {
+    color: rgb(128, 128, 128);
+}
+
+#chatStatus {
+    color: rgb(128, 128, 128);
+}
+
+/* Send / stop button: icon only, so the glyph stays a pixmap picked per theme in
+   C++ and this rule only paints the square it sits in. */
+#chatSendButton {
+    background-color: rgb(39, 39, 39);
+    border-width: 1px;
+    border-style: solid;
+    border-color: rgb(55, 55, 55);
+    border-radius: 4px;
+}
+
+#chatSendButton:hover {
+    background-color: rgb(48, 48, 48);
+    border-color: rgb(60, 60, 60);
+}
+
+#chatSendButton:pressed {
+    background-color: rgb(60, 60, 60);
+    border-color: rgb(60, 60, 60);
+}

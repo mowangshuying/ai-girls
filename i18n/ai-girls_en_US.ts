@@ -4,58 +4,88 @@
 <context>
     <name>AiGirls</name>
     <message>
-        <location filename="../src/AiGirls.cpp" line="68"/>
-        <location filename="../src/AiGirls.cpp" line="232"/>
+        <location filename="../src/AiGirls.cpp" line="69"/>
+        <location filename="../src/AiGirls.cpp" line="236"/>
         <source>ai娘</source>
         <translation>ai娘</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="108"/>
-        <location filename="../src/AiGirls.cpp" line="137"/>
-        <location filename="../src/AiGirls.cpp" line="233"/>
+        <location filename="../src/AiGirls.cpp" line="109"/>
+        <location filename="../src/AiGirls.cpp" line="138"/>
         <location filename="../src/AiGirls.cpp" line="237"/>
+        <location filename="../src/AiGirls.cpp" line="241"/>
         <source>首页</source>
         <translation>Home</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="109"/>
-        <location filename="../src/AiGirls.cpp" line="139"/>
-        <location filename="../src/AiGirls.cpp" line="234"/>
-        <location filename="../src/AiGirls.cpp" line="239"/>
+        <location filename="../src/AiGirls.cpp" line="110"/>
+        <location filename="../src/AiGirls.cpp" line="140"/>
+        <location filename="../src/AiGirls.cpp" line="238"/>
+        <location filename="../src/AiGirls.cpp" line="243"/>
         <source>动作</source>
         <translation>Actions</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="114"/>
-        <location filename="../src/AiGirls.cpp" line="141"/>
-        <location filename="../src/AiGirls.cpp" line="235"/>
-        <location filename="../src/AiGirls.cpp" line="241"/>
+        <location filename="../src/AiGirls.cpp" line="115"/>
+        <location filename="../src/AiGirls.cpp" line="239"/>
         <source>会话</source>
         <translation>Chat</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="115"/>
-        <location filename="../src/AiGirls.cpp" line="236"/>
+        <location filename="../src/AiGirls.cpp" line="116"/>
+        <location filename="../src/AiGirls.cpp" line="240"/>
         <source>设置</source>
         <translation>Settings</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="137"/>
-        <location filename="../src/AiGirls.cpp" line="238"/>
+        <location filename="../src/AiGirls.cpp" line="138"/>
+        <location filename="../src/AiGirls.cpp" line="242"/>
         <source>桌宠状态概览（占位页）。</source>
         <translation>Desktop pet status overview (placeholder page).</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="139"/>
-        <location filename="../src/AiGirls.cpp" line="240"/>
+        <location filename="../src/AiGirls.cpp" line="140"/>
+        <location filename="../src/AiGirls.cpp" line="244"/>
         <source>动作库浏览（占位页）。</source>
         <translation>Action library browsing (placeholder page).</translation>
     </message>
+</context>
+<context>
+    <name>ChatPage</name>
     <message>
-        <location filename="../src/AiGirls.cpp" line="141"/>
-        <location filename="../src/AiGirls.cpp" line="242"/>
-        <source>单会话对话入口（占位页）。</source>
-        <translation>Single-chat entry (placeholder page).</translation>
+        <location filename="../src/ChatPage.cpp" line="110"/>
+        <source>已停止。</source>
+        <translation>Stopped.</translation>
+    </message>
+    <message>
+        <location filename="../src/ChatPage.cpp" line="127"/>
+        <source>还没有聊天。配置好「设置 → 模型」后，就能在这里和 ai娘 说话。</source>
+        <translation>No chat yet. Configure &quot;Settings → Model&quot; and you can talk to ai娘 here.</translation>
+    </message>
+    <message>
+        <location filename="../src/ChatPage.cpp" line="128"/>
+        <source>输入消息，Enter 发送，Shift+Enter 换行。</source>
+        <translation>Type a message. Enter sends, Shift+Enter starts a new line.</translation>
+    </message>
+    <message>
+        <location filename="../src/ChatPage.cpp" line="141"/>
+        <source>请求进行中，点击停止</source>
+        <translation>Request in progress. Click to stop.</translation>
+    </message>
+    <message>
+        <location filename="../src/ChatPage.cpp" line="146"/>
+        <source>发送</source>
+        <translation>Send</translation>
+    </message>
+    <message>
+        <location filename="../src/ChatPage.cpp" line="254"/>
+        <source>还没有配置模型地址：请先在「设置 → 模型」填写地址、密钥与模型名称。</source>
+        <translation>No model URL configured yet: fill in the URL, API key and model name under &quot;Settings → Model&quot; first.</translation>
+    </message>
+    <message>
+        <location filename="../src/ChatPage.cpp" line="296"/>
+        <source>发送失败：%1</source>
+        <translation>Send failed: %1</translation>
     </message>
 </context>
 <context>
@@ -75,143 +105,159 @@
     <name>SettingsPage</name>
     <message>
         <location filename="../src/SettingsPage.cpp" line="62"/>
-        <location filename="../src/SettingsPage.cpp" line="253"/>
+        <location filename="../src/SettingsPage.cpp" line="274"/>
         <source>浅色</source>
         <translation>Light</translation>
     </message>
     <message>
         <location filename="../src/SettingsPage.cpp" line="63"/>
-        <location filename="../src/SettingsPage.cpp" line="254"/>
+        <location filename="../src/SettingsPage.cpp" line="275"/>
         <source>深色</source>
         <translation>Dark</translation>
     </message>
     <message>
         <location filename="../src/SettingsPage.cpp" line="66"/>
-        <location filename="../src/SettingsPage.cpp" line="255"/>
+        <location filename="../src/SettingsPage.cpp" line="276"/>
         <source>暗色</source>
         <translation>Atom One Dark</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="134"/>
+        <location filename="../src/SettingsPage.cpp" line="135"/>
         <source>修改</source>
         <translation>Edit</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="148"/>
+        <location filename="../src/SettingsPage.cpp" line="149"/>
         <source>修改模型服务地址</source>
         <translation>Edit model base URL</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="161"/>
+        <location filename="../src/SettingsPage.cpp" line="162"/>
         <source>修改 API 密钥</source>
         <translation>Edit API key</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="172"/>
+        <location filename="../src/SettingsPage.cpp" line="175"/>
+        <source>修改模型名称</source>
+        <translation>Edit model name</translation>
+    </message>
+    <message>
+        <location filename="../src/SettingsPage.cpp" line="176"/>
+        <location filename="../src/SettingsPage.cpp" line="282"/>
+        <source>OpenAI 兼容接口的模型 ID，随每次请求发送。</source>
+        <translation>Model ID for the OpenAI-compatible endpoint, sent with every request.</translation>
+    </message>
+    <message>
+        <location filename="../src/SettingsPage.cpp" line="186"/>
         <source>修改上下文长度</source>
         <translation>Edit context length</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="219"/>
-        <location filename="../src/SettingsPage.cpp" line="234"/>
+        <location filename="../src/SettingsPage.cpp" line="238"/>
+        <location filename="../src/SettingsPage.cpp" line="251"/>
         <source>未设置</source>
         <translation>Not set</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="241"/>
+        <location filename="../src/SettingsPage.cpp" line="258"/>
         <source>已保存于本地 model.key 文件</source>
         <translation>Stored in the local model.key file</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="249"/>
+        <location filename="../src/SettingsPage.cpp" line="270"/>
         <source>外观</source>
         <translation>Appearance</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="250"/>
+        <location filename="../src/SettingsPage.cpp" line="271"/>
         <source>应用主题</source>
         <translation>App theme</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="250"/>
+        <location filename="../src/SettingsPage.cpp" line="271"/>
         <source>选择应用显示的配色主题。</source>
         <translation>Choose which color theme the app displays.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="256"/>
+        <location filename="../src/SettingsPage.cpp" line="277"/>
         <source>语言</source>
         <translation>Language</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="257"/>
+        <location filename="../src/SettingsPage.cpp" line="278"/>
         <source>界面语言</source>
         <translation>Display language</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="257"/>
+        <location filename="../src/SettingsPage.cpp" line="278"/>
         <source>选择界面显示的语言。</source>
         <translation>Choose which language the interface uses.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="258"/>
+        <location filename="../src/SettingsPage.cpp" line="279"/>
         <source>模型</source>
         <translation>Model</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="259"/>
+        <location filename="../src/SettingsPage.cpp" line="280"/>
         <source>模型服务地址</source>
         <translation>Model base URL</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="149"/>
-        <location filename="../src/SettingsPage.cpp" line="259"/>
+        <location filename="../src/SettingsPage.cpp" line="150"/>
+        <location filename="../src/SettingsPage.cpp" line="280"/>
         <source>兼容 OpenAI 格式的接口基地址，留空表示不连接。</source>
         <translation>OpenAI-compatible base URL. Leave blank to disable.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="260"/>
+        <location filename="../src/SettingsPage.cpp" line="281"/>
         <source>API 密钥</source>
         <translation>API key</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="162"/>
-        <location filename="../src/SettingsPage.cpp" line="260"/>
+        <location filename="../src/SettingsPage.cpp" line="163"/>
+        <location filename="../src/SettingsPage.cpp" line="281"/>
         <source>只保存在本地 model.key 文件中，不写入主配置也不写日志。</source>
         <translation>Stored only in the local model.key file, never in the main config or in logs.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="261"/>
+        <location filename="../src/SettingsPage.cpp" line="283"/>
         <source>上下文长度</source>
         <translation>Context length</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="173"/>
-        <location filename="../src/SettingsPage.cpp" line="261"/>
+        <location filename="../src/SettingsPage.cpp" line="187"/>
+        <location filename="../src/SettingsPage.cpp" line="283"/>
         <source>对话时携带的历史上下文 token 上限。</source>
         <translation>Maximum history tokens carried into a conversation.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="264"/>
+        <location filename="../src/SettingsPage.cpp" line="282"/>
+        <source>模型名称</source>
+        <translation>Model name</translation>
+    </message>
+    <message>
+        <location filename="../src/SettingsPage.cpp" line="286"/>
         <source>关于</source>
         <translation>About</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="265"/>
+        <location filename="../src/SettingsPage.cpp" line="287"/>
         <source>ai娘 桌面宠物</source>
         <translation>ai娘 Desktop Pet</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="266"/>
+        <location filename="../src/SettingsPage.cpp" line="288"/>
         <source>素材与组件版权归各自所有者，详见仓库 ATTRIBUTION.md。</source>
         <translation>Assets and components belong to their respective owners; see ATTRIBUTION.md in the repository.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="272"/>
+        <location filename="../src/SettingsPage.cpp" line="294"/>
         <source>项目仓库</source>
         <translation>Project repository</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="273"/>
+        <location filename="../src/SettingsPage.cpp" line="295"/>
         <source>UI 组件：FluentUI</source>
         <translation>UI components: FluentUI</translation>
     </message>

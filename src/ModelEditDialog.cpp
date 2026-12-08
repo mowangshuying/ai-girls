@@ -38,7 +38,9 @@ ModelEditDialog::ModelEditDialog(Field field, const QString& title, const QStrin
             // example, not UI copy, so it stays a literal.
             m_edit->setPlaceholderText(QStringLiteral("https://api.example.com/v1"));
         }
-        else {
+        else if (m_field == Field::Key) {
+            // Only the secret is masked. Field::Name is a plain model id, so it
+            // gets neither a placeholder nor password echo.
             m_edit->setEchoMode(QLineEdit::Password);
         }
         m_edit->setClearButtonEnabled(true);

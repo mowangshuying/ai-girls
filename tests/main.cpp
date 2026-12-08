@@ -25,6 +25,7 @@ int tst_blacklist();
 int tst_inputplane();
 int tst_gestures();
 int tst_override();
+int tst_chat();
 
 namespace {
 
@@ -48,6 +49,8 @@ const Suite kSuites[] = {
     {"inputplane", &tst_inputplane},
     {"gestures", &tst_gestures},
     {"override", &tst_override},
+    // The chat payload layer: reply parsing and context-window trimming.
+    {"chat", &tst_chat},
 };
 
 // CMake injects the list of suite translation units it actually compiled
@@ -105,7 +108,9 @@ bool everyCompiledSuiteIsRegistered(QStringList* complaints)
 // Measured 2026-12-08: probe 8 + behavior 149 + asset 27 + semantics 1331 +
 // blacklist 36 + inputplane 70 + gestures 172 + override 528 = 2321. Raise this
 // whenever a suite adds assertions.
-constexpr int kMinAssertsFloor = 2321;
+// chat adds 121 assertions (counted from the CHECK macros in tst_chat.cpp: no
+// assertion sits inside a loop, so the static count is the run-time count).
+constexpr int kMinAssertsFloor = 2442;
 
 } // namespace
 

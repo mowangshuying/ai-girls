@@ -107,10 +107,11 @@ SettingsPage::SettingsPage(QWidget* parent /*= nullptr*/) : QWidget(parent)
     layout->addSpacing(24);
 
     // ---- model access ----
-    // Inert settings for now: no code talks to a model yet. These are the user-provided
-    // connection fields the far-future chat feature is gated on (AGENTS.md 项目定位: 用户自备、
-    // 可关、断网即静默). Adding the entry here keeps config.json the single config source
-    // when chat lands; the pet gains no capability from these values.
+    // The connection fields the chat page reads on every send (AGENTS.md 项目定位:
+    // 用户自备、可关、断网即静默). Empty 模型服务地址 means the pet never touches the
+    // network. The key lives in its own file, everything else in config.json, so this
+    // stays the single config source; the pet gains no ability to operate the machine
+    // from these values -- only the ability to answer in text.
     //
     // Display-not-edit rows: each card shows the stored value as a label and offers an
     // 修改 button opening a FluMessageBox-style modal (ModelEditDialog). A stray keystroke
@@ -167,6 +168,19 @@ SettingsPage::SettingsPage(QWidget* parent /*= nullptr*/) : QWidget(parent)
         }
     });
 
+    auto* nameButton = addModelRow(FluAwesomeType::Tag, modelNameCard_, modelNameValueLabel_);
+    connect(nameButton, &QPushButton::clicked, this, [this]() {
+        // Seeded with the same fallback the chat request uses, so the dialog shows
+        // what would actually go on the wire when nothing was stored.
+        ModelEditDialog dlg(ModelEditDialog::Field::Name, tr("修改模型名称"),
+                            tr("OpenAI 兼容接口的模型 ID，随每次请求发送。"),
+                            appConfig::modelName(QStringLiteral("gpt-4o-mini")), 0, window());
+        if (dlg.exec() == QDialog::Accepted) {
+            appConfig::setModelName(dlg.textValue());
+            updateModelValues();
+        }
+    });
+
     auto* contextButton = addModelRow(FluAwesomeType::Calculator, modelContextCard_, modelContextValueLabel_);
     connect(contextButton, &QPushButton::clicked, this, [this]() {
         ModelEditDialog dlg(ModelEditDialog::Field::Context, tr("修改上下文长度"),
@@ -214,20 +228,23 @@ SettingsPage::SettingsPage(QWidget* parent /*= nullptr*/) : QWidget(parent)
 
 void SettingsPage::updateModelValues()
 {
-    const QString url = appConfig::modelUrl(QString());
-    if (url.isEmpty()) {
-        modelUrlValueLabel_->setText(tr("未设置"));
-        modelUrlValueLabel_->setToolTip(QString());
-    }
-    else {
-        // Fixed-width label: elide long URLs and keep the full text in the tooltip.
-        // minimumWidth (= the fixed 190) not width(): retranslateUi can run before
-        // the layout assigns real widths, and width() would be 0 then, eliding to
-        // an ellipsis forever.
-        const QFontMetrics metrics(modelUrlValueLabel_->font());
-        modelUrlValueLabel_->setText(metrics.elidedText(url, Qt::ElideRight, modelUrlValueLabel_->minimumWidth()));
-        modelUrlValueLabel_->setToolTip(url);
-    }
+    // Shared rendering for the free-text rows (地址 / 名称): empty means 未设置,
+    // otherwise elide into the fixed-width label and park the full value in the
+    // tooltip. minimumWidth (= the fixed 190) not width(): retranslateUi can run
+    // before the layout assigns real widths, and width() would be 0 then, eliding
+    // to an ellipsis forever.
+    auto showText = [this](FluLabel* label, const QString& value) {
+        if (value.isEmpty()) {
+            label->setText(tr("未设置"));
+            label->setToolTip(QString());
+            return;
+        }
+        const QFontMetrics metrics(label->font());
+        label->setText(metrics.elidedText(value, Qt::ElideRight, label->minimumWidth()));
+        label->setToolTip(value);
+    };
+
+    showText(modelUrlValueLabel_, appConfig::modelUrl(QString()));
 
     const QString key = appConfig::modelKey();
     if (key.isEmpty()) {
@@ -240,6 +257,10 @@ void SettingsPage::updateModelValues()
         modelKeyValueLabel_->setText(QStringLiteral("••••••••") + key.right(4));
         modelKeyValueLabel_->setToolTip(tr("已保存于本地 model.key 文件"));
     }
+
+    // Read with an empty fallback on purpose: 未设置 is the truth about what the
+    // user stored, even though a request would fall back to the built-in default.
+    showText(modelNameValueLabel_, appConfig::modelName(QString()));
 
     modelContextValueLabel_->setText(QString::number(appConfig::modelContextLen(8192)));
 }
@@ -258,6 +279,7 @@ void SettingsPage::retranslateUi()
     modelSectionLabel_->setText(tr("模型"));
     modelUrlCard_->setTitleInfo(tr("模型服务地址"), tr("兼容 OpenAI 格式的接口基地址，留空表示不连接。"));
     modelKeyCard_->setTitleInfo(tr("API 密钥"), tr("只保存在本地 model.key 文件中，不写入主配置也不写日志。"));
+    modelNameCard_->setTitleInfo(tr("模型名称"), tr("OpenAI 兼容接口的模型 ID，随每次请求发送。"));
     modelContextCard_->setTitleInfo(tr("上下文长度"), tr("对话时携带的历史上下文 token 上限。"));
     // "未设置" is translated, so the value labels ride the retranslation pass too.
     updateModelValues();

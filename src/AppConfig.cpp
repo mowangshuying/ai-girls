@@ -22,6 +22,7 @@ const char kTopmost[] = "pet/topmost";
 const char kClickThrough[] = "pet/clickThrough";
 const char kLanguage[] = "pet/language";
 const char kModelUrl[] = "pet/modelUrl";
+const char kModelName[] = "pet/modelName";
 const char kModelContextLen[] = "pet/modelContextLen";
 
 // The API key lives outside the JSON document (AGENTS.md: token/key 保持独立存储), in a raw
@@ -146,6 +147,19 @@ QString modelUrl(const QString& fallback)
 void setModelUrl(const QString& url)
 {
     write(kModelUrl, url.trimmed());
+}
+
+QString modelName(const QString& fallback)
+{
+    const QString value = store()->value(QLatin1String(kModelName)).toString().trimmed();
+    return value.isEmpty() ? fallback : value;
+}
+
+void setModelName(const QString& name)
+{
+    // Trimmed on the way in, like the URL. An empty value is still written: the
+    // settings page treats "cleared" as a real edit, and reads() then falls back.
+    write(kModelName, name.trimmed());
 }
 
 int modelContextLen(int fallback)

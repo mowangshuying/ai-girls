@@ -1,0 +1,490 @@
+// Chat payload helpers: reply parsing and context-window trimming.
+//
+// Covers src/behaviour/ChatParse.h and src/behaviour/ChatHistory.h - the two
+// pure-logic headers behind the chat page.  Both depend on Qt6::Core only, so
+// this suite links nothing else: no widget, no network session, and no file I/O
+// (design doc 12.3 - asset and configuration I/O is not testable here).
+//
+// Everything is fed synthetic JSON bytes.  No request is made and no endpoint is
+// contacted: the parse layer is a pure function of (status, body).
+//
+// Non-ASCII literals are written as \u escapes so this file stays ASCII and the
+// suite does not depend on the source-character-set flag.
+
+#include "TestHarness.h"
+
+#include "behaviour/ChatHistory.h"
+#include "behaviour/ChatParse.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QList>
+#include <QString>
+#include <QStringList>
+#include <QVector>
+
+namespace
+{
+
+// One CJK character (U+4F60), reused by the token and body cases.  Written as a UTF-8
+// escape on purpose: MSVC only makes char16_t a keyword under /Zc:char16_t, which is
+// default-on from C++20 only, so u'' literals (and QString::fromUtf16) do not compile
+// in this project's C++17 build.  Hex escapes keep the file ASCII either way.
+const QString kHan = QString::fromUtf8("\xE4\xBD\xA0");
+
+// QVector<Msg> has no operator== (Msg is a plain struct and stays one), so the
+// "unchanged input" cases compare their turns by hand.
+bool sameTurns(const QVector<chathistory::Msg> &a, const QVector<chathistory::Msg> &b)
+{
+  if (a.size() != b.size())
+    return false;
+  for (int i = 0; i < a.size(); ++i)
+  {
+    if (a.at(i).role != b.at(i).role || a.at(i).text != b.at(i).text)
+      return false;
+  }
+  return true;
+}
+
+// The reply shape a healthy OpenAI-compatible endpoint returns.
+QByteArray okBody(const QString &content)
+{
+  QJsonObject message;
+  message.insert(QStringLiteral("role"), QStringLiteral("assistant"));
+  message.insert(QStringLiteral("content"), content);
+
+  QJsonObject choice;
+  choice.insert(QStringLiteral("index"), 0);
+  choice.insert(QStringLiteral("message"), message);
+
+  QJsonArray choices;
+  choices.append(choice);
+
+  QJsonObject root;
+  root.insert(QStringLiteral("id"), QStringLiteral("chatcmpl-test"));
+  root.insert(QStringLiteral("choices"), choices);
+
+  return QJsonDocument(root).toJson(QJsonDocument::Compact);
+}
+
+// The error shape the endpoint returns for a bad request.
+QByteArray errorBody(const QString &message)
+{
+  QJsonObject err;
+  err.insert(QStringLiteral("message"), message);
+  err.insert(QStringLiteral("type"), QStringLiteral("invalid_request_error"));
+
+  QJsonObject root;
+  root.insert(QStringLiteral("error"), err);
+
+  return QJsonDocument(root).toJson(QJsonDocument::Compact);
+}
+
+chathistory::Msg turn(const QString &role, const QString &text)
+{
+  chathistory::Msg m;
+  m.role = role;
+  m.text = text;
+  return m;
+}
+
+// A reply with text in it is handed back verbatim.
+void testParseHappyPath()
+{
+  const QString reply = QStringLiteral("hello there");
+  const chatparse::ParseResult r = chatparse::parseCompletion(200, okBody(reply));
+
+  CHECK(r.ok);
+  CHECK(r.error.isEmpty());
+  CHECK(r.content == reply);
+  CHECK(!r.content.isEmpty());
+}
+
+// A 200 with no usable choices array is the "nothing to show" case.
+void testParseNoChoices()
+{
+  const chatparse::ParseResult emptyArray =
+      chatparse::parseCompletion(200, QByteArray(R"({"choices":[]})"));
+  CHECK(!emptyArray.ok);
+  CHECK(emptyArray.content.isEmpty());
+  CHECK(!emptyArray.error.isEmpty());
+
+  const chatparse::ParseResult missing =
+      chatparse::parseCompletion(200, QByteArray(R"({"id":"x"})"));
+  CHECK(!missing.ok);
+  CHECK(missing.content.isEmpty());
+  CHECK(!missing.error.isEmpty());
+
+  // choices present, but message is not an object
+  const chatparse::ParseResult notObject =
+      chatparse::parseCompletion(200, QByteArray(R"({"choices":[{"message":"nope"}]})"));
+  CHECK(!notObject.ok);
+  CHECK(notObject.content.isEmpty());
+}
+
+// content missing, wrong type, or whitespace-only all mean "nothing to show".
+void testParseEmptyContent()
+{
+  const chatparse::ParseResult absent = chatparse::parseCompletion(
+      200, QByteArray(R"({"choices":[{"message":{"role":"assistant"}}]})"));
+  CHECK(!absent.ok);
+  CHECK(absent.content.isEmpty());
+
+  const chatparse::ParseResult wrongType =
+      chatparse::parseCompletion(200, QByteArray(R"({"choices":[{"message":{"content":7}}]})"));
+  CHECK(!wrongType.ok);
+  CHECK(wrongType.content.isEmpty());
+
+  const chatparse::ParseResult blank = chatparse::parseCompletion(200, okBody(QStringLiteral("   ")));
+  CHECK(!blank.ok);
+  CHECK(blank.content.isEmpty());
+
+  const chatparse::ParseResult noMessage =
+      chatparse::parseCompletion(200, QByteArray(R"({"choices":[{}]})"));
+  CHECK(!noMessage.ok);
+  CHECK(noMessage.content.isEmpty());
+}
+
+// 2xx with a body that is not JSON at all (a proxy page, an empty 204).
+void testParseInvalidJson()
+{
+  const chatparse::ParseResult garbage =
+      chatparse::parseCompletion(200, QByteArray("<html>gateway</html>"));
+  CHECK(!garbage.ok);
+  CHECK(garbage.content.isEmpty());
+  CHECK(!garbage.error.isEmpty());
+
+  const chatparse::ParseResult emptyBody = chatparse::parseCompletion(200, QByteArray());
+  CHECK(!emptyBody.ok);
+  CHECK(emptyBody.content.isEmpty());
+
+  // A JSON array is valid JSON but not the object we can read.
+  const chatparse::ParseResult arrayBody =
+      chatparse::parseCompletion(200, QByteArray("[1,2,3]"));
+  CHECK(!arrayBody.ok);
+  CHECK(arrayBody.content.isEmpty());
+}
+
+// Non-2xx: the endpoint's error.message wins over the bare status line.
+void testParseHttpError()
+{
+  const chatparse::ParseResult withMessage =
+      chatparse::parseCompletion(401, errorBody(QStringLiteral("Invalid API key")));
+  CHECK(!withMessage.ok);
+  CHECK(withMessage.content.isEmpty());
+  CHECK(withMessage.error == QStringLiteral("Invalid API key"));
+
+  // error present but message empty -> fall back to the status
+  const chatparse::ParseResult blankMessage =
+      chatparse::parseCompletion(400, QByteArray(R"({"error":{"type":"x"}})"));
+  CHECK(!blankMessage.ok);
+  CHECK(blankMessage.error.startsWith(QStringLiteral("HTTP")));
+  CHECK(blankMessage.error.contains(QStringLiteral("400")));
+
+  // no error body at all
+  const chatparse::ParseResult noBody = chatparse::parseCompletion(503, QByteArray());
+  CHECK(!noBody.ok);
+  CHECK(noBody.error.contains(QStringLiteral("503")));
+
+  // non-JSON error body
+  const chatparse::ParseResult htmlError =
+      chatparse::parseCompletion(502, QByteArray("<html>bad gateway</html>"));
+  CHECK(!htmlError.ok);
+  CHECK(htmlError.error.contains(QStringLiteral("502")));
+
+  // a 4xx carrying a normal-looking reply must not be surfaced as content
+  const chatparse::ParseResult deceptive = chatparse::parseCompletion(429, okBody(QStringLiteral("x")));
+  CHECK(!deceptive.ok);
+  CHECK(deceptive.content.isEmpty());
+  CHECK(deceptive.error.contains(QStringLiteral("429")));
+}
+
+// Boundary statuses: only 200..299 counts as a reply.
+void testParseStatusBoundaries()
+{
+  const chatparse::ParseResult low = chatparse::parseCompletion(199, okBody(QStringLiteral("x")));
+  CHECK(!low.ok);
+
+  const chatparse::ParseResult high = chatparse::parseCompletion(300, okBody(QStringLiteral("x")));
+  CHECK(!high.ok);
+
+  const chatparse::ParseResult lastGood = chatparse::parseCompletion(299, okBody(QStringLiteral("fine")));
+  CHECK(lastGood.ok);
+  CHECK(lastGood.content == QStringLiteral("fine"));
+
+  const chatparse::ParseResult firstGood = chatparse::parseCompletion(200, okBody(QStringLiteral("fine")));
+  CHECK(firstGood.ok);
+  CHECK(firstGood.content == QStringLiteral("fine"));
+}
+
+// A model that answers in CJK comes back untouched.
+void testParseUnicode()
+{
+  const QString reply = QString::fromUtf8(
+      "\xE4\xBD\xA0\xE5\xA5\xBD\xEF\xBC\x8C\xE6\x88\x91\xE5\x9C\xA8\xE3\x80\x82"); // 你好，我在。
+  const chatparse::ParseResult r = chatparse::parseCompletion(200, okBody(reply));
+  CHECK(r.ok);
+  CHECK(r.content == reply);
+  CHECK(r.content.size() == 6);
+}
+
+// Latin text amortises at four characters per token.
+void testEstimateAscii()
+{
+  CHECK(chathistory::estimateTokens(QString()) == 0);
+  CHECK(chathistory::estimateTokens(QStringLiteral("a")) == 1);
+  CHECK(chathistory::estimateTokens(QStringLiteral("ab")) == 1);
+  CHECK(chathistory::estimateTokens(QStringLiteral("abc")) == 1);
+  CHECK(chathistory::estimateTokens(QStringLiteral("abcd")) == 1);
+  CHECK(chathistory::estimateTokens(QStringLiteral("abcde")) == 2);
+  CHECK(chathistory::estimateTokens(QStringLiteral("hello world")) == 3); // 11 chars
+  CHECK(chathistory::estimateTokens(QString(20, QChar(QLatin1Char('x')))) == 5);
+}
+
+// CJK code points cost one token each; kana and Hangul too.
+void testEstimateCjk()
+{
+  CHECK(chathistory::estimateTokens(kHan) == 1);
+  CHECK(chathistory::estimateTokens(QString::fromUtf8("\xE4\xBD\xA0\xE5\xA5\xBD")) == 2); // 你好
+  CHECK(chathistory::estimateTokens(QString::fromUtf8("\xE3\x81\x82")) == 1); // hiragana
+  CHECK(chathistory::estimateTokens(QString::fromUtf8("\xED\x95\x9C")) == 1); // hangul
+  CHECK(chathistory::estimateTokens(kHan.repeated(8)) == 8);
+}
+
+// Mixed runs add the two parts, not the worst case of the whole string.
+void testEstimateMixed()
+{
+  CHECK(chathistory::estimateTokens(kHan + QStringLiteral("abcd")) == 2); // 1 + 1
+
+  const QString spaced = QStringLiteral("hi ") + kHan;
+  CHECK(chathistory::estimateTokens(spaced) == 2); // ceil(3/4) + 1
+
+  CHECK(chathistory::estimateTokens(kHan + QStringLiteral("a")) == 2);
+
+  // An astral code point is one code point, not two units.
+  const QString astral = QString::fromUtf8("\xF0\x9F\x8C\xB8");
+  CHECK(astral.size() == 2);
+  CHECK(chathistory::estimateTokens(astral) == 1);
+}
+
+// Comfortably inside the budget: nothing is dropped and order is kept.
+void testTrimWithinBudget()
+{
+  QVector<chathistory::Msg> history;
+  history << turn(QStringLiteral("user"), QStringLiteral("one"))
+          << turn(QStringLiteral("assistant"), QStringLiteral("two"))
+          << turn(QStringLiteral("user"), QStringLiteral("three"));
+
+  // 10 overhead + 1 + 1 + 2 tokens
+  const int whole = 14;
+  const QVector<chathistory::Msg> kept = chathistory::trimToBudget(history, 10, whole);
+
+  CHECK(kept.size() == 3);
+  CHECK(kept.at(0).text == QStringLiteral("one"));
+  CHECK(kept.at(1).text == QStringLiteral("two"));
+  CHECK(kept.at(2).text == QStringLiteral("three"));
+
+  // Exactly at the limit is still inside it.
+  CHECK(chathistory::trimToBudget(history, 10, whole + 50).size() == 3);
+
+  // One token over forces a drop.
+  CHECK(chathistory::trimToBudget(history, 10, whole - 1).size() == 2);
+
+  const QVector<chathistory::Msg> empty;
+  CHECK(chathistory::trimToBudget(empty, 10, 100).isEmpty());
+}
+
+// The oldest turns go first.
+void testTrimDropsOldest()
+{
+  const QString filler = QString(40, QChar(QLatin1Char('q'))); // 10 tokens each
+  QVector<chathistory::Msg> history;
+  for (int i = 0; i < 6; ++i)
+  {
+    history << turn((i % 2) ? QStringLiteral("assistant") : QStringLiteral("user"), filler);
+  }
+
+  const QVector<chathistory::Msg> kept = chathistory::trimToBudget(history, 0, 30);
+  CHECK(kept.size() == 3);
+  CHECK(kept.last().role == QStringLiteral("assistant"));
+  CHECK(kept.last().text == history.last().text);
+  CHECK(history.size() == 6); // the input list is not modified
+
+  CHECK(chathistory::trimToBudget(history, 0, 60).size() == 6);
+  CHECK(chathistory::trimToBudget(history, 0, 55).size() == 5);
+  CHECK(chathistory::trimToBudget(history, 0, 50).size() == 5);
+  CHECK(chathistory::trimToBudget(history, 0, 25).size() == 2); // 3 turns = 30 > 25
+  CHECK(chathistory::trimToBudget(history, 0, 20).size() == 2);
+  CHECK(chathistory::trimToBudget(history, 0, 10).size() == 1);
+  CHECK(chathistory::trimToBudget(history, 5, 30).size() == 2); // overhead counts
+}
+
+// The newest turn survives even when it alone busts the budget.
+void testTrimKeepsLatest()
+{
+  QVector<chathistory::Msg> history;
+  history << turn(QStringLiteral("user"), QStringLiteral("old"))
+          << turn(QStringLiteral("assistant"), QString(400, QChar(QLatin1Char('x'))));
+
+  CHECK(chathistory::estimateTokens(history.at(1).text) == 100);
+
+  const QVector<chathistory::Msg> kept = chathistory::trimToBudget(history, 0, 5);
+  CHECK(kept.size() == 1);
+  CHECK(kept.last().role == QStringLiteral("assistant"));
+  CHECK(kept.at(0).text == history.last().text);
+
+  // Overhead larger than the budget still leaves the last turn standing.
+  const QVector<chathistory::Msg> starved = chathistory::trimToBudget(history, 90, 5);
+  CHECK(starved.size() == 1);
+  CHECK(starved.last().text == history.last().text);
+}
+
+// A non-positive budget means "not configured", not "send nothing".
+void testTrimInvalidBudget()
+{
+  QVector<chathistory::Msg> history;
+  history << turn(QStringLiteral("user"), QStringLiteral("a"))
+          << turn(QStringLiteral("assistant"), QStringLiteral("b"));
+
+  CHECK(sameTurns(chathistory::trimToBudget(history, 0, 0), history));
+  CHECK(sameTurns(chathistory::trimToBudget(history, 0, -1), history));
+  CHECK(chathistory::trimToBudget(history, 5000, -100).size() == 2);
+  CHECK(chathistory::trimToBudget(history, 5000, -1).last().text == QStringLiteral("b"));
+
+  const QVector<chathistory::Msg> empty;
+  CHECK(chathistory::trimToBudget(empty, 0, 0).isEmpty());
+}
+
+// The body carries the model and the turns in order; each turn has role+content.
+void testBuildBodyShape()
+{
+  QVector<chathistory::Msg> messages;
+  messages << turn(QStringLiteral("system"), QStringLiteral("persona"))
+           << turn(QStringLiteral("user"), QStringLiteral("hi"))
+           << turn(QStringLiteral("assistant"), QStringLiteral("hello"));
+
+  const QByteArray body = chathistory::buildChatBody(QStringLiteral("gpt-4o-mini"), messages);
+  CHECK(body.contains("\"model\":\"gpt-4o-mini\""));
+  CHECK(body.contains("\"messages\""));
+  CHECK(body.contains("\"role\":\"system\""));
+  CHECK(body.contains("\"content\":\"persona\""));
+
+  const QJsonDocument doc = QJsonDocument::fromJson(body);
+  CHECK(!doc.isNull());
+  CHECK(doc.isObject());
+
+  const QJsonArray turns = doc.object().value(QStringLiteral("messages")).toArray();
+  CHECK(turns.size() == 3);
+
+  const QStringList wantRoles = {QStringLiteral("system"), QStringLiteral("user"),
+                                 QStringLiteral("assistant")};
+  const QStringList wantTexts = {QStringLiteral("persona"), QStringLiteral("hi"),
+                                 QStringLiteral("hello")};
+  bool ordered = turns.size() == 3;
+  for (int i = 0; ordered && i < turns.size(); ++i)
+  {
+    const QJsonObject obj = turns.at(i).toObject();
+    ordered = obj.value(QStringLiteral("role")).toString() == wantRoles.at(i) &&
+              obj.value(QStringLiteral("content")).toString() == wantTexts.at(i) &&
+              obj.keys().size() == 2; // no temperature, no tools, no stream flag
+  }
+  CHECK(ordered);
+
+  const QStringList rootKeys = doc.object().keys();
+  CHECK(rootKeys.size() == 2);
+  CHECK(rootKeys.contains(QStringLiteral("model")));
+}
+
+// Unicode content survives the round trip; an empty list is still an array.
+void testBuildBodyContent()
+{
+  const QString cjk = QString::fromUtf8("\xE4\xBD\xA0\xE5\xA5\xBD"); // 你好
+  QVector<chathistory::Msg> messages;
+  messages << turn(QStringLiteral("user"), cjk);
+
+  const QByteArray body = chathistory::buildChatBody(QStringLiteral("m"), messages);
+  const QJsonDocument doc = QJsonDocument::fromJson(body);
+  const QJsonArray turns = doc.object().value(QStringLiteral("messages")).toArray();
+  CHECK(turns.size() == 1);
+  CHECK(turns.at(0).toObject().value(QStringLiteral("content")).toString() == cjk);
+  CHECK(doc.object().value(QStringLiteral("model")).toString() == QStringLiteral("m"));
+  CHECK(turns.at(0).toObject().contains(QStringLiteral("role")));
+
+  const QByteArray empty = chathistory::buildChatBody(QStringLiteral("m"), QVector<chathistory::Msg>());
+  const QJsonDocument emptyDoc = QJsonDocument::fromJson(empty);
+  CHECK(emptyDoc.object().value(QStringLiteral("messages")).isArray());
+  CHECK(emptyDoc.object().value(QStringLiteral("messages")).toArray().isEmpty());
+
+  const QByteArray blankModel = chathistory::buildChatBody(QString(), messages);
+  CHECK(QJsonDocument::fromJson(blankModel).object().value(QStringLiteral("model")).toString().isEmpty());
+}
+
+// What the page sends is what the budget function decided to keep.
+void testTrimAndBuildTogether()
+{
+  QVector<chathistory::Msg> history;
+  history << turn(QStringLiteral("user"), QStringLiteral("first question about the weather"))
+          << turn(QStringLiteral("assistant"), QStringLiteral("a long answer that is not needed any more"))
+          << turn(QStringLiteral("user"), QString::fromUtf8("\xE4\xBD\xA0\xE5\xA5\xBD\xE5\x91\x80")); // 你好呀
+
+  const int personaTokens = chathistory::estimateTokens(QStringLiteral("persona")); // 2
+  CHECK(personaTokens == 2);
+
+  const QVector<chathistory::Msg> window = chathistory::trimToBudget(history, personaTokens, 12);
+  CHECK(window.size() == 1);
+  CHECK(window.last().role == QStringLiteral("user"));
+
+  QVector<chathistory::Msg> withSystem;
+  withSystem << turn(QStringLiteral("system"), QStringLiteral("persona"));
+  for (const chathistory::Msg &m : window)
+  {
+    withSystem << m;
+  }
+
+  const QByteArray body = chathistory::buildChatBody(QStringLiteral("gpt"), withSystem);
+  const QJsonArray turns = QJsonDocument::fromJson(body).object().value(QStringLiteral("messages")).toArray();
+  CHECK(turns.size() == 2);
+  CHECK(turns.at(0).toObject().value(QStringLiteral("role")).toString() == QStringLiteral("system"));
+  CHECK(turns.at(1).toObject().value(QStringLiteral("role")).toString() == QStringLiteral("user"));
+
+  int total = personaTokens;
+  for (const chathistory::Msg &m : window)
+  {
+    total += chathistory::estimateTokens(m.text);
+  }
+  CHECK(total <= 12);
+
+  // Same history, generous budget: everything stays.
+  CHECK(chathistory::trimToBudget(history, personaTokens, 4000).size() == 3);
+}
+
+} // namespace
+
+int tst_chat()
+{
+  const int before = tst::failCount();
+
+  testParseHappyPath();
+  testParseNoChoices();
+  testParseEmptyContent();
+  testParseInvalidJson();
+  testParseHttpError();
+  testParseStatusBoundaries();
+  testParseUnicode();
+
+  testEstimateAscii();
+  testEstimateCjk();
+  testEstimateMixed();
+
+  testTrimWithinBudget();
+  testTrimDropsOldest();
+  testTrimKeepsLatest();
+  testTrimInvalidBudget();
+
+  testBuildBodyShape();
+  testBuildBodyContent();
+  testTrimAndBuildTogether();
+
+  return tst::failCount() - before;
+}
