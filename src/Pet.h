@@ -33,6 +33,62 @@ inline constexpr char kTopmost[] = "topmost";
 inline constexpr char kLanguage[] = "language";
 }
 
+// How a sheet moves, decided by looking at it (docs/ai娘花园设计.md:131 -- motion is a
+// human verdict, never a pixel guess). Only Translate may translate the window:
+// InPlace performs on the spot, Pivot turns around its own axis and goes nowhere.
+enum class WalkMotion {
+    InPlace,
+    Translate,
+    Pivot,
+};
+
+// Which way the character is drawn. Front is symmetric to the camera and must never be
+// mirrored (docs/ai娘花园设计.md:132); a side-facing sheet is mirrored only when it has to
+// travel against its own facing. A three-quarter view counts as the side it is turned
+// towards, not as Front -- both shipped walking sheets are annotated Left for that reason,
+// so Front is vocabulary for a sheet this pack does not have yet.
+enum class WalkFacing {
+    None,
+    Front,
+    Left,
+    Right,
+};
+
+// One row of the walk semantic table: the single source of truth for who walks, which way
+// it faces and how fast. Keyed by the manifest `file` slug. The table itself lives in
+// Pet.cpp; the accessors exist so the --gait-metrics report can print the same rows the
+// runtime uses instead of a second copy that could drift.
+struct WalkProfile {
+    const char* file;
+    const char* name;              // manifest Chinese name, for the report only
+    WalkMotion motion;
+    WalkFacing facing;
+    // Travel speed as multiples of the displayed sprite width per second; 0 for a sheet
+    // that does not translate. Defined this way so it follows displayScale_ by itself.
+    qreal widthsPerSecond;
+    // The inclusive frame range in which the character actually strides. Outside this window
+    // the animation shows a body standing its ground -- a wind-up or a settle -- and the window
+    // must not slide across the screen either, however fast the tier says it walks. The pair is
+    // a human verdict confirmed by measuring the per-frame body alpha centroid on the shipped
+    // sheets: the planted frames drift under ~0.4 px per frame while the stepping ones reach
+    // 1.4-3.0 px. It cannot be derived from SpriteSheet::motionWindow(), which reads whole-frame
+    // RGB energy and therefore counts move-crab-walk's fan wave as motion (it reports 2-105).
+    // The numbers are frame indices of THIS asset pack (manifest frames=120): re-measure them
+    // whenever the pack changes, which is why the row is keyed by the file slug.
+    int stepFirstFrame;
+    int stepLastFrame;
+    // How far one trip reaches, as a fraction of the work area width. The pair belongs to
+    // the row's speed tier: a stroll crosses the screen, a dash is a short burst. Carrying
+    // it per row (instead of picking a group from the speed at the call site) is what keeps
+    // a run-tier row from silently inheriting the stroll distance.
+    qreal tripMinFraction;
+    qreal tripMaxFraction;
+    // Whether the gait may keep the stage across a round seam while its trip is still open.
+    // A looping stride sheet can be held indefinitely; a sheet that dashes and turns back is
+    // single-round, so its budget has to be reachable within one cycle.
+    bool loops;
+};
+
 // The pet: a borderless, transparent, always-on-top sprite window.
 //
 // The sprite itself stays a plain QWidget so the character is not tied to any
@@ -55,6 +111,15 @@ public:
     void setSheet(const SpriteSheet& sheet);
     void setDisplayScale(qreal displayScale);
     QSize displaySize() const;
+
+    // The walk semantic table, exposed read-only for the --gait-metrics cross-check so the
+    // report and the runtime cannot disagree about what was annotated.
+    static const WalkProfile* walkProfileTable(int* count);
+    // Row for one manifest `file` slug, or null when the sheet is unannotated -- which
+    // means InPlace: an unlisted sheet never moves the window.
+    static const WalkProfile* walkProfileFor(const QString& file);
+    static const char* walkMotionName(WalkMotion motion);
+    static const char* walkFacingName(WalkFacing facing);
 
     // Where the character actually is, in window coordinates: the sheet frame's
     // opaque bounding box mapped through the same fit-and-centre transform
@@ -104,6 +169,9 @@ protected:
 
 private slots:
     void onTick();
+    // Integrates one walk step on its own ~60 Hz clock, independent of the animation
+    // frame rate: see the walk block above.
+    void onWalkTick();
     // Integrates one fling step: move, bounce off the work area, bleed speed.
     void onFlingTick();
     // Loads another action from the library; keeps the current one on failure.
@@ -124,14 +192,21 @@ private:
     void applySheet(const SpriteSheet& sheet);
     void collectBehaviourActions();
     void restartIdleCountdown();
-    // Autonomous walking. The pet picks a gait sheet, faces the direction it is
-    // heading (mirrored when going right, because the gait sheets face left) and
-    // translates the window in step with the animation. The walk arms in
-    // applySheet(), the only moment the gait is actually on screen and its real
-    // frame count is known, so the feet never slide over the ground.
+    // Autonomous walking. A trip is a distance, not a number of animation rounds: the pet
+    // picks a Translate row of the semantic table, decides a direction from that row's
+    // facing, and travels `speed x real elapsed time` until it has covered the row's budget
+    // or hits a screen edge. The animation only supplies the look of stepping, so it runs on
+    // its own ~60 Hz clock (onWalkTick) rather than riding the frame tick; arming happens as
+    // soon as the chosen sheet is actually on screen, which for a Translate base action means
+    // no override grab at all.
     void startWalk();
+    // Ends the trip and re-arms the countdown, so no interruption path can leave the walker
+    // permanently off.
     void stopWalk();
     void restartWalkCountdown();
+    // Begins the translation once the gait sheet is on screen: takes the facing/speed row,
+    // sets the mirroring and the trip budget, and logs the trip in Chinese.
+    void armWalk(const WalkProfile& profile, const QString& file);
 
     // Fling. A drag that is released while still moving keeps its velocity: the
     // sprite skitters across the desktop, bounces off the work area and bleeds
@@ -208,36 +283,50 @@ private:
     QString dragFile_;
     QStringList idlePool_;
     QTimer* idleTimer_ = nullptr;
-    // Walking. The pool holds every move-* sheet as a CANDIDATE and each one is judged by
-    // its own pixels when it lands (see kWalkMinStanceRatio), so an in-place performance is
-    // vetoed at that moment rather than excluded by a hardcoded file list that would also
-    // veto a future real walk. walkDir_ is 1 for right, -1 for left, and mirrored_ follows
-    // it so the character faces where it is going.
-    // walkPendingFile_ is the gait chosen but not yet on screen: a cold decode takes
-    // over a second, and the walk must not run during it.
+    // Walking. The pool is exactly the Translate rows of the semantic table, so who can walk
+    // is an annotation rather than a guess from pixels; a base action that is itself Translate
+    // stays in the pool and can be walked without grabbing an override at all. walkDir_ is 1
+    // for right and -1 for left, while mirrored_ follows the sheet's own facing: both walking
+    // sheets in this pack are drawn three-quarter to the left, so each is flipped only on the
+    // trips that go right. walkPendingFile_ is the gait chosen but not yet on screen: a cold
+    // decode takes over a second, and a trip must not be armed during it.
     QStringList walkPool_;
+    // One-shot countdown to the next trip.
     QTimer* walkTimer_ = nullptr;
+    // Repeating ~60 Hz integration clock, running only while a trip is armed. Separate from
+    // walkTimer_ and from the animation timer_ on purpose: how often a stride is computed must
+    // not depend on how often a frame changes.
+    QTimer* walkMoveTimer_ = nullptr;
     QString walkPendingFile_;
     // The gait the current walk was armed against. walkPendingFile_ is empty once
     // the walk is running, so it cannot answer "is the sheet on screen still the one
     // this walk belongs to?" -- without this, picking another action from the menu
-    // mid-walk leaves the old envelope translating an unrelated sheet, and because
-    // setSheet() clears overrideFile_ the round-end test never fires, so the slide
-    // only stops at the screen edge.
+    // mid-walk leaves the old trip translating an unrelated sheet, and because
+    // setSheet() clears overrideFile_ the trip would only stop at the screen edge.
     QString walkFile_;
     bool walking_ = false;
     bool mirrored_ = false;
     int walkDir_ = 1;
-    // How many gait rounds this walk lasts. Chosen in startWalk(). There is deliberately no
-    // distance and no per-frame step member: onTick moves the window by the planted foot's
-    // own displacement from SpriteSheet::stanceShift(), so neither is declared anywhere.
-    // More rounds means a longer stroll at the feet's own speed, which is the only way to
-    // lengthen a walk without the feet starting to skate.
-    int walkRounds_ = 1;
-    // Rounds still owed by the current walk, counted down in onTick() at each gait wrap.
-    int walkRoundsLeft_ = 0;
-    // Sub-pixel remainder of the foot-following translation, so a slow stance still
-    // accumulates whole pixels instead of truncating to zero on every frame.
+    // Trip parameters, decided in startWalk(): pixels per second (the table's speed tier
+    // times the displayed sprite width, so displayScale_ rescales the walk for free), the
+    // distance still owed, and the distance covered so far. A trip ends when the budget is
+    // spent or an edge is reached -- never when the animation happens to wrap, which is what
+    // cut every walk short before.
+    qreal walkSpeedPxPerSecond_ = 0.0;
+    // The stride window, copied from the armed row by armWalk(). onWalkTick() integrates
+    // displacement only while frame_ is inside it, so the frames where the character stands its
+    // ground -- a wind-up before the first step, a settle after the last one -- do not slide the
+    // window across the floor. Inclusive indices of the gait actually on stage (walkFile_).
+    int walkStepFirstFrame_ = 0;
+    int walkStepLastFrame_ = 0;
+    int walkRemainingPx_ = 0;
+    int walkTravelledPx_ = 0;
+    // Real elapsed time drives the displacement, so the animation fps cannot change how far
+    // the pet travels. walkClock_ runs from arming; walkLastMs_ is the previous reading.
+    QElapsedTimer walkClock_;
+    qint64 walkLastMs_ = 0;
+    // Sub-pixel remainder of the integration, so a modest speed still accumulates whole
+    // pixels instead of truncating to zero on every tick.
     qreal walkCarry_ = 0.0;
     QSystemTrayIcon* tray_ = nullptr;
     HeadMenu* headMenu_ = nullptr;

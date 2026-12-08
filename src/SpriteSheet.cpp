@@ -33,26 +33,6 @@ constexpr qreal kMotionActiveFloor = 6.0;
 // still resolves limb motion, which is tens of pixels wide.
 constexpr int kMotionStride = 2;
 
-// Fraction of each frame's own silhouette height taken as the "feet" band for the stride
-// measurement. 0.22 is what the offline probe used: the legs of these sheets live in the
-// lower quarter of the character box, and going higher drags the hips (which barely move)
-// into the cluster and flattens the swing.
-constexpr qreal kFootBandFraction = 0.22;
-
-// A stance counts toward the gate only if it is monotonic in the travel direction within
-// this much backward jitter (decoded px) and lasts at least kStanceMinSamples frames.
-// 0.6 px is the anti-aliasing noise floor of the foot-band centroid; 3 samples is the
-// shortest run that can distinguish a slide from a single-frame twitch. Both match the
-// offline probe that established the current pack has no walker.
-constexpr qreal kStanceTolerance = 0.6;
-constexpr int kStanceMinSamples = 3;
-
-// Minimum net slide for a stance to count as a STEP rather than noise, in decoded px.
-// Above the 0.6 px jitter floor and above what a settling tail produces: the sheets'
-// non-stepping runs measure 0.55-0.99 px, while a real step measures 4.45-8.12 px.
-constexpr qreal kStanceMinStepPx = 2.0;
-
-
 } // namespace
 
 bool SpriteSheet::load(const PetAction& action, qreal decodeScale, QString* error)
@@ -120,11 +100,9 @@ bool SpriteSheet::load(const PetAction& action, qreal decodeScale, QString* erro
     sheet_ = decoded.convertToFormat(QImage::Format_ARGB32_Premultiplied);
     computeOpaqueBounds();
     // After the bounds: the motion scan samples inside that box, so the order is
-    // load-bearing and not just tidiness.
+    // load-bearing and not just tidiness. Both quantities feed the --gait-metrics
+    // report only; no runtime decision reads them.
     computeMotionWindow();
-    // Independent of the motion window and of the union box: computeStance() measures
-    // each frame on its own, so it can run at any point after the pixels exist.
-    computeStance();
     return true;
 }
 
@@ -243,171 +221,6 @@ void SpriteSheet::computeMotionWindow()
         return;
     }
     motionWindow_ = qMakePair(first, last);
-}
-
-void SpriteSheet::computeStance()
-{
-    stanceTravelRatio_ = 0.0;
-    stanceStepCount_ = 0;
-    stanceShift_.clear();
-    if (sheet_.isNull() || action_.frames < 2) {
-        return;
-    }
-    const QRect base = frameRect(0);
-    if (base.width() <= 0) {
-        return;
-    }
-    stanceShift_.resize(action_.frames);
-    stanceShift_.fill(0.0);
-
-    // Track the PLANTED foot frame by frame: of the two foot clusters, the one whose
-    // centroid sits LOWER (larger y) is on the ground, the other is swinging.
-    //
-    // SIGN. The source sheets face left, so the character travels toward -x. Its planted
-    // foot stays on the ground while the body advances, which in a body-pinned in-place
-    // drawing means that foot slides toward +x. "Backward relative to travel" is therefore
-    // a POSITIVE canvas delta here. Accumulating negative deltas (an earlier revision did)
-    // measures the wrong direction and reports ~0 for a genuine walker.
-    //
-    // GATE STATISTIC. Summing every positive per-frame delta is NOT usable: an oscillating
-    // foot accrues its jitter as if it were travel. move-crab-walk's left foot tracks
-    // 142.7 144.0 144.3 143.8 143.4 142.8 141.2 139.7 140.7 141.5 -- net -1.28 px, yet its
-    // positive deltas alone sum to about +3.4. So the gate sums the NET displacement of each
-    // stance (a maximal run of the same planted foot) and only counts stances that are
-    // monotonic in the travel direction within kStanceTolerance. That rejects oscillation
-    // and keeps a real slide.
-    //
-    // stanceShift_ keeps the raw per-frame delta regardless, because that is what the window
-    // follows: d(window) = -d(foot) keeps the planted foot still on screen.
-    qreal prevX = 0.0;
-    int prevSide = -1;
-    bool havePrev = false;
-    qreal runStartX = 0.0;
-    qreal runLastX = 0.0;
-    int runLen = 0;
-    bool runMonotonic = true;
-    qreal travel = 0.0;
-
-    for (int index = 0; index < action_.frames; ++index) {
-        const QRect cell = frameRect(index);
-        if (cell.isEmpty()) {
-            continue;
-        }
-        int minX = cell.width();
-        int maxX = -1;
-        int minY = cell.height();
-        int maxY = -1;
-        for (int y = 0; y < cell.height(); y += kMotionStride) {
-            // Format_ARGB32_Premultiplied is B,G,R,A in memory on little-endian.
-            const uchar* line = sheet_.constScanLine(cell.top() + y);
-            for (int x = 0; x < cell.width(); ++x) {
-                if (line[(cell.left() + x) * 4 + 3] >= kOpaqueAlphaThreshold) {
-                    minX = qMin(minX, x);
-                    maxX = qMax(maxX, x);
-                    minY = qMin(minY, y);
-                    maxY = qMax(maxY, y);
-                }
-            }
-        }
-        if (maxX < minX || maxY < minY) {
-            continue;
-        }
-        const int bandTop = maxY - qMax(2, int((maxY - minY) * kFootBandFraction));
-        qreal sum = 0.0;
-        qreal weight = 0.0;
-        for (int y = bandTop; y <= maxY; ++y) {
-            const uchar* line = sheet_.constScanLine(cell.top() + y);
-            for (int x = minX; x <= maxX; ++x) {
-                const uchar alpha = line[(cell.left() + x) * 4 + 3];
-                if (alpha < kOpaqueAlphaThreshold) {
-                    continue;
-                }
-                sum += qreal(x) * alpha;
-                weight += alpha;
-            }
-        }
-        if (weight <= 0.0) {
-            continue;
-        }
-        const qreal centre = sum / weight;
-        qreal leftX = 0.0;
-        qreal leftY = 0.0;
-        qreal leftW = 0.0;
-        qreal rightX = 0.0;
-        qreal rightY = 0.0;
-        qreal rightW = 0.0;
-        for (int y = bandTop; y <= maxY; ++y) {
-            const uchar* line = sheet_.constScanLine(cell.top() + y);
-            for (int x = minX; x <= maxX; ++x) {
-                const uchar alpha = line[(cell.left() + x) * 4 + 3];
-                if (alpha < kOpaqueAlphaThreshold) {
-                    continue;
-                }
-                if (qreal(x) < centre) {
-                    leftX += qreal(x) * alpha;
-                    leftY += qreal(y) * alpha;
-                    leftW += alpha;
-                } else {
-                    rightX += qreal(x) * alpha;
-                    rightY += qreal(y) * alpha;
-                    rightW += alpha;
-                }
-            }
-        }
-        if (leftW <= 0.0 || rightW <= 0.0) {
-            continue;
-        }
-        const qreal lx = leftX / leftW;
-        const qreal ly = leftY / leftW;
-        const qreal rx = rightX / rightW;
-        const qreal ry = rightY / rightW;
-        const int side = (ly >= ry) ? 0 : 1;
-        const qreal px = (side == 0) ? lx : rx;
-
-        if (havePrev && side == prevSide) {
-            const qreal delta = px - prevX;
-            stanceShift_[index] = delta;
-            if (runLen == 0) {
-                runStartX = prevX;
-                runMonotonic = true;
-            }
-            runLastX = px;
-            ++runLen;
-            if (delta < -kStanceTolerance) {
-                runMonotonic = false;
-            }
-        } else {
-            // Stance switched: flush the run that just ended. The ~32 px jump between the
-            // two feet is a change of which foot is planted, not travel, so this frame's
-            // stanceShift_ stays 0.
-            if (runLen >= kStanceMinSamples && runMonotonic) {
-                const qreal net = runLastX - runStartX;
-                if (net > 0.0) {
-                    travel += net;
-                }
-                if (net >= kStanceMinStepPx) {
-                    ++stanceStepCount_;
-                }
-            }
-            runLen = 0;
-            runMonotonic = true;
-            runStartX = px;
-            runLastX = px;
-        }
-        prevX = px;
-        prevSide = side;
-        havePrev = true;
-    }
-    if (runLen >= kStanceMinSamples && runMonotonic) {
-        const qreal net = runLastX - runStartX;
-        if (net > 0.0) {
-            travel += net;
-        }
-        if (net >= kStanceMinStepPx) {
-            ++stanceStepCount_;
-        }
-    }
-    stanceTravelRatio_ = travel / qreal(base.width());
 }
 
 QSize SpriteSheet::frameSize() const

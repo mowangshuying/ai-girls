@@ -27,8 +27,12 @@
 
 namespace {
 
-// The first pet: crab walk, driven entirely by its manifest entry.
-const char kDefaultAction[] = "move-crab-walk";
+// The shipped resting action. The design doc's idle table recommends idle-breathing as the
+// default base because it is quieter than a movement sheet; the walking gaits are not the
+// base any more, so a trip always arrives as an override and hands the stage back after it.
+// --action overrides this, and restoreState() deliberately does not persist the base, so the
+// constant also decides the base for users who already ran the app.
+const char kDefaultAction[] = "idle-breathing";
 
 // Search order: explicit option, AGG_RES_DIR, res/ next to the executable
 // (deployed layout), then the in-repo path baked in at configure time.
@@ -73,6 +77,61 @@ void emitReport(const QString& text, const QString& outPath)
     QTextStream stream(&file);
     stream.setEncoding(QStringConverter::Utf8);
     stream << text << Qt::endl;
+}
+
+// Body-centroid trace for the --gait-metrics cross-check. Alpha-weighted mean x of every
+// frame, expressed in the sheet's native frame pixels, so the numbers can be compared
+// against the hand check of the artwork that the semantic table in Pet.cpp records. It is
+// a report only: no runtime path reads it, because displacement comes from that table
+// times elapsed time, never from what the frames do.
+struct CentroidTrace {
+    qreal span = 0.0;  // max minus min centroid x within one cycle
+    qreal net = 0.0;   // last centroid x minus the first one
+    int samples = 0;   // frames that produced a body
+};
+
+CentroidTrace measureCentroidTrace(const SpriteSheet& sheet, const PetAction& action)
+{
+    constexpr int kAlphaFloor = 8;      // same silhouette floor SpriteSheet uses
+    constexpr int kStride = 2;          // sampling density: 640x360 is already coarse
+    CentroidTrace trace;
+    const QSize cell(action.frameWidth, action.frameHeight);
+    qreal first = 0.0;
+    qreal last = 0.0;
+    qreal lowest = 0.0;
+    qreal highest = 0.0;
+    for (int index = 0; index < sheet.frameCount(); ++index) {
+        const QImage frame = sheet.frameImage(index, cell);
+        double weighted = 0.0;
+        double mass = 0.0;
+        for (int y = 0; y < frame.height(); y += kStride) {
+            const QRgb* pixel = reinterpret_cast<const QRgb*>(frame.constScanLine(y));
+            for (int x = 0; x < frame.width(); x += kStride, pixel += kStride) {
+                const int alpha = qAlpha(*pixel);
+                if (alpha < kAlphaFloor) {
+                    continue;
+                }
+                weighted += double(x) * double(alpha);
+                mass += double(alpha);
+            }
+        }
+        if (mass <= 0.0) {
+            continue;
+        }
+        const qreal centre = qreal(weighted / mass);
+        if (trace.samples == 0) {
+            first = centre;
+            lowest = centre;
+            highest = centre;
+        }
+        last = centre;
+        ++trace.samples;
+        lowest = qMin(lowest, centre);
+        highest = qMax(highest, centre);
+    }
+    trace.span = highest - lowest;
+    trace.net = last - first;
+    return trace;
 }
 
 } // namespace
@@ -171,7 +230,7 @@ int main(int argc, char** argv)
     const QCommandLineOption verifyOption(QStringLiteral("verify-assets"),
                                           QStringLiteral("逐个校验动作包精灵图的存在与 sha256 后退出（只读，全量哈希约数秒）。"));
     const QCommandLineOption gaitOption(QStringLiteral("gait-metrics"),
-                                        QStringLiteral("逐个解码动作表并打印步态实测（步幅预算/剪影宽度变化/活动区间）后退出。"));
+                                        QStringLiteral("逐个解码移动类动作表，打印实测身体跨度/净漂移并与语义位移表对照后退出（人工核对，不是门禁）。"));
 
     const QCommandLineOption trayIconOption(QStringLiteral("tray-icon"),
                                            QStringLiteral("只导出系统托盘图标为图片后退出（校验角色占比，不依赖 shell 托盘显示）。"),
@@ -236,13 +295,20 @@ int main(int argc, char** argv)
         return (missing || mismatch) ? 6 : 0;
     }
 
-    // Gait metrics. The walk gate has to be calibrated against the code path that will
-    // actually run, not against an offline probe: sampling density changes the stride
-    // budget outright (the same sheet measured 67.3 px at a 2-frame step and 38.8 px at a
-    // 6-frame step), so a threshold copied from an offline table would be wrong. The
-    // in-place idle bit rides along as the negative control -- without it there is nothing
-    // to compare a candidate against, and a near-tied table is not evidence.
+    // Gait cross-check. The walk no longer derives anything from the pixels: who may
+    // translate, which way they face and how fast they go are the semantic table's rows in
+    // Pet.cpp, and the window moves by table speed x real elapsed time. What this channel
+    // prints is therefore the artwork side of that decision -- the measured body span and
+    // the net drift of one cycle, against the annotation the table gives -- so a human can
+    // confirm the labels before blaming the code. The shipped sheets all turn out to be
+    // centred loops with near-zero net drift, which is exactly why the old pixel-derived
+    // walk read as "walking on the spot". The in-place idle bit rides along as the
+    // negative control: without it a near-tied table is not evidence.
     if (parser.isSet(gaitOption)) {
+        const qreal displayScale = parser.value(scaleOption).toDouble();
+        emitReport(QStringLiteral("素材位移核对 + 语义表对照（跨度/净漂移单位：单帧原生像素，alpha≥8，逐 2 像素采样；显示缩放 %1）")
+                       .arg(displayScale, 0, 'f', 2),
+                   parser.value(outOption));
         for (const PetAction& action : library.actions()) {
             if (!action.file.startsWith(QStringLiteral("move-"))
                 && !action.file.startsWith(QStringLiteral("idle-breathing"))) {
@@ -255,55 +321,77 @@ int main(int argc, char** argv)
                            parser.value(outOption));
                 continue;
             }
+            const CentroidTrace trace = measureCentroidTrace(sheet, action);
             const QPair<int, int> window = sheet.motionWindow();
-            emitReport(QStringLiteral("%1\t支撑期后移比 %2\t活动 %3-%4 / %5 帧")
-                           .arg(action.file)
-                           .arg(sheet.stanceTravelRatio(), 0, 'f', 4)
+            const WalkProfile* profile = Pet::walkProfileFor(action.file);
+            const bool canWalk = profile && profile->motion == WalkMotion::Translate;
+            const QString shownWidth =
+                QStringLiteral("%1 px").arg(qRound(action.frameWidth * displayScale));
+            emitReport(QStringLiteral("%1\t%2\t身体跨度 %3 px\t净漂移 %4 px\t取样 %5/%6 帧\t活动 %7-%8 / %9 帧\t语义 %10/%11\t档速 %12\t显示宽 %13\t走池 %14\t迈步段 %15")
+                           .arg(action.file, action.id)
+                           .arg(trace.span, 0, 'f', 1)
+                           .arg(trace.net, 0, 'f', 1)
+                           .arg(trace.samples)
+                           .arg(sheet.frameCount())
                            .arg(window.first)
                            .arg(window.second)
-                           .arg(sheet.frameCount()),
+                           .arg(sheet.frameCount())
+                           .arg(profile ? QString::fromLatin1(Pet::walkMotionName(profile->motion))
+                                        : QStringLiteral("未标注→InPlace"))
+                           .arg(profile ? QString::fromLatin1(Pet::walkFacingName(profile->facing))
+                                        : QStringLiteral("-"))
+                           .arg(canWalk
+                                    ? QStringLiteral("%1 身位/s ≈ %2 px/s")
+                                          .arg(profile->widthsPerSecond, 0, 'f', 1)
+                                          .arg(profile->widthsPerSecond * action.frameWidth * displayScale,
+                                               0, 'f', 0)
+                                    : QStringLiteral("不平移"))
+                           .arg(shownWidth)
+                           .arg(canWalk ? QStringLiteral("是") : QStringLiteral("否"))
+                           // The frames the row claims are actual steps, printed next
+                           // to the pixel activity range above, which is a whole-frame
+                           // measure and counts a fan wave as motion. A row that never
+                           // moves the window has no stride phase to report.
+                           .arg(canWalk ? QStringLiteral("%1-%2")
+                                              .arg(profile->stepFirstFrame)
+                                              .arg(profile->stepLastFrame)
+                                        : QStringLiteral("-")),
                        parser.value(outOption));
-            // The line above only answers the GATE. It sums the stances that are monotonic
-            // in the travel direction, so an oscillating foot contributes almost nothing.
-            // onTick() does not use that number: it follows stanceShift() verbatim, forward
-            // frames included. So the gate score is not the distance the window travels.
-            // rawSum is that distance -- the net displacement of one cycle in decoded
-            // pixels -- and the per-stance runs show whether the foot slides or rocks.
-            const QVector<qreal>& shift = sheet.stanceShift();
-            qreal rawSum = 0.0;
-            int nonZero = 0;
-            QStringList runText;
-            int runStart = -1;
-            qreal runSum = 0.0;
-            for (int i = 0; i < shift.size(); ++i) {
-                rawSum += shift[i];
-                if (shift[i] != 0.0) {
-                    ++nonZero;
-                    if (runStart < 0) {
-                        runStart = i;
-                        runSum = 0.0;
-                    }
-                    runSum += shift[i];
-                } else if (runStart >= 0) {
-                    runText << QStringLiteral("%1-%2:%3")
-                                   .arg(runStart)
-                                   .arg(i - 1)
-                                   .arg(runSum, 0, 'f', 2);
-                    runStart = -1;
-                }
-            }
-            if (runStart >= 0) {
-                runText << QStringLiteral("%1-%2:%3")
-                               .arg(runStart)
-                               .arg(shift.size() - 1)
-                               .arg(runSum, 0, 'f', 2);
-            }
-            emitReport(QStringLiteral("%1\t逐帧净位移 %2 解码px\t重复迈步 %3 段\t非零帧 %4\t支撑段 %5")
-                           .arg(action.file)
-                           .arg(rawSum, 0, 'f', 2)
-                           .arg(sheet.stanceStepCount())
-                           .arg(nonZero)
-                           .arg(runText.isEmpty() ? QStringLiteral("(none)") : runText.join(QLatin1Char(' '))),
+        }
+        // The table itself, so an annotation for a file that is not decoded here (a work-*
+        // sheet) is still visible and diffable.
+        int rows = 0;
+        const WalkProfile* table = Pet::walkProfileTable(&rows);
+        emitReport(QStringLiteral("语义表共 %1 行（人工核对，唯一真值来源；刻意不写进 manifest.json，那个文件每次抓取都会被整体重写）")
+                       .arg(rows),
+                   parser.value(outOption));
+        for (int i = 0; i < rows; ++i) {
+            const WalkProfile& row = table[i];
+            emitReport(QStringLiteral(
+                         "  %1\t%2\t%3\t朝向 %4\t%5 身位/s\t行程 %6-%7 屏宽\t迈步段 %8\t%9\t%10")
+                           .arg(QString::fromLatin1(row.file), QString::fromUtf8(row.name))
+                           .arg(QString::fromLatin1(Pet::walkMotionName(row.motion)))
+                           .arg(QString::fromLatin1(Pet::walkFacingName(row.facing)))
+                           .arg(row.widthsPerSecond, 0, 'f', 1)
+                           .arg(row.tripMinFraction, 0, 'f', 2)
+                           .arg(row.tripMaxFraction, 0, 'f', 2)
+                           // The stride window is the row's own human verdict, and a row
+                           // that never moves the window carries 0-0, so it prints a dash
+                           // rather than a phase the pet would then skate through.
+                           .arg(row.motion != WalkMotion::Translate
+                                    ? QStringLiteral("-")
+                                    : QStringLiteral("%1-%2")
+                                          .arg(row.stepFirstFrame)
+                                          .arg(row.stepLastFrame))
+                           // The budget group is the row's speed tier, and a row that does
+                           // not loop has to spend it inside one animation round.
+                           .arg(row.motion != WalkMotion::Translate
+                                    ? QStringLiteral("-")
+                                    : (row.loops ? QStringLiteral("循环")
+                                                 : QStringLiteral("单轮")))
+                           .arg(row.motion == WalkMotion::Translate
+                                    ? QStringLiteral("进 walk 池")
+                                    : QStringLiteral("不进池")),
                        parser.value(outOption));
         }
         return 0;
