@@ -107,6 +107,11 @@ AiGirls::AiGirls(QWidget *parent) : FluFrameLessWidget(parent)
 
     homeItem_ = navView_->insertIconTextItem(FluAwesomeType::Home, tr("首页"), QStringLiteral("HomePage"));
     actionsItem_ = navView_->insertIconTextItem(FluAwesomeType::Game, tr("动作"), QStringLiteral("ActionsPage"));
+    // Chat is deliberately a SINGLE conversation for the pet (user decision
+    // 2026-12-08): no session list, no session management -- that shape
+    // belongs to coding-agent frameworks, not to a companion. Page is a
+    // placeholder until a model-backed conversation is ever built.
+    chatItem_ = navView_->insertIconTextItem(FluAwesomeType::ChatBubbles, tr("会话"), QStringLiteral("ChatPage"));
     settingsItem_ = new FluVNavigationSettingsItem(FluAwesomeType::Settings, tr("设置"), this);
     settingsItem_->setKey(QStringLiteral("SettingPage"));
     navView_->addItemToBottomLayout(settingsItem_);
@@ -132,6 +137,8 @@ AiGirls::AiGirls(QWidget *parent) : FluFrameLessWidget(parent)
                       makePlaceholderPage(tr("首页"), tr("桌宠状态概览（占位页）。"), &homeTitle_, &homeBody_));
     pages_->addWidget(QStringLiteral("ActionsPage"),
                       makePlaceholderPage(tr("动作"), tr("动作库浏览（占位页）。"), &actionsTitle_, &actionsBody_));
+    pages_->addWidget(QStringLiteral("ChatPage"),
+                      makePlaceholderPage(tr("会话"), tr("单会话对话入口（占位页）。"), &chatTitle_, &chatBody_));
     // The settings page is real now (language switch + about), modeled on the
     // FluentUI gallery's FluSettingPage. It persists the language choice
     // itself and only tells us to swap the translator.
@@ -225,11 +232,14 @@ void AiGirls::retranslateUi()
     setWindowTitle(tr("ai娘"));
     homeItem_->getLabel()->setText(tr("首页"));
     actionsItem_->getLabel()->setText(tr("动作"));
+    chatItem_->getLabel()->setText(tr("会话"));
     settingsItem_->getLabel()->setText(tr("设置"));
     homeTitle_->setText(tr("首页"));
     homeBody_->setText(tr("桌宠状态概览（占位页）。"));
     actionsTitle_->setText(tr("动作"));
     actionsBody_->setText(tr("动作库浏览（占位页）。"));
+    chatTitle_->setText(tr("会话"));
+    chatBody_->setText(tr("单会话对话入口（占位页）。"));
     settingsPage_->retranslateUi();
 }
 

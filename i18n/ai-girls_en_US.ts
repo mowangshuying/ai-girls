@@ -5,43 +5,57 @@
     <name>AiGirls</name>
     <message>
         <location filename="../src/AiGirls.cpp" line="68"/>
-        <location filename="../src/AiGirls.cpp" line="225"/>
+        <location filename="../src/AiGirls.cpp" line="232"/>
         <source>ai娘</source>
         <translation>ai娘</translation>
     </message>
     <message>
         <location filename="../src/AiGirls.cpp" line="108"/>
-        <location filename="../src/AiGirls.cpp" line="132"/>
-        <location filename="../src/AiGirls.cpp" line="226"/>
-        <location filename="../src/AiGirls.cpp" line="229"/>
+        <location filename="../src/AiGirls.cpp" line="137"/>
+        <location filename="../src/AiGirls.cpp" line="233"/>
+        <location filename="../src/AiGirls.cpp" line="237"/>
         <source>首页</source>
         <translation>Home</translation>
     </message>
     <message>
         <location filename="../src/AiGirls.cpp" line="109"/>
-        <location filename="../src/AiGirls.cpp" line="134"/>
-        <location filename="../src/AiGirls.cpp" line="227"/>
-        <location filename="../src/AiGirls.cpp" line="231"/>
+        <location filename="../src/AiGirls.cpp" line="139"/>
+        <location filename="../src/AiGirls.cpp" line="234"/>
+        <location filename="../src/AiGirls.cpp" line="239"/>
         <source>动作</source>
         <translation>Actions</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="110"/>
-        <location filename="../src/AiGirls.cpp" line="228"/>
+        <location filename="../src/AiGirls.cpp" line="114"/>
+        <location filename="../src/AiGirls.cpp" line="141"/>
+        <location filename="../src/AiGirls.cpp" line="235"/>
+        <location filename="../src/AiGirls.cpp" line="241"/>
+        <source>会话</source>
+        <translation>Chat</translation>
+    </message>
+    <message>
+        <location filename="../src/AiGirls.cpp" line="115"/>
+        <location filename="../src/AiGirls.cpp" line="236"/>
         <source>设置</source>
         <translation>Settings</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="132"/>
-        <location filename="../src/AiGirls.cpp" line="230"/>
+        <location filename="../src/AiGirls.cpp" line="137"/>
+        <location filename="../src/AiGirls.cpp" line="238"/>
         <source>桌宠状态概览（占位页）。</source>
         <translation>Desktop pet status overview (placeholder page).</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="134"/>
-        <location filename="../src/AiGirls.cpp" line="232"/>
+        <location filename="../src/AiGirls.cpp" line="139"/>
+        <location filename="../src/AiGirls.cpp" line="240"/>
         <source>动作库浏览（占位页）。</source>
         <translation>Action library browsing (placeholder page).</translation>
+    </message>
+    <message>
+        <location filename="../src/AiGirls.cpp" line="141"/>
+        <location filename="../src/AiGirls.cpp" line="242"/>
+        <source>单会话对话入口（占位页）。</source>
+        <translation>Single-chat entry (placeholder page).</translation>
     </message>
 </context>
 <context>
@@ -49,12 +63,12 @@
     <message>
         <location filename="../src/ModelEditDialog.cpp" line="17"/>
         <source>确定</source>
-        <translation type="finished">OK</translation>
+        <translation>OK</translation>
     </message>
     <message>
         <location filename="../src/ModelEditDialog.cpp" line="18"/>
         <source>取消</source>
-        <translation type="finished">Cancel</translation>
+        <translation>Cancel</translation>
     </message>
 </context>
 <context>
@@ -80,33 +94,33 @@
     <message>
         <location filename="../src/SettingsPage.cpp" line="134"/>
         <source>修改</source>
-        <translation type="finished">Edit</translation>
+        <translation>Edit</translation>
     </message>
     <message>
         <location filename="../src/SettingsPage.cpp" line="148"/>
         <source>修改模型服务地址</source>
-        <translation type="finished">Edit model base URL</translation>
+        <translation>Edit model base URL</translation>
     </message>
     <message>
         <location filename="../src/SettingsPage.cpp" line="161"/>
         <source>修改 API 密钥</source>
-        <translation type="finished">Edit API key</translation>
+        <translation>Edit API key</translation>
     </message>
     <message>
         <location filename="../src/SettingsPage.cpp" line="172"/>
         <source>修改上下文长度</source>
-        <translation type="finished">Edit context length</translation>
+        <translation>Edit context length</translation>
     </message>
     <message>
         <location filename="../src/SettingsPage.cpp" line="219"/>
         <location filename="../src/SettingsPage.cpp" line="234"/>
         <source>未设置</source>
-        <translation type="finished">Not set</translation>
+        <translation>Not set</translation>
     </message>
     <message>
         <location filename="../src/SettingsPage.cpp" line="241"/>
         <source>已保存于本地 model.key 文件</source>
-        <translation type="finished">Stored in the local model.key file</translation>
+        <translation>Stored in the local model.key file</translation>
     </message>
     <message>
         <location filename="../src/SettingsPage.cpp" line="249"/>

@@ -49,10 +49,13 @@ private:
     // retranslateUi() can re-set them in place after a language swap.
     FluVNavigationIconTextItem* homeItem_ = nullptr;
     FluVNavigationIconTextItem* actionsItem_ = nullptr;
+    FluVNavigationIconTextItem* chatItem_ = nullptr;
     FluVNavigationSettingsItem* settingsItem_ = nullptr;
     FluLabel* homeTitle_ = nullptr;
     FluLabel* homeBody_ = nullptr;
     FluLabel* actionsTitle_ = nullptr;
     FluLabel* actionsBody_ = nullptr;
+    FluLabel* chatTitle_ = nullptr;
+    FluLabel* chatBody_ = nullptr;
     SettingsPage* settingsPage_ = nullptr;
 };
