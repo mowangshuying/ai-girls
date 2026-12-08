@@ -5,17 +5,9 @@
 namespace {
 
 // One inclusive Gregorian window owning one seasonal action. Windows must not
-// overlap: the first match wins, so the table is read top to bottom.
-struct Window {
-    int startMonth;
-    int startDay;
-    int endMonth;
-    int endDay;
-    const char* slug;
-    const char* festival;
-};
-
-const Window kWindows[] = {
+// overlap: the first match wins, so the table is read top to bottom. The row
+// type lives in Behavior.h so the unit suite can inspect the table itself.
+const SeasonalWindow kWindows[] = {
     {1, 1, 1, 9, "season-fireworks", "元旦"},
     {1, 10, 1, 15, "season-opening-gift", "新年拆礼物"},
     {1, 16, 1, 24, "season-lion-dance", "春节前舞狮"},
@@ -39,7 +31,7 @@ int dayOfYear(const QDate& date)
     return date.dayOfYear();
 }
 
-bool covers(const Window& window, const QDate& date)
+bool covers(const SeasonalWindow& window, const QDate& date)
 {
     const int start = QDate(date.year(), window.startMonth, window.startDay).dayOfYear();
     const int end = QDate(date.year(), window.endMonth, window.endDay).dayOfYear();
@@ -50,12 +42,20 @@ bool covers(const Window& window, const QDate& date)
 
 } // namespace
 
+const SeasonalWindow* seasonalWindowTable(int* countOut)
+{
+    if (countOut != nullptr) {
+        *countOut = int(sizeof(kWindows) / sizeof(kWindows[0]));
+    }
+    return kWindows;
+}
+
 SeasonalPick seasonalPickForDate(const QDate& date)
 {
     if (!date.isValid()) {
         return {};
     }
-    for (const Window& window : kWindows) {
+    for (const SeasonalWindow& window : kWindows) {
         if (covers(window, date)) {
             return {QString::fromUtf8(window.slug), QString::fromUtf8(window.festival)};
         }
