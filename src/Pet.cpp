@@ -158,6 +158,35 @@ constexpr qreal kFlingMaxSpeedPxPerS = 4000.0;  // clamp a violent flick
 constexpr qreal kFlingRetainPerSecond = 0.25;
 constexpr qreal kFlingRestitution = 0.55;   // speed kept after bouncing off an edge
 
+// ---- 阶段 4 wiring: gesture feedback sheets (§4.1 / §4.2 / §10.1) ----
+// Sheet names come from the manifest and nowhere else, so every slug below is one of the nine
+// reactive emotion sheets that actually ship in res/pets/qwen/manifest.json. They are ASCII, hence
+// char arrays plus fromLatin1() at the call site rather than a namespace-scope QString global.
+// §4.2 pairs a primary with an alternative precisely so a repeated interaction is not the same
+// performance twice; the alternative is only used when the primary is already what is on stage.
+constexpr char kGestureTapSheet[] = "emotion-cheerful-wave.webp";       // 元气挥手
+constexpr char kGestureTapAltSheet[] = "emotion-curtsy.webp";           // 淑女屈膝礼
+constexpr char kGestureDoubleTapSheet[] = "emotion-giggly-tickle.webp"; // 挠痒咯咯笑
+constexpr char kGestureHoldSheet[] = "emotion-happy-bounce.webp";       // 开心跃动
+// §10.1 offers 害羞惊讶 or 挠痒咯咯笑 for a rub. The second slug is also the double-tap sheet, so
+// the pair alternates and serveGestureFile() steps over whichever one is already playing.
+constexpr const char* kGesturePatSheets[] = {"emotion-shy-surprised.webp", "emotion-giggly-tickle.webp"};
+constexpr int kGesturePatSheetCount = 2;
+// §4.2: one step of the attention ledger decays per this interval. It is a seconds-scale mood, so
+// it has to settle by itself instead of keeping the pet annoyed until the process restarts.
+constexpr qint64 kAttentionDecayMs = 8000;
+
+// The classifier carries its own integer point so the state machine stays free of Qt's geometry
+// types. Rounding to whole pixels is deliberate: its thresholds (6 px, 20 px) are pixel counts,
+// and a sub-pixel device coordinate must not be able to cross one of them.
+gesture::Point gesturePoint(const QPointF& pos)
+{
+    gesture::Point out;
+    out.x = qint64(std::llround(pos.x()));
+    out.y = qint64(std::llround(pos.y()));
+    return out;
+}
+
 // Window-origin bounds inside which the character -- not its transparent 16:9 window
 // -- stays on screen. One definition on purpose: the fling bounce and bringPetToView()
 // used to carry their own copy of this arithmetic, and the two drifted apart, so
@@ -317,6 +346,33 @@ Pet::Pet(const SpriteSheet& sheet, const ActionLibrary* library, qreal displaySc
     connect(clickThroughTimer_, &QTimer::timeout, this,
             [this] { applyClickThrough(QStringLiteral("宽限窗结束")); });
 
+    // ---- 阶段 4 wiring ----
+    // The gesture clock is armed once, here, and never re-armed: it is the single monotonic zero
+    // every classifier window is measured against (hold deadline, double-tap interval, the 1.5 s
+    // rub window). Re-arming it per press would reset that zero while a pending double-tap window
+    // is still stored as an elapsed value, so the interval would go negative and every later
+    // gesture would read as a double tap. Before this call the timer is invalid, which the
+    // handlers read as 0 -- no interaction has been graded yet, and nothing may ever be fed the
+    // wall clock here: click-through and the decode blacklist use
+    // QDateTime::currentMSecsSinceEpoch() for their own TTLs, and handing that to the classifier
+    // would teleport a hold past its 500 ms deadline on a DST jump.
+    armGestureClock();
+    // §4.2 attention ledger decay. Single-shot and re-armed by each step, so the count drains one
+    // per kAttentionDecayMs and the timer simply stops once the ledger is back at zero.
+    attentionDecayTimer_ = new QTimer(this);
+    attentionDecayTimer_->setSingleShot(true);
+    connect(attentionDecayTimer_, &QTimer::timeout, this, [this] {
+        if (attentionDebt_ <= 0) {
+            attentionDecayMs_ = 0;
+            return;
+        }
+        --attentionDebt_;
+        restartAttentionDecay();
+    });
+    // Pat (§10.1) arrives as hover, and Qt only delivers unpressed mouseMoveEvent() to a widget
+    // that asked for it. The pet starts parked, so tracking is on from the beginning.
+    setHoverTrackingEnabled(true);
+
     sizeValues_ = {0.20, 0.26, 0.32, 0.42, 0.55};
 
     // The sheet handed in by main() is the looping base; overrides only borrow
@@ -365,7 +421,10 @@ Pet::Pet(const SpriteSheet& sheet, const ActionLibrary* library, qreal displaySc
         }
         if (!pool.isEmpty()) {
             const int index = int(QRandomGenerator::global()->bounded(int(pool.size())));
-            playOverride(pool.at(index), false);
+            // §4.5: an idle bit is ambient (P1). It may be cut once it is past its minimum hold so a
+            // real interaction is never made to wait for a 10 s solo, but with nothing waiting it
+            // plays its whole round -- that is the point of §4.4.
+            playOverride(pool.at(index), false, override_policy::OverridePolicy::ambient());
         }
         restartIdleCountdown();
     });
@@ -802,7 +861,7 @@ void Pet::startWalk()
         // Looping for the stroll: an override that hands the stage back after one round would
         // drop the pet onto the base action mid-trip. The dash that turns back is single-round
         // instead, and its budget is short enough to be spent inside one cycle.
-        playOverride(gait, profile->loops);
+        playOverride(gait, profile->loops, override_policy::OverridePolicy::ambient());
     }
     qInfo().noquote()
         << QStringLiteral(
@@ -821,6 +880,10 @@ void Pet::startWalk()
 void Pet::armWalk(const WalkProfile& profile, const QString& file)
 {
     walking_ = true;
+    // A trip is self-motion: the pet slides across a stationary cursor several times a second,
+    // and the hover stream during it would be indistinguishable from a hand rubbing its head.
+    // The Pat detector only gets to listen while the pet is parked.
+    setHoverTrackingEnabled(false);
     // The guard in applySheet() compares the landing sheet against this, so it has to name
     // the sheet the trip is armed against. Left empty it would degrade into "stop on every
     // sheet change" -- safe by accident, wrong in intent.
@@ -863,6 +926,14 @@ void Pet::stopWalk()
                                       QString::number(walkClock_.isValid() ? walkClock_.elapsed() : 0));
     }
     walking_ = false;
+    // The trip is over, so the head is reachable again: hand the hover stream back to the
+    // gesture classifier. Only when the pet is really parked -- a stopWalk() that happens
+    // during a throw (an override truncation, say) must not reopen hover while the pet is
+    // still crossing a stationary cursor, which is exactly the pattern the Pat detector must
+    // not mistake for a rub. mousePressEvent() turns hover off again while a hand is on it.
+    if (!flinging_ && !dragging_) {
+        setHoverTrackingEnabled(true);
+    }
     walkPendingFile_.clear();
     walkFile_.clear();
     mirrored_ = false;
@@ -1030,6 +1101,9 @@ void Pet::applyWanted(const SpriteSheet& sheet, Wanted mode, bool loopUntilStopp
     case Wanted::HandBack:
         overrideFile_.clear();
         overrideLoops_ = false;
+        // No stage, no clock: the next override restarts it when it takes the stage, and an
+        // invalid clock is the fail-closed reading of the minHold gate.
+        overrideClock_.invalidate();
         applySheet(sheet);
         qInfo().noquote() << QStringLiteral("回到基础动作：%1（%2）")
                                  .arg(sheet.action().id, sheet.action().file);
@@ -1050,6 +1124,15 @@ void Pet::beginOverride(const SpriteSheet& sheet, bool loopUntilStopped)
     }
     overrideFile_ = sheet.action().file;
     overrideLoops_ = loopUntilStopped;
+    // The minHold clock starts when the sheet actually takes the stage, not when it was
+    // asked for: a first decode of a fresh sheet costs over a second and that time must not
+    // count as holding the stage. An invalid clock reads zero held, which is the fail-closed
+    // side of the gate -- the override then plays its whole round instead of being cut early.
+    overrideClock_.restart();
+    // Deliberately NOT touching pendingGestureArmed_/pendingGestureFile_ here. A new
+    // override taking the stage does not consume a parked reaction: §4.5 defers it, and the
+    // only places that clear the slot are endOverride() (it gets served) and the park path's
+    // own expiry. Clearing it on every grab would silently drop a tap the user already gave.
     // The window title stays on the base action: an idle bit borrowing the stage
     // is not something the user asked for and should not rename the pet.
     applySheet(sheet);
@@ -1116,7 +1199,7 @@ void Pet::applySheet(const SpriteSheet& sheet)
     update();
 }
 
-void Pet::playOverride(const QString& file, bool loopUntilStopped)
+void Pet::playOverride(const QString& file, bool loopUntilStopped, const override_policy::OverridePolicy& policy)
 {
     if (file.isEmpty() || !library_ || !playing_) {
         return;
@@ -1124,9 +1207,13 @@ void Pet::playOverride(const QString& file, bool loopUntilStopped)
     if (file == sheet_.action().file) {
         return;
     }
+    // The policy travels with the request, not with the sheet: onTick() reads it when it
+    // decides whether this override may be cut, and §4.4 makes that answer depend on who
+    // grabbed the stage. Assigning it here means every grab site states its own terms --
+    // including the ones that go through the default argument.
+    curOverride_ = policy;
     requestSheet(file, loopUntilStopped ? Wanted::OverrideLoop : Wanted::OverrideOnce, loopUntilStopped);
 }
-
 
 void Pet::endOverride()
 {
@@ -1143,11 +1230,35 @@ void Pet::endOverride()
         wantedMode_ = Wanted::None;
         wantedLoops_ = false;
     }
+    // A parked reaction survives this call: it was parked because the stage was busy,
+    // and the stage stops being busy right here. §4.5 -- the request is deferred, not
+    // dropped -- so it is taken out of the slot whether or not there was an override to
+    // hand back.
+    const bool parkedArmed = pendingGestureArmed_;
+    const QString parkedFile = pendingGestureFile_;
+    pendingGestureArmed_ = false;
+    pendingGestureFile_.clear();
+    // The level goes back to Ambient -- the one value that preempts nothing -- because the
+    // request it described has just been served or discarded. Leaving a stale Reactive here
+    // would make onTick() treat every later ambient show as interruptible by a gesture that
+    // already happened.
+    pendingGestureLevel_ = override_policy::Level::Ambient;
     if (overrideFile_.isEmpty()) {
+        if (parkedArmed && !parkedFile.isEmpty()) {
+            playOverride(parkedFile, false, override_policy::OverridePolicy::reactive());
+        }
         return;
     }
     // Handing back does not wait on a decode: the base is pinned in the cache.
     requestSheet(baseFile_, Wanted::HandBack);
+    // The hand-back is synchronous when the base is cached, which it is, so the reaction
+    // issued after it takes the stage as the next override and no idle frame flashes.
+    if (parkedArmed && !parkedFile.isEmpty()) {
+        qInfo().noquote() << QStringLiteral("补播挂起的手势反应：%1").arg(parkedFile);
+        playOverride(parkedFile, false, override_policy::OverridePolicy::reactive());
+    }
+    // The stage is free again, so the next gesture is judged on its own terms.
+    curOverride_ = override_policy::OverridePolicy::reactive();
 }
 
 
@@ -1229,14 +1340,38 @@ void Pet::onTick()
         return;
     }
     const int next = (frame_ + 1) % count;
+    // Feed the classifier on its own clock domain: this is the only place a Hold can be
+    // noticed while the hand stays still, because nothing else runs between presses. The
+    // edge it reports is not logged here -- §4.1 gives the reaction on release, when it is
+    // known whether the hand meant "pick me up" or "just resting".
+    if (gestureClock_.isValid()) {
+        classifier_.tick(gestureClock_.elapsed());
+    }
     // A one-shot behaviour bit gives the stage back after exactly one loop. The base action,
     // the drag reaction and a looping gait (overrideLoops_) keep going instead: a stroll trip is
     // a distance, so the frame counter is free to wrap as many times as the stride needs and the
     // wrap must never end the walk. The dash row is deliberately single-round, so for it this
     // seam is the expected hand-back and its budget is short enough to be spent inside one cycle.
-    if (next == 0 && !overrideFile_.isEmpty() && !overrideLoops_) {
-        endOverride();
-        return;
+    //
+    // A full round is no longer the only way out (§4.4). An override that has been on stage
+    // past its own minHold and is not flagged as un-yielding hands back early when something
+    // higher priority is waiting, which is what stops a 10-second ambient bit from swallowing
+    // a tap. pendingGestureLevel_ is reset to Ambient -- the one level that preempts nothing --
+    // every time the park slot is drained in endOverride(), so with no interaction waiting the
+    // row still plays its whole round.
+    if (!overrideFile_.isEmpty() && !overrideLoops_) {
+        const bool fullRound = (next == 0);
+        const qint64 heldMs = overrideClock_.isValid() ? overrideClock_.elapsed() : 0;
+        if (curOverride_.shouldHandOff(heldMs, pendingGestureLevel_, fullRound)) {
+            if (!fullRound) {
+                qInfo().noquote() << QStringLiteral("截断临时动作（已播 %1 ms，门槛 %2 ms）：%3")
+                                         .arg(heldMs)
+                                         .arg(curOverride_.minHoldMs)
+                                         .arg(overrideFile_);
+            }
+            endOverride();
+            return;
+        }
     }
     frame_ = next;
     update();
@@ -1368,18 +1503,32 @@ void Pet::mousePressEvent(QMouseEvent* event)
     if (event->button() == Qt::LeftButton) {
         // Grabbing a pet that is still flying cancels the throw; it is not a
         // settle, so the spot is not written and the animation is not handed
-        // back yet -- the new drag's override takes over a few lines below.
+        // back yet -- the drag loop is armed later, at the Drag boundary in
+        // mouseMoveEvent, and only if the hand actually travels far enough.
         stopFling(false);
         // Grabbing the pet cancels a walk in progress: a walk that keeps translating
         // under the user's cursor would fight the drag.
         stopWalk();
+        // The classifier runs on its own monotonic clock, armed once for the life of the
+        // window (see the constructor) so the hold deadline, the double-tap interval and the
+        // 1.5 s rub window all share a zero that never jumps. Re-arming it here would look
+        // harmless and would not be: the pending double-tap window is stored as an elapsed
+        // value, so restarting the clock at the second press would make the interval negative
+        // and turn every later gesture into a double tap.
+        const qint64 nowMs = gestureClock_.isValid() ? gestureClock_.elapsed() : 0;
+        // §4.1: a press plays nothing. The drag reaction used to be grabbed right here,
+        // which is why every single click flashed the "being dragged" sheet; it now waits
+        // behind the 6 px boundary in mouseMoveEvent(), so a tap stays a tap. The call is
+        // still made on press because that is where the origin and the deadline live.
+        classifier_.press(gesturePoint(event->localPos()), nowMs);
         dragging_ = true;
+        dragOverrideStarted_ = false;
         dragOffset_ = event->globalPosition().toPoint() - frameGeometry().topLeft();
         setCursor(Qt::ClosedHandCursor);
-        // The manifest ships a dedicated "being dragged" reaction; loop it while
-        // the button is held and hand back to the base on release.
-        playOverride(dragFile_, true);
         restartIdleCountdown();
+        // Self-motion is not a caress: while the window chases the cursor the sprite slides
+        // under it, and the hover stream would read that as a back-and-forth over the head.
+        setHoverTrackingEnabled(false);
         // Start the speed window from scratch: a sample from the previous drag
         // would leak into this one's release velocity.
         dragClock_.start();
@@ -1393,11 +1542,38 @@ void Pet::mousePressEvent(QMouseEvent* event)
 
 void Pet::mouseMoveEvent(QMouseEvent* event)
 {
+    const qint64 nowMs = gestureClock_.isValid() ? gestureClock_.elapsed() : 0;
     if (dragging_ && (event->buttons() & Qt::LeftButton)) {
         move(event->globalPosition().toPoint() - dragOffset_);
         noteDragSample(event->globalPosition().toPoint());
+        // Crossing 6 px is the only thing that promotes a press into a drag (§4.1), and the
+        // classifier reports that edge once, so the reaction is grabbed exactly per gesture
+        // instead of on every button-down.
+        if (!dragOverrideStarted_ &&
+            classifier_.move(gesturePoint(event->localPos()), nowMs) == gesture::Gesture::Drag) {
+            dragOverrideStarted_ = true;
+            qInfo().noquote() << QStringLiteral("手势：拖拽");
+            // The manifest ships a dedicated "being dragged" reaction; loop it while the
+            // button is held and hand back to the base on release. P4: with the hand still on
+            // it the pet is not free to give the stage up, so no ambient bit may cut it.
+            playOverride(dragFile_, true, override_policy::OverridePolicy::physical());
+        }
         event->accept();
         return;
+    }
+    // Hover is a gesture source and nothing else (§4.3): entering the sprite plays no sheet
+    // and starts no timer, it only feeds the head-rub detector. Deciding whether the track was
+    // a rub -- reversals, stroke length, the 1.5 s window -- is the classifier's job; this
+    // side only says which third of the visible sprite the cursor was over.
+    if (hoverTrackingEnabled_) {
+        const QRect sprite = visibleSpriteRect();
+        const bool inHeadZone =
+            gesture::isHeadZoneY(qint64(std::llround(event->position().y())), qint64(sprite.top()),
+                                 qint64(sprite.height()));
+        if (classifier_.hoverMove(gesturePoint(event->position()), nowMs,
+                                  inHeadZone) == gesture::Gesture::Pat) {
+            onPat();
+        }
     }
     QWidget::mouseMoveEvent(event);
 }
@@ -1405,19 +1581,66 @@ void Pet::mouseMoveEvent(QMouseEvent* event)
 void Pet::mouseReleaseEvent(QMouseEvent* event)
 {
     if (event->button() == Qt::LeftButton) {
+        const qint64 nowMs = gestureClock_.isValid() ? gestureClock_.elapsed() : 0;
+        // One release, one verdict: the classifier grades the six gestures, and the window
+        // physics below stays the executor for the two that move the pet.
+        const gesture::Gesture result = classifier_.release(nowMs);
         dragging_ = false;
+        dragOverrideStarted_ = false;
         setCursor(Qt::OpenHandCursor);
-        // A release that still carries speed turns into a throw. The drag
-        // reaction then keeps the stage and the spot stays unsaved until the
-        // pet has actually settled -- see stopFling().
-        beginFling();
+        switch (result) {
+        case gesture::Gesture::Fling:
+            // A release that still carries speed turns into a throw -- but the throw itself
+            // is measured by the existing physics, which needs the samples to survive the
+            // 6 px boundary; the classifier's number is logged beside it as the cross-check.
+            qInfo().noquote()
+                << QStringLiteral("手势：抛掷（分类器 %1 px/s）").arg(classifier_.flingSpeedPxPerSec());
+            beginFling();
+            break;
+        case gesture::Gesture::Drag:
+            // Past 6 px but under the fling threshold: an ordinary drag handed back, and
+            // explicitly not a tap (§4.1). The spot is written by the tail below.
+            qInfo().noquote() << QStringLiteral("手势：拖拽（松手）");
+            break;
+        case gesture::Gesture::Hold:
+            // A still hand held past 500 ms means "pick me up". It is never speed measured --
+            // that would fling the pet the user was just holding -- and it is rewarded with a
+            // bounce instead of a silent hand-back (§4.1).
+            qInfo().noquote() << QStringLiteral("手势：长按");
+            serveGestureFile(QString::fromLatin1(kGestureHoldSheet));
+            break;
+        case gesture::Gesture::Tap:
+            noteAttentionTap();
+            qInfo().noquote()
+                << QStringLiteral("手势：轻点（好感计数 %1）").arg(attentionDebt_);
+            // §4.2: a light tap waves back. The curtsy is the anti-repeat alternative for the
+            // case where the wave is what is already on stage.
+            serveGestureFile(QString::fromLatin1(!overrideFile_.isEmpty() &&
+                                                         overrideFile_ == QString::fromLatin1(kGestureTapSheet)
+                                                     ? kGestureTapAltSheet
+                                                     : kGestureTapSheet));
+            break;
+        case gesture::Gesture::DoubleTap:
+            // §4.1 calls the second tap an upgrade rather than a wait, so whatever the first
+            // tap put on stage is dropped before the ticklish reaction takes it.
+            qInfo().noquote() << QStringLiteral("手势：双击");
+            endOverride();
+            serveGestureFile(QString::fromLatin1(kGestureDoubleTapSheet));
+            break;
+        default:
+            // None: a stray release with no gesture behind it. Nothing to react to, and the
+            // tail still has to run because the window was under the cursor either way.
+            break;
+        }
         if (!flinging_) {
-            // Let go of the drag reaction; the base action takes the stage back.
+            // Let go of the drag reaction; the base action takes the stage back. A reaction
+            // that had to wait for this loop to be let go is served from inside here.
             endOverride();
             restartIdleCountdown();
             // Only on release: saving per move event would hammer config.json
             // for a position that is still changing.
             saveState();
+            setHoverTrackingEnabled(true);
         }
         // The drag is the third entry on the §10.2 exception list. The grace window can run out
         // while the button is still held -- the timer then refuses to make the window
@@ -1427,6 +1650,94 @@ void Pet::mouseReleaseEvent(QMouseEvent* event)
         return;
     }
     QWidget::mouseReleaseEvent(event);
+}
+
+// The cursor leaving the sprite window ends any unfinished hover sequence. The window is
+// translucent, so this also fires when the pointer slides into a transparent corner -- the
+// exact moment a "rub" stops being a rub. Nothing is played on hover (§4.3), so there is no
+// sheet to undo here, only state.
+void Pet::leaveEvent(QEvent* event)
+{
+    classifier_.reset();
+    QWidget::leaveEvent(event);
+}
+
+// The single monotonic zero for every classifier window: the hold deadline, the double-tap
+// interval and the 1.5 s rub window are all differences of this clock. Called once from the
+// constructor and never again -- restarting it mid-life would invalidate a stored window. It is
+// the only clock the classifier ever sees: the click-through grace window and the decode
+// blacklist read QDateTime::currentMSecsSinceEpoch(), and feeding a wall clock into a hold timer
+// means a clock adjustment teleports the pet's interaction state.
+void Pet::armGestureClock()
+{
+    gestureClock_.restart();
+}
+
+// Hover tracking is not a permanent subscription. A walking or thrown pet crosses the user's
+// cursor many times a second, and a rub detector cannot tell that from a hand moving back and
+// forth over its head, so only a parked pet listens. Qt needs both flags for the stream to
+// arrive at all: setMouseTracking for button-less moves, WA_Hover for enter/leave events.
+void Pet::setHoverTrackingEnabled(bool enabled)
+{
+    hoverTrackingEnabled_ = enabled;
+    setMouseTracking(enabled);
+    setAttribute(Qt::WA_Hover, enabled);
+}
+
+// §4.2 attention ledger, recorded on this side of the seam: a tap is one unit of "I am asking
+// you for something" and it decays one unit per interval on a self-rearming single-shot. Only
+// the count and the friendly tier live here -- the impatient and angry tiers and their cooldown
+// are the emotion work of stage 7 (§10.7), so the ledger is honest now without gating anything.
+void Pet::noteAttentionTap()
+{
+    ++attentionDebt_;
+    restartAttentionDecay();
+}
+
+void Pet::restartAttentionDecay()
+{
+    attentionDecayMs_ = kAttentionDecayMs;
+    if (attentionDecayTimer_) {
+        attentionDecayTimer_->start(int(kAttentionDecayMs));
+    }
+}
+
+// The reaction a gesture asked for still has to get past whoever holds the stage. §4.5 is
+// explicit that a lower-priority request is not dropped when it cannot interrupt -- it is
+// parked, and endOverride() plays it the moment the stage frees up. Parking is also what keeps
+// a tap honest during a throw: the pet is mid-flight, not ignoring the user.
+void Pet::serveGestureFile(const QString& file)
+{
+    if (file.isEmpty()) {
+        return;
+    }
+    const bool stageBusy =
+        !overrideFile_.isEmpty() || wantedMode_ == Wanted::OverrideOnce || wantedMode_ == Wanted::OverrideLoop;
+    const qint64 heldMs = overrideClock_.isValid() ? overrideClock_.elapsed() : 0;
+    if (stageBusy && !curOverride_.mayTruncateNow(heldMs, override_policy::Level::Reactive)) {
+        pendingGestureArmed_ = true;
+        pendingGestureFile_ = file;
+        pendingGestureLevel_ = override_policy::Level::Reactive;
+        qInfo().noquote() << QStringLiteral("手势反应挂起（临时动作 %1 尚未越过门槛）：%2")
+                                 .arg(overrideFile_, file);
+        return;
+    }
+    playOverride(file, false, override_policy::OverridePolicy::reactive());
+}
+
+// §10.1 offers the rub two reactions, and alternating them is what keeps a second rub in a row
+// from looking like a frozen frame.
+void Pet::onPat()
+{
+    int index = patReaction_ % kGesturePatSheetCount;
+    // The counter advances up front: serveGestureFile() may park this one, and the next rub
+    // still deserves the other sheet rather than the same parked candidate twice.
+    ++patReaction_;
+    if (!overrideFile_.isEmpty() && overrideFile_ == QString::fromLatin1(kGesturePatSheets[index])) {
+        index = (index + 1) % kGesturePatSheetCount;
+    }
+    qInfo().noquote() << QStringLiteral("手势：摸头");
+    serveGestureFile(QString::fromLatin1(kGesturePatSheets[index]));
 }
 
 void Pet::noteDragSample(const QPoint& globalPos)
@@ -1463,6 +1774,10 @@ void Pet::beginFling()
     }
     flingVelocity_ = velocity;
     flinging_ = true;
+    // Same reason as armWalk(): the pet is the thing moving across the cursor now, and a
+    // bounce off a screen edge would look like a reversal to the Pat detector. stopFling()
+    // hands hover back once it is parked again.
+    setHoverTrackingEnabled(false);
     flingClock_.start();
     flingLastMs_ = 0;
     flingTimer_->start(kFlingTickMs);
@@ -1477,6 +1792,9 @@ void Pet::stopFling(bool settle)
     flingTimer_->stop();
     flingVelocity_ = QPointF();
     dragSamples_.clear();
+    // Parked again, so the head is open for business. When this call comes from a fresh press
+    // the handler turns hover straight back off again before it returns, so ordering is safe.
+    setHoverTrackingEnabled(true);
     if (settle) {
         // The throw is over: give the animation back and persist the resting spot.
         endOverride();

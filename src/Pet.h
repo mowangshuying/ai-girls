@@ -13,6 +13,8 @@
 
 #include "behaviour/ClickThrough.h"
 #include "behaviour/DecodeBlacklist.h"
+#include "behaviour/GestureClassifier.h"
+#include "behaviour/OverridePolicy.h"
 #include "SpriteSheet.h"
 
 class ActionLibrary;
@@ -153,6 +155,12 @@ protected:
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
+    // Hover is only a gesture source here (docs/ai娘设计.md §10.1). The window is
+    // WA_TranslucentBackground, so Qt delivers hover against the opaque bounds and
+    // leaveEvent fires when the cursor slides into a transparent corner -- which is
+    // exactly when an unfinished hover sequence must be dropped. §4.3 deliberately plays
+    // nothing on hover-enter, so there is no sheet to undo here, only state.
+    void leaveEvent(QEvent* event) override;
     // The wheel adjusts the size across the 大小 ladder (docs/ai娘设计.md §10.3). It used to be
     // the one input surface with no binding at all.
     void wheelEvent(QWheelEvent* event) override;
@@ -198,8 +206,40 @@ private:
     // Behaviour layers. The base action loops forever; an override (the drag
     // reaction or a random idle bit) plays on top of it and then hands back.
     // Precedence: explicit user choice > drag > seasonal/idle.
-    void playOverride(const QString& file, bool loopUntilStopped);
+    //
+    // The policy is stated at the grab site rather than inferred downstream, because §4.4 makes
+    // the hand-back decision depend on it: a drag loop is P4 and never yields, an ambient
+    // performance is P1 and may be cut once it has had its minHold, a gesture reaction is P3.
+    // The default is the reactive row, which is what every gesture reaction asks for.
+    void playOverride(const QString& file, bool loopUntilStopped,
+                     const override_policy::OverridePolicy& policy = override_policy::OverridePolicy::reactive());
     void endOverride();
+    // Gesture routing (docs/ai娘设计.md §4.1 / §10.1). armGestureClock() starts gestureClock_,
+    // the ONLY clock the classifier ever sees: a monotonic millisecond reading, never the wall
+    // clock click-through and the decode blacklist use. It is armed once from the constructor and
+    // never re-armed, because the classifier stores its open windows (the double-tap interval) as
+    // elapsed values and moving the zero underneath them makes a stale window look brand new. The
+    // two domains must not be cross-fed -- a wall-clock jump would teleport a hold past its 500 ms
+    // deadline or freeze a double-tap window shut, and nothing about that is visible in the
+    // picture. Each handler reads the elapsed value once and passes it to the classifier, which
+    // returns a gesture; the release handler dispatches that result directly, because every §4.2
+    // reaction it can ask for is one serveGestureFile() call. A gesture that arrives while a
+    // non-yielding override owns the stage (§4.5) is parked as pendingGesture* instead of being
+    // dropped, and served the moment the stage is free.
+    void armGestureClock();
+    // A finished 摸头 sequence (§10.1): picks one of the two documented reactions so a long
+    // rub does not repeat the same sheet twice in a row.
+    void onPat();
+    void serveGestureFile(const QString& file);
+    // §4.2 attention ledger, Pet-side slice only: taps accumulate, decay every
+    // attentionDecayMs_ and are read by the friendly tier. The impatient/angry tiers and the
+    // 20 s cooldown belong to 阶段 7 (§10.7), so nothing here gates playback yet.
+    void noteAttentionTap();
+    void restartAttentionDecay();
+    // Hover tracking is a gesture input, not a permanent subscription: while the pet walks or
+    // is thrown its own motion crosses the cursor many times per second, which a Pat detector
+    // cannot tell from a hand rubbing its head. Only a parked pet listens.
+    void setHoverTrackingEnabled(bool enabled);
     void applySheet(const SpriteSheet& sheet);
     void collectBehaviourActions();
     void restartIdleCountdown();
@@ -299,6 +339,41 @@ private:
     QString baseFile_;
     QString overrideFile_;
     bool overrideLoops_ = false;
+    // ---- 阶段 4 wiring: gesture grading (§4.1 / §10.1) + truncatable override (§4.4) ----
+    // classifier_ is pure logic: raw events in, one Gesture out, no timer and no clock of its
+    // own. gestureClock_ (monotonic, armed once in the constructor) is the only thing it is fed --
+    // one reading per event, reused across the whole handler, so a stalled GUI thread inflates a
+    // duration but can never make a wall-clock jump do it.
+    gesture::GestureClassifier classifier_;
+    QElapsedTimer gestureClock_;
+    // curOverride_ is the §4.4 row for whatever currently owns the stage; pendingGestureLevel_
+    // is the priority of the request waiting behind it. onTick() asks only
+    // curOverride_.shouldHandOff(held, pending, fullRound), so the truncation rule lives in one
+    // place and is the same expression the override suite pins.
+    override_policy::OverridePolicy curOverride_;
+    override_policy::Level pendingGestureLevel_ = override_policy::Level::Reactive;
+    bool pendingGestureArmed_ = false;
+    QString pendingGestureFile_;
+    // Whether the press in progress already reached the drag loop. §4.1: a press plays nothing,
+    // so the grab reaction may only start once the cursor moved 6 px. Without this flag a plain
+    // click would arm a looping override that no release path could ever hand back.
+    bool dragOverrideStarted_ = false;
+    // §4.2 attention ledger, Pet-side slice: attentionDebt_ is the tap count and
+    // attentionDecayMs_ the interval between two -1 steps (0 = no timer armed, the settled
+    // state). It lives here rather than in the classifier because the debt is a mood, not a
+    // gesture. Only the friendly tier is wired; the tiers above it are 阶段 7 (§10.7).
+    int attentionDebt_ = 0;
+    qint64 attentionDecayMs_ = 0;
+    QTimer* attentionDecayTimer_ = nullptr;
+    // Alternates the two §10.1 rub reactions so repeated pets are not the same sheet forever.
+    int patReaction_ = 0;
+    // How long the override currently on stage has held the stage, in the SAME monotonic domain as
+    // gestureClock_. §4.4's heldEnough() term needs an elapsed time; without this the truncation
+    // gate could only ever compare against zero.
+    QElapsedTimer overrideClock_;
+    // Mirror of the hover subscription, so mouseMoveEvent() can tell a real hover from a stray
+    // move while the pet is self-translating (see setHoverTrackingEnabled()).
+    bool hoverTrackingEnabled_ = false;
     // Decoded sheets cost about 26 MB each, so the cache is tiny and pins the two
     // files the behaviour layers actually bounce between. QImage is implicitly
     // shared, so handing a sheet out of the hash does not copy the pixels.
