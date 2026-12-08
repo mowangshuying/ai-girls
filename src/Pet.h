@@ -11,6 +11,7 @@
 #include <QVector>
 #include <QWidget>
 
+#include "behaviour/ClickThrough.h"
 #include "behaviour/DecodeBlacklist.h"
 #include "SpriteSheet.h"
 
@@ -152,9 +153,15 @@ protected:
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
+    // The wheel adjusts the size across the 大小 ladder (docs/ai娘设计.md §10.3). It used to be
+    // the one input surface with no binding at all.
+    void wheelEvent(QWheelEvent* event) override;
     void contextMenuEvent(QContextMenuEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
+    // Catches QEvent::Hide on the two popups (tray menu, head buttons) so the click-through
+    // suspension lifts exactly when they are gone. Qt 6.9 has no QWidget::hidden signal.
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private slots:
     void onTick();
@@ -166,9 +173,24 @@ private slots:
     // Loads another action from the library; keeps the current one on failure.
     void switchAction(const QString& key);
     void setTopmost(bool topmost);
+    // Click-through toggle (docs/ai娘设计.md §10.2). Orthogonal to setTopmost(): this decides
+    // whether a click lands on the pet or passes to the window under it.
+    void setClickThrough(bool enabled);
 
 private:
     void setPlaying(bool playing);
+    // Composes the window flags from topmost_ and clickThroughApplied_ and re-applies them.
+    // Changing the flags of a visible window destroys and recreates its native handle, so the
+    // show() has to follow; both toggles go through here or they drift apart.
+    void rebuildWindowFlags();
+    // Re-derives whether the window must be transparent right now (grace elapsed, exception
+    // list clear) and rebuilds the flags only when that answer actually moved. `reason` is the
+    // Chinese log suffix naming what asked.
+    void applyClickThrough(const QString& reason);
+    // The §10.2 exception list: an interactive surface of the pet is on screen, or a drag is
+    // still held, so the window may not stop receiving input. Pet's own state only -- nothing
+    // here looks at global input (§13.1).
+    bool isClickThroughSuspended() const;
     // Builds the FluentUI menu once, then only refreshes its state markers.
     FluPMenu* ensureMenu();
     void refreshChecks();
@@ -246,6 +268,15 @@ private:
     bool playing_ = true;
     bool dragging_ = false;
     bool topmost_ = true;
+    // Click-through (docs/ai娘设计.md §10.2). clickThrough_ holds the user's preference plus the
+    // instant it was granted, which is what the pure grace-window predicate reads; `applied`
+    // records whether Qt::WindowTransparentForInput is in the flags right now, so
+    // applyClickThrough() can tell a real change from a no-op instead of rebuilding the handle
+    // on every exception-list transition. The timer is the pet's own: it is armed on enable and
+    // nothing here polls global input state (§13.1).
+    clickthrough::ClickThrough clickThrough_;
+    bool clickThroughApplied_ = false;
+    QTimer* clickThroughTimer_ = nullptr;
     QPoint dragOffset_;
 
     // Fling plumbing. The drag records where the cursor was over the last
@@ -345,6 +376,7 @@ private:
     FluPMenu* menu_ = nullptr;
     FluAction* playToggle_ = nullptr;
     FluAction* topmostToggle_ = nullptr;
+    FluAction* clickThroughToggle_ = nullptr;
     FluAction* quitAction_ = nullptr;
     QVector<FluAction*> sizeItems_;
     QVector<qreal> sizeValues_;

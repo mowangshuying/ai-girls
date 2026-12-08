@@ -18,6 +18,7 @@
 #include <QToolTip>
 #include <QTextStream>
 #include <QTimer>
+#include <QWheelEvent>
 
 #include <algorithm>
 #include <cmath>
@@ -31,6 +32,7 @@
 #include "FluThemeUtils.h"
 #include "HeadMenu.h"
 #include "AiGirls.h"
+#include "behaviour/ScrollScale.h"
 
 namespace {
 
@@ -286,8 +288,10 @@ Pet::Pet(const SpriteSheet& sheet, const ActionLibrary* library, qreal displaySc
       displayScale_(std::clamp(displayScale, 0.05, 2.0)), menuMaxRows_(menuMaxRows)
 {
     // A desktop pet has no title bar, stays above normal windows and does not
-    // claim a task bar entry (Qt::Tool).
-    setWindowFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
+    // claim a task bar entry (Qt::Tool). Composed by rebuildWindowFlags() so the topmost and
+    // click-through flags have exactly one source of truth; at this point topmost_ is on and
+    // nothing is transparent, which is the same set the literal flags used to give.
+    rebuildWindowFlags();
     // Only the character pixels are opaque; the rest of the window must stay clear.
     setAttribute(Qt::WA_TranslucentBackground);
     setFocusPolicy(Qt::StrongFocus);
@@ -302,6 +306,16 @@ Pet::Pet(const SpriteSheet& sheet, const ActionLibrary* library, qreal displaySc
     flingTimer_ = new QTimer(this);
     flingTimer_->setTimerType(Qt::PreciseTimer);
     connect(flingTimer_, &QTimer::timeout, this, &Pet::onFlingTick);
+
+    // The click-through grace window (§10.2). One-shot, armed only while the user has the
+    // toggle on: when it fires the pet stops receiving input for real, unless an exception
+    // list entry is up. This is the pet's own clock -- the design's earlier "hold a key to be
+    // clickable again" path is forbidden by §13.1, and a transparent window could not see the
+    // key press anyway.
+    clickThroughTimer_ = new QTimer(this);
+    clickThroughTimer_->setSingleShot(true);
+    connect(clickThroughTimer_, &QTimer::timeout, this,
+            [this] { applyClickThrough(QStringLiteral("宽限窗结束")); });
 
     sizeValues_ = {0.20, 0.26, 0.32, 0.42, 0.55};
 
@@ -412,6 +426,16 @@ void Pet::restoreState()
         setTopmost(topmost);
     }
 
+    // Click-through is a preference, so it comes back on. The grace window deliberately does
+    // NOT: the deadline is transient state, so a restored "on" re-arms the full 15 s from this
+    // instant. The pet is therefore clickable right after a launch and goes transparent 15 s
+    // later, which is the safe direction -- a pet that is unclickable the moment it appears has
+    // no way to be interacted with until the tray is opened.
+    const bool through = appConfig::clickThrough(false);
+    if (through != clickThrough_.isRequested()) {
+        setClickThrough(through);
+    }
+
     const QPoint saved = appConfig::windowPos();
     if (!saved.isNull() && reachableOnSomeScreen(saved, size())) {
         move(saved);
@@ -427,6 +451,9 @@ void Pet::saveState() const
     appConfig::setWindowPos(pos());
     appConfig::setDisplayScale(displayScale_);
     appConfig::setTopmost(topmost_);
+    // Re-persisted as it stands: saveState() never decides this, only the toggle does (§13.1
+    // lists the click-through switch among the settings autonomous behaviour may not touch).
+    appConfig::setClickThrough(clickThrough_.isRequested());
 }
 
 QIcon Pet::trayIconFor(const SpriteSheet& sheet)
@@ -461,6 +488,12 @@ HeadMenu* Pet::ensureHeadMenu()
         return headMenu_;
     }
     headMenu_ = new HeadMenu(this);
+    // The round buttons are a Qt::Popup of their own and the second entry on the §10.2 exception
+    // list: the pet has to stay clickable while they are up and may go transparent again once
+    // they are dismissed. The click that dismisses the popup is consumed by it, so the Hide
+    // event below is the only notice the pet gets. (Qt 6.9 has no QWidget::hidden signal; the
+    // event filter sees Hide with isVisible() already false, unlike QMenu::aboutToHide.)
+    headMenu_->installEventFilter(this);
     // 对话 is a placeholder until the chat feature exists: the button is part
     // of the interaction shape the user asked for, and clicking it says so
     // instead of silently doing nothing.
@@ -1386,6 +1419,10 @@ void Pet::mouseReleaseEvent(QMouseEvent* event)
             // for a position that is still changing.
             saveState();
         }
+        // The drag is the third entry on the §10.2 exception list. The grace window can run out
+        // while the button is still held -- the timer then refuses to make the window
+        // transparent -- so the question has to be asked again the moment it is let go.
+        applyClickThrough(QStringLiteral("拖拽结束"));
         event->accept();
         return;
     }
@@ -1528,6 +1565,12 @@ FluPMenu* Pet::ensureMenu()
     // once it goes away. aboutToHide() also covers the dismissal paths that do not
     // come back through the blocking exec().
     connect(menu_, &QMenu::aboutToHide, this, &Pet::raise);
+    // The menu is on the §10.2 exception list: while it is open the window must keep receiving
+    // input, and it may go transparent again once the menu is gone. The QEvent::Hide filter (see
+    // Pet::eventFilter) is used, not QMenu::aboutToHide, because isVisible() is still true there,
+    // which is precisely what isClickThroughSuspended() asks. Hide also covers the dismissals
+    // that never come back through the blocking exec().
+    menu_->installEventFilter(this);
 
     // Play / pause. The glyph doubles as the state indicator, because FluPMenuStyle
     // draws no check indicator.
@@ -1621,6 +1664,16 @@ FluPMenu* Pet::ensureMenu()
     menu_->addAction(topmostToggle_);
     connect(topmostToggle_, &QAction::triggered, this, [this] { setTopmost(!topmost_); });
 
+    // Click-through, right beside 始终置顶 and deliberately independent of it: that one decides
+    // whether the pet covers the window below, this one decides whether a click reaches it. The
+    // FluAction ctor gives the row a glyph, so the icon column stays pinned without a separate
+    // placeholder (same reason 始终置顶 needs none), and the glyph is the state indicator because
+    // FluPMenuStyle draws no check indicator at all.
+    clickThroughToggle_ = new FluAction(FluAwesomeType::Click, QStringLiteral("点击穿透"), menu_);
+    menu_->addAction(clickThroughToggle_);
+    connect(clickThroughToggle_, &QAction::triggered, this,
+            [this] { setClickThrough(!clickThrough_.isRequested()); });
+
     menu_->addSeparator();
 
     quitAction_ = new FluAction(balancedGlyphIcon(FluAwesomeType::ChromeClose, menu_->getMenuItemIconWH()),
@@ -1648,6 +1701,14 @@ void Pet::refreshChecks()
     }
     if (topmostToggle_) {
         topmostToggle_->setAwesomeType(topmost_ ? FluAwesomeType::PinnedFill : FluAwesomeType::Pin);
+    }
+    if (clickThroughToggle_) {
+        // Glyph as the state indicator, like the toggle above it. TouchPointer reads as "the
+        // pointer carries on through to what is under the pet", Click as "the pet takes it".
+        // isRequested() and not the transient applied flag: the menu marks what the user chose,
+        // not whether the grace window happens to be open at this instant.
+        clickThroughToggle_->setAwesomeType(clickThrough_.isRequested() ? FluAwesomeType::TouchPointer
+                                                                       : FluAwesomeType::Click);
     }
     for (FluAction* item : sizeItems_) {
         setMenuMark(item, qFuzzyCompare(item->data().toDouble(), displayScale_), placeholder);
@@ -1691,15 +1752,32 @@ void Pet::closeEvent(QCloseEvent* event)
     qApp->quit();
 }
 
-void Pet::setTopmost(bool topmost)
+// Qt 6.9 has no QWidget::hidden signal, so the two popups (tray menu, head buttons) report
+// their dismissal through this filter instead. QEvent::Hide is dispatched after isVisible()
+// has already turned false, which is the state applyClickThrough() re-evaluates.
+bool Pet::eventFilter(QObject* watched, QEvent* event)
 {
-    if (topmost_ == topmost) {
-        return;
+    if (event->type() == QEvent::Hide) {
+        if (watched == menu_) {
+            applyClickThrough(QStringLiteral("菜单关闭"));
+        } else if (watched == headMenu_) {
+            applyClickThrough(QStringLiteral("头顶按钮关闭"));
+        }
     }
-    topmost_ = topmost;
+    return QWidget::eventFilter(watched, event);
+}
+
+// The one place the sprite window's flags are composed. Both toggles rebuild through here
+// because the flag set is shared state: setWindowFlags() with a partially composed set would
+// silently drop the other toggle.
+void Pet::rebuildWindowFlags()
+{
     Qt::WindowFlags flags = Qt::FramelessWindowHint | Qt::Tool;
     if (topmost_) {
         flags |= Qt::WindowStaysOnTopHint;
+    }
+    if (clickThroughApplied_) {
+        flags |= Qt::WindowTransparentForInput;
     }
     // Changing the flags of a visible window destroys and recreates its handle,
     // so the window has to be shown again for the new flags to take effect.
@@ -1709,9 +1787,98 @@ void Pet::setTopmost(bool topmost)
     if (wasVisible) {
         show();
     }
-    // The glyph is the only state indicator this menu has.
-    refreshChecks();    saveState();
+}
 
+void Pet::setTopmost(bool topmost)
+{
+    if (topmost_ == topmost) {
+        return;
+    }
+    topmost_ = topmost;
+    rebuildWindowFlags();
+    // The glyph is the only state indicator this menu has.
+    refreshChecks();
+    saveState();
+}
+
+// The §10.2 exception list, stated once. A transparent window cannot be operated at all, so
+// every one of the pet's own surfaces has to be able to take clicks: the tray/context menu (one
+// FluPMenu instance, shared with --menu-shot and --menu-tree), the head buttons, and a drag
+// that is still held. All of it is the pet's own state -- no global input query anywhere, which
+// is what §13.1 requires.
+bool Pet::isClickThroughSuspended() const
+{
+    return dragging_ || (menu_ && menu_->isVisible()) || (headMenu_ && headMenu_->isVisible());
+}
+
+// Re-derives the effective answer and rebuilds the window only when it moved. Called from the
+// grace timer, from both popup dismissal paths, from the drag release and from the toggle.
+void Pet::applyClickThrough(const QString& reason)
+{
+    const bool wantTransparent =
+        clickThrough_.isTransparentAt(QDateTime::currentMSecsSinceEpoch()) && !isClickThroughSuspended();
+    if (wantTransparent == clickThroughApplied_) {
+        return;
+    }
+    clickThroughApplied_ = wantTransparent;
+    rebuildWindowFlags();
+    qInfo().noquote() << QStringLiteral("点击穿透：%1（%2）")
+                             .arg(wantTransparent ? QStringLiteral("点击落到下层窗口") : QStringLiteral("宠物恢复接收点击"),
+                                  reason);
+}
+
+// The tray toggle. Turning it on arms the grace window; turning it off restores clickability at
+// once, which is the recovery path the design keeps for after the window goes transparent.
+void Pet::setClickThrough(bool enabled)
+{
+    if (clickThrough_.isRequested() == enabled) {
+        return;
+    }
+    if (enabled) {
+        clickThrough_.enable(QDateTime::currentMSecsSinceEpoch());
+        if (clickThroughTimer_) {
+            clickThroughTimer_->start(int(clickthrough::kClickThroughGraceMs));
+        }
+        qInfo().noquote()
+            << QStringLiteral("点击穿透已开启：%1 秒宽限窗内仍可点它，超时后点击落到下层窗口。")
+                   .arg(int(clickthrough::kClickThroughGraceMs / 1000));
+    } else {
+        if (clickThroughTimer_) {
+            clickThroughTimer_->stop();
+        }
+        clickThrough_.disable();
+        qInfo().noquote() << QStringLiteral("点击穿透已关闭：宠物立刻恢复接收点击。");
+    }
+    applyClickThrough(QStringLiteral("切换开关"));
+    refreshChecks();
+    saveState();
+}
+
+// §10.3: the wheel had no binding at all before this. Up zooms in, down zooms out, one rung of
+// the 大小 ladder per notch, clamped at both ends instead of wrapping. setDisplayScale() is the
+// existing bottom-edge-anchored path, so the feet stay put and its refreshChecks() call is what
+// keeps the menu's CheckMark in sync with the wheel -- no second marking code here. No emotion
+// animation: resizing is a tool operation, not a social one (§10.3).
+void Pet::wheelEvent(QWheelEvent* event)
+{
+    const int delta = event->angleDelta().y();
+    if (delta == 0 || sizeValues_.isEmpty()) {
+        // A horizontal-only wheel (and an empty ladder) must not resize anything.
+        QWidget::wheelEvent(event);
+        return;
+    }
+    const int current = scrollscale::nearestRung(sizeValues_, displayScale_);
+    const int next = scrollscale::stepRung(current, delta, int(sizeValues_.size()));
+    // Accept the event either way: at the top or bottom rung the pet swallows the scroll rather
+    // than passing it on or looping back to the other end.
+    event->accept();
+    if (next < 0 || next == current) {
+        return;
+    }
+    setDisplayScale(sizeValues_.at(next));
+    qInfo().noquote() << QStringLiteral("滚轮调整大小：%1%").arg(int(qRound(sizeValues_.at(next) * 100.0)));
+    // Touching the pet pushes the idle bit back, as every other interaction path already does.
+    restartIdleCountdown();
 }
 
 bool Pet::captureHeadMenuTo(const QString& path)

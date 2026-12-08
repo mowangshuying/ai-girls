@@ -1,7 +1,7 @@
 // tst_blacklist -- decode-failure blacklist (design doc section 10.9, acceptance row 12.3).
 //
-// This file is deliberately ASCII-only: the app target compiles with /utf-8, but the test
-// target is configured elsewhere, and a suite should not depend on a flag it cannot see.
+// This file is deliberately ASCII-only: the ai-girls-tests target does set /utf-8 per
+// target, but a suite that needs no non-ASCII literal should still not depend on it.
 //
 // The blacklist is the third exclusion in the idle and walk draws, and its whole promise
 // is a time window: a sheet that failed to decode stays out of the draw for 10 minutes
@@ -20,8 +20,8 @@
 // - pathological clocks: an empty container, an unknown file, an empty file name, a
 //   clock stepping backwards and INT64_MAX.
 //
-// ASCII-only on purpose: this suite is compiled by a Qt6::Core-only target whose
-// /utf-8 setting is not owned here, and the assertions are developer-facing.
+// ASCII-only on purpose: the assertions are developer-facing, and staying ASCII keeps
+// them independent of the /utf-8 flag (which ai-girls-tests does set per target).
 
 #include "TestHarness.h"
 

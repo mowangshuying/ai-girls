@@ -34,6 +34,14 @@ void setDisplayScale(qreal scale);
 bool topmost(bool fallback);
 void setTopmost(bool value);
 
+// Whether the user wants clicks to pass through the pet to the window underneath
+// (docs/ai娘设计.md §10.2). Orthogonal to topmost: this one decides where a click lands,
+// that one decides whether the pet covers the window at all. A bool is safe for the JSON
+// backend, unlike QPoint. The grace window that follows an enable is NOT stored here -- it is
+// transient state in behaviour/ClickThrough.h.
+bool clickThrough(bool fallback);
+void setClickThrough(bool value);
+
 // Position of the pet window. Stored as "x,y" text because the JSON backend converts values
 // with QJsonValue::fromVariant(), which has no QPoint case and would write a null member.
 // A missing or unparsable entry yields a null QPoint, the same "never saved" signal the

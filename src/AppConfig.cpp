@@ -18,6 +18,7 @@ namespace {
 const char kDisplayScale[] = "pet/displayScale";
 const char kWindowPos[] = "pet/windowPos";
 const char kTopmost[] = "pet/topmost";
+const char kClickThrough[] = "pet/clickThrough";
 const char kLanguage[] = "pet/language";
 
 // The one and only QSettings instance for this file, handed out by FluConfigUtils.
@@ -81,6 +82,17 @@ bool topmost(bool fallback)
 void setTopmost(bool value)
 {
     write(kTopmost, value);
+}
+
+bool clickThrough(bool fallback)
+{
+    const QVariant value = store()->value(QLatin1String(kClickThrough));
+    return value.isValid() ? value.toBool() : fallback;
+}
+
+void setClickThrough(bool value)
+{
+    write(kClickThrough, value);
 }
 
 QPoint windowPos()
