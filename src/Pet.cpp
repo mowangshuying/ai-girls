@@ -29,7 +29,7 @@
 #include "FluPMenu.h"
 #include "FluThemeUtils.h"
 #include "HeadMenu.h"
-#include "AiGirlsGarden.h"
+#include "AiGirls.h"
 
 namespace {
 
@@ -465,12 +465,12 @@ HeadMenu* Pet::ensureHeadMenu()
         headMenu_->hide();
         QToolTip::showText(anchor, QStringLiteral("聊天功能还没实装，敬请期待。"));
     });
-    // 设置 opens the AiGirlsGarden window -- an empty shell by user decision;
+    // 设置 opens the AiGirls window -- an empty shell by user decision;
     // the full menu lives on as the tray menu. show() on an already-created
     // window just un-hides it, so closing the window is never destructive.
     connect(headMenu_->settingsButton(), &QPushButton::clicked, this, [this] {
         headMenu_->hide();
-        AiGirlsGarden* window = ensureMainWindow();
+        AiGirls* window = ensureMainWindow();
         // isVisible() is TRUE for a minimised window, so the old "not visible"
         // guard skipped the restore entirely: raise() and activateWindow() do
         // not undo minimisation, so clicking 设置 on a minimised window brought
@@ -495,13 +495,13 @@ HeadMenu* Pet::ensureHeadMenu()
     return headMenu_;
 }
 
-AiGirlsGarden* Pet::ensureMainWindow()
+AiGirls* Pet::ensureMainWindow()
 {
     if (!mainWindow_) {
         // Deliberately unparented: a top-level window owned by the pet would be
         // pulled into the pet's tool/topmost z-band and could never sit behind
         // normal work windows. QApplication still deletes it at exit.
-        mainWindow_ = new AiGirlsGarden();
+        mainWindow_ = new AiGirls();
     }
     return mainWindow_;
 }
@@ -1645,7 +1645,7 @@ void Pet::closeEvent(QCloseEvent* event)
     saveState();
     QWidget::closeEvent(event);
     // Esc is documented as "exit the app". quitOnLastWindowClosed is disabled
-    // (see main.cpp) so that closing the AiGirlsGarden window cannot kill the
+    // (see main.cpp) so that closing the AiGirls window cannot kill the
     // pet, which means the promise has to be kept here explicitly.
     qApp->quit();
 }

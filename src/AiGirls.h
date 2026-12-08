@@ -10,11 +10,11 @@ class FluVNavigationView;
 class QTranslator;
 class SettingsPage;
 
-class AiGirlsGarden : public FluFrameLessWidget
+class AiGirls : public FluFrameLessWidget
 {
     Q_OBJECT 
 public:
-    AiGirlsGarden(QWidget *parent = nullptr);
+    AiGirls(QWidget *parent = nullptr);
 
     void onThemeChanged();
 

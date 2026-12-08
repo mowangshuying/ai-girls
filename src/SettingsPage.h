@@ -15,12 +15,12 @@ class FluHyperLinkButton;
 // Two deliberate deviations from the reference:
 //   - The page is a plain QWidget with WA_StyledBackground (repo rule: pages
 //     avoid FluWidget, whose palette background drifts in dark themes); the
-//     card look comes from AiGirlsGarden.qss via objectName "settingsPage".
+//     card look comes from AiGirls.qss via objectName "settingsPage".
 //   - The gallery's language combo only persists FluConfigUtils::setLanguage
 //     -- the submodule installs no QTranslator anywhere, so its UI never
 //     actually changes, and its config file is CWD-relative. Here the choice
 //     is persisted through the repo's own QSettings convention
-//     (petsettings::kLanguage) and emitted as languageChanged(); AiGirlsGarden
+//     (petsettings::kLanguage) and emitted as languageChanged(); AiGirls
 //     installs/removes the translator and re-runs retranslateUi(), so
 //     switching really switches the window chrome. zh-CN is the source
 //     language; en-US loads :/i18n/ai-girls_en_US.qm.
@@ -35,7 +35,7 @@ public:
     explicit SettingsPage(QWidget* parent = nullptr);
 
     // Re-assign every tr()-based string. Called once from the constructor and
-    // again by AiGirlsGarden after a translator install/remove.
+    // again by AiGirls after a translator install/remove.
     void retranslateUi();
 
 signals:

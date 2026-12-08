@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(AiGirlsGarden VERSION 0.1.0 LANGUAGES CXX)
+project(AiGirls VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -34,7 +34,7 @@ qt_add_executable(ai-girls
     src/Pet.cpp
     src/HeadMenu.cpp
     src/Behavior.cpp
-    src/AiGirlsGarden.cpp
+    src/AiGirls.cpp
     src/SettingsPage.cpp
 )
 
@@ -51,15 +51,15 @@ target_link_libraries(ai-girls PRIVATE Qt6::Widgets FluentUI::Controls FluentUI:
 
 # The app's own QSS lives in stylesheet/<theme>/, mirroring FluentUI's layout,
 # embedded under the same :/stylesheet/ prefix main.cpp probes at startup, so
-# FluStyleSheetUtils::setQssByFileName("AiGirlsGarden.qss", ...) resolves it
+# FluStyleSheetUtils::setQssByFileName("AiGirls.qss", ...) resolves it
 # through the very same dir+theme+filename assembly the FluentUI controls use.
 qt_add_resources(ai-girls "appStylesheets"
     PREFIX "/stylesheet"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet"
     FILES
-        "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/light/AiGirlsGarden.qss"
-        "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/dark/AiGirlsGarden.qss"
-        "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/atomOneDark/AiGirlsGarden.qss"
+        "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/light/AiGirls.qss"
+        "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/dark/AiGirls.qss"
+        "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/atomOneDark/AiGirls.qss"
         "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/light/HeadMenu.qss"
         "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/dark/HeadMenu.qss"
         "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/atomOneDark/HeadMenu.qss"
@@ -76,7 +76,7 @@ qt_add_resources(ai-girls "appIcon"
 # UI strings for the settings page language switch. zh-CN is the source
 # language (tr() falls back to the literals, no catalog needed); en-US loads
 # this compiled catalog. Regenerate after adding visible strings:
-#   lupdate src/AiGirlsGarden.cpp src/SettingsPage.cpp -ts i18n/ai-girls_en_US.ts
+#   lupdate src/AiGirls.cpp src/SettingsPage.cpp -ts i18n/ai-girls_en_US.ts
 #   lrelease i18n/ai-girls_en_US.ts -qm i18n/ai-girls_en_US.qm
 qt_add_resources(ai-girls "appI18n"
     PREFIX "/i18n"

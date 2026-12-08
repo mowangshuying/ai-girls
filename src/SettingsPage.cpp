@@ -16,7 +16,7 @@
 SettingsPage::SettingsPage(QWidget* parent /*= nullptr*/) : QWidget(parent)
 {
     // Plain QWidget + WA_StyledBackground: the #settingsPage rule in
-    // AiGirlsGarden.qss gives the page the same card look as the other
+    // AiGirls.qss gives the page the same card look as the other
     // navigation pages (repo rule: pages avoid FluWidget's palette drift).
     setObjectName(QStringLiteral("settingsPage"));
     setAttribute(Qt::WA_StyledBackground, true);

@@ -2,44 +2,44 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="en_US" sourcelanguage="zh_CN">
 <context>
-    <name>AiGirlsGarden</name>
+    <name>AiGirls</name>
     <message>
-        <location filename="../src/AiGirlsGarden.cpp" line="73"/>
-        <location filename="../src/AiGirlsGarden.cpp" line="230"/>
+        <location filename="../src/AiGirls.cpp" line="73"/>
+        <location filename="../src/AiGirls.cpp" line="230"/>
         <source>ai-girls</source>
         <translation>ai-girls</translation>
     </message>
     <message>
-        <location filename="../src/AiGirlsGarden.cpp" line="113"/>
-        <location filename="../src/AiGirlsGarden.cpp" line="137"/>
-        <location filename="../src/AiGirlsGarden.cpp" line="231"/>
-        <location filename="../src/AiGirlsGarden.cpp" line="234"/>
+        <location filename="../src/AiGirls.cpp" line="113"/>
+        <location filename="../src/AiGirls.cpp" line="137"/>
+        <location filename="../src/AiGirls.cpp" line="231"/>
+        <location filename="../src/AiGirls.cpp" line="234"/>
         <source>首页</source>
         <translation>Home</translation>
     </message>
     <message>
-        <location filename="../src/AiGirlsGarden.cpp" line="114"/>
-        <location filename="../src/AiGirlsGarden.cpp" line="139"/>
-        <location filename="../src/AiGirlsGarden.cpp" line="232"/>
-        <location filename="../src/AiGirlsGarden.cpp" line="236"/>
+        <location filename="../src/AiGirls.cpp" line="114"/>
+        <location filename="../src/AiGirls.cpp" line="139"/>
+        <location filename="../src/AiGirls.cpp" line="232"/>
+        <location filename="../src/AiGirls.cpp" line="236"/>
         <source>动作</source>
         <translation>Actions</translation>
     </message>
     <message>
-        <location filename="../src/AiGirlsGarden.cpp" line="115"/>
-        <location filename="../src/AiGirlsGarden.cpp" line="233"/>
+        <location filename="../src/AiGirls.cpp" line="115"/>
+        <location filename="../src/AiGirls.cpp" line="233"/>
         <source>设置</source>
         <translation>Settings</translation>
     </message>
     <message>
-        <location filename="../src/AiGirlsGarden.cpp" line="137"/>
-        <location filename="../src/AiGirlsGarden.cpp" line="235"/>
+        <location filename="../src/AiGirls.cpp" line="137"/>
+        <location filename="../src/AiGirls.cpp" line="235"/>
         <source>桌宠状态概览（占位页）。</source>
         <translation>Desktop pet status overview (placeholder page).</translation>
     </message>
     <message>
-        <location filename="../src/AiGirlsGarden.cpp" line="139"/>
-        <location filename="../src/AiGirlsGarden.cpp" line="237"/>
+        <location filename="../src/AiGirls.cpp" line="139"/>
+        <location filename="../src/AiGirls.cpp" line="237"/>
         <source>动作库浏览（占位页）。</source>
         <translation>Action library browsing (placeholder page).</translation>
     </message>

@@ -17,7 +17,7 @@ class ActionLibrary;
 class FluAction;
 class FluPMenu;
 class HeadMenu;
-class AiGirlsGarden;
+class AiGirls;
 class QTimer;
 class QSystemTrayIcon;
 
@@ -29,7 +29,7 @@ inline constexpr char kDisplayScale[] = "displayScale";
 inline constexpr char kWindowPos[] = "windowPos";
 inline constexpr char kTopmost[] = "topmost";
 // UI language of the main window ("zh-CN" default / "en-US"), read by
-// AiGirlsGarden before it builds any tr() string and written by SettingsPage.
+// AiGirls before it builds any tr() string and written by SettingsPage.
 inline constexpr char kLanguage[] = "language";
 }
 
@@ -225,9 +225,9 @@ private:
     void bringPetToView();
     // The three round buttons that replaced the direct right-click menu.
     HeadMenu* ensureHeadMenu();
-    // The AiGirlsGarden application window opened by the 设置 button (an empty
+    // The AiGirls application window opened by the 设置 button (an empty
     // shell today, filled later by user decision).
-    AiGirlsGarden* ensureMainWindow();
+    AiGirls* ensureMainWindow();
 
     // Sheet acquisition. A cold decode costs about 1.6 s, so it must not run on
     // the GUI thread: the worker decodes and the finished sheet is handed back
@@ -330,7 +330,7 @@ private:
     qreal walkCarry_ = 0.0;
     QSystemTrayIcon* tray_ = nullptr;
     HeadMenu* headMenu_ = nullptr;
-    AiGirlsGarden* mainWindow_ = nullptr;
+    AiGirls* mainWindow_ = nullptr;
 
     // Decode plumbing. One worker thread: two concurrent decodes would double the
     // ~105 MB transient peak for no gain, since only the newest intent is applied.

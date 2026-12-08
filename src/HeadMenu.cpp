@@ -49,7 +49,7 @@ HeadMenu::HeadMenu(QWidget* pet)
     row->addWidget(quit_);
 
     applyTheme();
-    // The pet is not in the main window's widget tree, so AiGirlsGarden's own
+    // The pet is not in the main window's widget tree, so AiGirls's own
     // onThemeChanged() never reaches these buttons -- subscribe directly, the same
     // single source of truth the title-bar button and the Settings combo use.
     connect(FluThemeUtils::getUtils(), &FluThemeUtils::themeChanged, this, [this](FluTheme) { applyTheme(); });
@@ -67,7 +67,7 @@ void HeadMenu::applyTheme()
 
     // The theme argument is not what picks the file: this overload assembles
     // <styleSheetDir>/<currentTheme>/<fileName> from FluThemeUtils, which is the
-    // same assembly AiGirlsGarden::onThemeChanged() relies on.
+    // same assembly AiGirls::onThemeChanged() relies on.
     FluStyleSheetUtils::setQssByFileName(QStringLiteral("HeadMenu.qss"), this, theme);
 }
 

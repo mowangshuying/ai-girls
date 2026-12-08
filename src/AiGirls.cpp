@@ -1,4 +1,4 @@
-#include "AiGirlsGarden.h"
+#include "AiGirls.h"
 #include "Pet.h" // petsettings::kLanguage
 #include "SettingsPage.h"
 #include <FluUtils.h>
@@ -29,7 +29,7 @@ namespace {
 // Placeholder page: a plain QWidget with a title and a one-line body. Kept as
 // QWidget (not FluWidget) on purpose -- FluWidget would paint its own palette
 // background and drift from the window colour in dark themes. The page is
-// styled from AiGirlsGarden.qss instead, mirroring how the FluentUI gallery
+// styled from AiGirls.qss instead, mirroring how the FluentUI gallery
 // gives every page its own background/border rules; WA_StyledBackground is
 // what makes a plain QWidget honour a qss background at all (without it the
 // rule is silently ignored). Colours follow the gallery's one-step-lighter
@@ -58,7 +58,7 @@ QWidget* makePlaceholderPage(const QString& title, const QString& body,
 }
 } // namespace
 
-AiGirlsGarden::AiGirlsGarden(QWidget *parent) : FluFrameLessWidget(parent)
+AiGirls::AiGirls(QWidget *parent) : FluFrameLessWidget(parent)
 {
     // The translator has to exist before the first tr() call below, so a
     // saved en-US choice is already reflected while the UI is being built.
@@ -170,7 +170,7 @@ AiGirlsGarden::AiGirlsGarden(QWidget *parent) : FluFrameLessWidget(parent)
     });
 }
 
-bool AiGirlsGarden::eventFilter(QObject *obj, QEvent *event)
+bool AiGirls::eventFilter(QObject *obj, QEvent *event)
 {
     if (obj == m_titleBar && event->type() == QEvent::MouseButtonPress) {
         const auto *mouse = static_cast<QMouseEvent *>(event);
@@ -183,7 +183,7 @@ bool AiGirlsGarden::eventFilter(QObject *obj, QEvent *event)
     return FluFrameLessWidget::eventFilter(obj, event);
 }
 
-void AiGirlsGarden::onThemeChanged()
+void AiGirls::onThemeChanged()
 {
     const QColor foreground = FluThemeUtils::isLightTheme() ? QColor(Qt::black) : QColor(Qt::white);
     m_titleBar->chromePalette()->setTitleBarActiveBackgroundColor(Qt::transparent);
@@ -199,11 +199,11 @@ void AiGirlsGarden::onThemeChanged()
     // directory was probed by main.cpp (:/stylesheet/), the theme name comes
     // from FluThemeUtils -- the same path the FluentUI controls use. The qss
     // files are embedded by the root CMakeLists via qt_add_resources.
-    FluStyleSheetUtils::setQssByFileName(QStringLiteral("AiGirlsGarden.qss"), this,
+    FluStyleSheetUtils::setQssByFileName(QStringLiteral("AiGirls.qss"), this,
                                          FluThemeUtils::getUtils()->getTheme());
 }
 
-void AiGirlsGarden::applyLanguage(const QString& code)
+void AiGirls::applyLanguage(const QString& code)
 {
     // zh-CN is the source language: removing the translator makes every tr()
     // call fall back to its Chinese literal. en-US loads the catalog compiled
@@ -225,7 +225,7 @@ void AiGirlsGarden::applyLanguage(const QString& code)
     // but only uic-generated code acts on it by itself.
 }
 
-void AiGirlsGarden::retranslateUi()
+void AiGirls::retranslateUi()
 {
     setWindowTitle(tr("ai-girls"));
     homeItem_->getLabel()->setText(tr("首页"));
