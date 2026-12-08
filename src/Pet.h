@@ -21,7 +21,7 @@ class AiGirls;
 class QTimer;
 class QSystemTrayIcon;
 
-// How a sheet moves, decided by looking at it (docs/ai娘花园设计.md:131 -- motion is a
+// How a sheet moves, decided by looking at it (docs/ai娘设计.md:131 -- motion is a
 // human verdict, never a pixel guess). Only Translate may translate the window:
 // InPlace performs on the spot, Pivot turns around its own axis and goes nowhere.
 enum class WalkMotion {
@@ -31,7 +31,7 @@ enum class WalkMotion {
 };
 
 // Which way the character is drawn. Front is symmetric to the camera and must never be
-// mirrored (docs/ai娘花园设计.md:132); a side-facing sheet is mirrored only when it has to
+// mirrored (docs/ai娘设计.md:132); a side-facing sheet is mirrored only when it has to
 // travel against its own facing. A three-quarter view counts as the side it is turned
 // towards, not as Front -- both shipped walking sheets are annotated Left for that reason,
 // so Front is vocabulary for a sheet this pack does not have yet.

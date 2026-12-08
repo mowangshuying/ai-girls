@@ -1,4 +1,4 @@
-AI 娘花园 · Windows 打包说明
+ai娘 · Windows 打包说明
 ================================
 
 本目录是从源码构建出的可分发产物，仅可作个人非商用使用（见下方「许可与限制」）。
@@ -21,8 +21,11 @@ AI 娘花园 · Windows 打包说明
     ai-girls.exe --menu-tree --out menu-tree.txt
     ai-girls.exe --verify-assets --out verify.txt
 
-素材目录 res/ 必须与 exe 同级保留；也可用环境变量 AGG_RES_DIR 或
+素材目录 res/ 必须与 exe 同级保留；也可用环境变量 AIG_RES_DIR 或
 --res-dir <路径> 指向别处。删除 res/ 会导致启动即退出（退出码 1）。
+
+偏好保存在 exe 同级的 config\config.json（窗口位置、显示缩放、置顶、界面语言、主题），
+不写注册表；删掉这个文件即可让所有偏好回到默认值。
 
 依赖：Qt 6.9.0 msvc2022_64 的运行库已用 windeployqt 一并拷入本目录，
 无需另装 Qt。若目标机缺少 Visual C++ 运行时，请安装 VC++ 2015-2022 可再发行组件。

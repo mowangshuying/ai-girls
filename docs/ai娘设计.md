@@ -1,4 +1,4 @@
-# AI 娘花园 · 桌宠交互逻辑与动作编排设计
+# ai娘 · 桌宠交互逻辑与动作编排设计
 
 > 交付性质：**纯设计，不含实现**。本文档不修改仓库任何文件。
 > 另一个会话正在改动 `src/Pet.cpp` / `src/Pet.h`（行走功能在途），本文档全程只读仓库，
@@ -765,7 +765,7 @@ bool Pet::busyFor(int level) const {
 | Coopanion | Computer use（宠物操作电脑） | 风险高。Coopanion 自己都要四档确认 + 风险告知 + 30 min 同意期 + 40 次请求上限 + 终端/Win+R 单独确认。与"桌宠"定位不符 |
 | Coopanion | 语音输入 / 本地 ASR（FunASR 230 MiB、Whisper 360 MiB） | 素材是纯视觉，无语音语义；引入数百 MB 模型与麦克风权限，收益为零 |
 | Coopanion | World 扩展市场 / MCP / provider 扩展 | 无插件体系，106 个固定素材。扩展市场是另一个产品 |
-| Coopanion | 多实例（最多 5 个并存） | **单实例锁是刻意设计**（避免两个精灵叠在一起写同一份 QSettings）；209 MB 素材 + 26 MB/张解码，多实例内存翻倍 |
+| Coopanion | 多实例（最多 5 个并存） | **单实例锁是刻意设计**（避免两个精灵叠在一起写同一份 config.json）；209 MB 素材 + 26 MB/张解码，多实例内存翻倍 |
 | Coopanion | 换装 / 形象包 zip 导入 / 配件配色 | 整幅精灵图不支持分层；素材受商用限制且 sha256 锁定，导入外部包会破坏校验链 |
 | Coopanion | OBS overlay 导出 / 声音左右声像 / 朗读气泡 | 无此定位、无声音素材 |
 | Coopanion | 每个形象记住自己的尺寸 / 收藏造型 | 单角色单包，无多形象语义 |
@@ -824,7 +824,7 @@ Coopanion 的穿透是更好的第三态：**宠物照常可见、照常走，�
 | 临时可点 | 按住 **Right Ctrl** 临时恢复接收点击（Coopanion 同款默认键），松开即回穿透 |
 | 例外清单 | 菜单 / 头顶圆钮 / 滑块 / 输入框打开时，或**拖拽未结束时**，仍接收点击（否则无法操作控件） |
 | 与 topmost 关系 | **正交**：穿透管"点击是否落下去"，置顶管"是否盖在上面"。两个开关独立，不互相覆盖 |
-| 持久化 | 新增 `petsettings::kClickThrough`；但 Coopanion 是"当前运行有效"，本项目建议**持久化**（用户偏好） |
+| 持久化 | 新增 `pet/clickThrough`；但 Coopanion 是"当前运行有效"，本项目建议**持久化**（用户偏好） |
 | 注意 | 改窗口标志会重建句柄（现有 `setTopmost()` 已处理 `wasVisible` → `show()`），穿透开关必须走同一条路径，否则窗口消失 |
 
 验证：开启穿透后合成点击宠物位置，**宠物不应反应**，下层窗口应收到点击；按住 Right Ctrl 再点，宠物应反应。
@@ -856,7 +856,7 @@ Coopanion：`scroll over its button to adjust it`。本项目滚轮**当前无�
 |---|---|---|
 | 读取时机 | 每拍（8–15 s）轮询 | **① 启动时 ② 本地午夜跨日**（单发 `QTimer` 到下一个午夜，触发后重新武装） |
 | 节日动作频次 | 提权（可能整夜重复） | **每天只播一次**（`once` 语义） |
-| 持久化 | 无 | 新增 `petsettings::kLastFestivalDate`，记"哪天已播过哪个节日动作" |
+| 持久化 | 无 | 新增 `pet/lastFestivalDate`，记"哪天已播过哪个节日动作" |
 | 重启行为 | 会重复播 | 同日重启**不重复**；跨日重启补播一次（insoulforge「停机错过后启动补跑一次」） |
 | 错过补偿 | 无 | 应用关闭期间错过的节日，**下次启动补播一次**（不补播多天，只补当前窗口） |
 
@@ -922,10 +922,10 @@ insoulforge 两条纪律：`最大迭代轮数默认 8` + `最后一轮只开放
 | 触发疲劳最高档（debt ≥6） | −1 |
 | 每日无交互 | −1（逐步遗忘，对齐 insoulforge「近期事项逐步遗忘，不设固定天数」） |
 
-- 范围 **0–100**，初始 **50**，持久化 `petsettings::kAffinity`。
+- 范围 **0–100**，初始 **50**，持久化 `pet/affinity`。
 - 影响：高好感 → 亲和动作权重↑（`play-petting-cat` / `emotion-cheerful-wave` / `emotion-curtsy`）；
   低好感 → 傲娇/不耐烦权重↑（`emotion-tsundere-angry` / `emotion-impatient-tap`）。
-- **可热开关**（`petsettings::kAffinityEnabled`）：关闭后停止评分与写入、编排不读它；
+- **可热开关**（`pet/affinityEnabled`）：关闭后停止评分与写入、编排不读它；
   **历史保留，重开恢复，不补算关闭期间的变化**（照搬 insoulforge 语义）。
 - **不影响** `attentionDebt_`：短期疲劳独立运行，关掉好感度也照样有"点多了会烦"。
 
@@ -1027,7 +1027,7 @@ Coopanion：`On Windows, enable Full screen → Fade there to use a separate val
 | 阶段 | 内容 | 冲突风险 | 独立价值 |
 |---|---|---|---|
 | **0** | 等在途行走改动落地提交 | — | 前置条件 |
-| **1** | **单测骨架**（§12.3）+ **配置单源合流**（§12.4） | **零**（`tests/` 纯新增；配置读时兼容写时迁移） | 后续所有判定逻辑可单测；新键不再堆注册表。**必须先行**：阶段 3/5/7 都要新增配置键 |
+| **1** | **单测骨架**（§12.3）+ **配置单源合流**（§12.4 **已落地 2026-12-08**，刻意不做注册表迁移） | **零**（`tests/` 纯新增；配置已单源，老注册表键不读不删，偏好回默认） | 后续所有判定逻辑可单测；新键不再堆注册表。**必须先行**：阶段 3/5/7 都要新增配置键 |
 | **2** | 语义标签表（§3）+ **busy 修补 #11**（§3.5）+ **解码失败黑名单**（§10.9） | 零（纯新增/小修） | 头顶钮弹着不再自己走掉；坏素材不再反复卡 1.4 s |
 | **3** | **点击穿透**（§10.2）+ **滚轮调大小**（§10.3） | 低（独立输入面） | 宠物不再挡工作；调大小不用翻菜单 |
 | **4** | 手势分级含 **Pat**（§4.1/§10.1）+ **可截断 override**（§4.4） | 中（改鼠标事件） | 轻点/摸头有回应；长表演不再淹没交互 |
@@ -1093,9 +1093,9 @@ Coopanion：`On Windows, enable Full screen → Fade there to use a separate val
 | UI 框架 | FluentUI 子模块，三主题 QSS（light/dark/atomOneDark）经 qrc | **完全相同** | 控件与样式纪律一致 |
 | 本地化 | 中文源文本 + Qt Linguist en-US 译文，构建期 lrelease 内嵌 | **完全相同**（`i18n/`） | i18n 管线同构 |
 | 源码组织 | `src/` **扁平无子目录**，分层靠 include 纪律 | **完全相同** | 新增模块照此落位 |
-| 文档 | `docs/doc.md` 单文件五部分，**按权威等级排序** + 同步纪律 | `docs/ai娘花园设计.md`（本文） | 见 §12.10 |
+| 文档 | `docs/doc.md` 单文件五部分，**按权威等级排序** + 同步纪律 | `docs/ai娘设计.md`（本文） | 见 §12.10 |
 | **测试** | **ctest 纯函数单测**，38 套件 / 2605 断言（带夹具） | **无测试、无 lint、无 CI** | ★ 最大缺口，见 §12.3 |
-| **配置** | **`config.json` 单源**（QSettings 自定义 Json 格式，**弃用注册表**） | QSettings 注册表 + FluConfigUtils **两个存储** | ★ 见 §12.4 |
+| **配置** | **`config.json` 单源**（QSettings 自定义 Json 格式，**弃用注册表**） | **已合流**：`<exeDir>/config/config.json` 单源，复用子模块 JSON 后端，不写注册表 | ★ 见 §12.4 |
 | 定位 | AI 编码 agent（有 LLM、有工具、有权限门） | 桌宠（纯素材播放，无 LLM） | agent 层是**演进**而非异质依赖 |
 
 **关键结论**：头顶「对话」按钮当前是 `QToolTip` 占位（`Pet.cpp:359`）。
@@ -1114,7 +1114,7 @@ Coopanion：`On Windows, enable Full screen → Fade there to use a separate val
 | lite-harness 纪律 | 本项目采纳 | 小节 |
 |---|---|---|
 | ctest 纯函数单测骨架 + 断言下界门禁 | 填补「无测试」缺口 | §12.3 |
-| `config.json` 单源 + `app/` 命名空间 + 惰性重载 + clamp 回退 | 结束"两个存储"混乱 | §12.4 |
+| `config.json` 单源 + `pet/` 命名空间 + 惰性重载 + clamp 回退 | 结束"两个存储"混乱（**单源已落地 2026-12-08**；惰性重载与 clamp 回退待办） | §12.4 |
 | 折叠式渐进披露 | 106 动作菜单 / 头顶钮 | §12.5 |
 | `system` 字节恒定 + 尾部注入块 | 人格恒定、好感度进注入块 | §12.6 |
 | 权限门撤的是"问不问"不是"许不许" + 异步 fail-closed | 自主行为硬边界 | §12.7 |
@@ -1177,30 +1177,32 @@ Coopanion：`On Windows, enable Full screen → Fade there to use a separate val
 单测覆盖"判定逻辑对不对"，CLI 自检覆盖"素材/渲染/窗口栈对不对"。
 本设计 §7/§11.2 的 CLI 通道全部保留。
 
-### 12.4 ★ 配置单源合流（修订新增参数的落点）
+### 12.4 ★ 配置单源合流（**已落地** 2026-12-08）
 
-**现状问题**（AGENTS.md 已记录）：本项目有**两个存储** ——
-`petsettings::kDisplayScale/kWindowPos/kTopmost/kLanguage` 在 **QSettings 注册表**，
+**原来的问题**（AGENTS.md 旧版已记录）：本项目有**两个存储** ——
+桌宠的 `displayScale/windowPos/topmost/language` 在 **QSettings 注册表**，
 主题在 **FluConfigUtils 的 config 文件**，「别去 QSettings 找主题键」。
 
-本设计要新增一大批键：`kClickThrough`、`kAffinity`、`kAffinityEnabled`、`kLastFestivalDate`、
+本设计要新增一大批键：`clickThrough`、`affinity`、`affinityEnabled`、`lastFestivalDate`、
 编排频率、反馈强度、reduce-motion 覆盖、全屏淡出开关……
-**继续往注册表堆会把"两个存储"变成"两个更乱的存储"。**
+**继续往注册表堆会把"两个存储"变成"两个更乱的存储"，所以先合流再加分支。**
 
-lite-harness 已解决同一问题，方案可直接沿用：
+落地的实现是 `src/AppConfig.{h,cpp}`（命名空间 `appConfig`）。与初稿的差异如下：
 
-| lite-harness 做法 | 本项目采纳 |
-|---|---|
-| 单源 `<config>/config.json`，QSettings **自定义 Json 格式**，**弃用注册表** | 新增键一律进 config.json，不再进注册表 |
-| 宿主键挂 **`app/` 组**，FluentUI 自有键在 `config/`、`translation/` 组，**各占子对象互不可见** | 桌宠键挂 `app/`，主题/语言镜像留给 FluentUI 组 |
-| Json 后端**大小写敏感**（`apiToken` 写成 `apitoken` 读不到） | 键名常量单源（现有 `petsettings` 命名空间已是此形态，保留） |
-| `SettingsCache.h` 按**文件身份 `(exists,mtime,size)`** 惰性重载，手改下次取值即生效、**不需重启** | 行为参数热更新照此实现（好感度开关、编排频率改了立即生效） |
-| **写侧落盘与缓存失效成对发生** | 必须成对，否则手改不生效或读到陈旧值 |
-| **非法值由各消费点校验后回退默认** | 推广现有 `displayScale` 的 `std::clamp`，新参数统一 clamp + 写回（§9.2-17） |
+| 初稿方案 | 实际落地 | 差异原因 |
+|---|---|---|
+| 单源 `<config>/config.json`，QSettings **自定义 Json 格式**，**弃用注册表** | 同一目标，但**不自研 Json 格式**：直接用子模块 `utils/FluConfigStore.h` 已有的 JSON 后端 + `FluConfigUtils::configure(<绝对目录>, "config", FluConfigFormat::Json)` | 子模块已经写好 `flatten()` / `buildObject()` 与 `.json` 格式注册，自己再写一份是重复实现 |
+| 位置 `<config>/` | **`<exeDir>/config/config.json`**（可执行文件同级） | 发布包是解压即用的目录，同级最直观；且 `configure()` 内部是 `QDir(dir).filePath(name)`，**相对目录会按 CWD 解析**，必须传绝对路径 |
+| 桌宠键挂 **`app/` 组** | 挂 **`pet/` 组**（`pet/displayScale` / `pet/windowPos` / `pet/topmost` / `pet/language`） | `app/` 太泛，与子模块的 `config/`、`translation/` 并列时读起来像"应用级"而不是"桌宠级"。**本节以下以及 §12.10 表里的 `app/x` 一律按 `pet/x` 读** |
+| 键名常量单源（`petsettings` 命名空间保留） | 改成**访问器单源**：`petsettings` 命名空间已删除，读写收进 `appConfig::` 函数 | 只统一键名挡不住真坑 —— **一个文件只能有一个 `QSettings` 实例**，两个实例缓存独立，后一次 `sync()` 会整篇重写吃掉对方的键。`appConfig` 因此每次现取 `FluConfigUtils::getUtils()->getSettings()`，不缓存指针 |
+| 旧注册表键**读时兼容、写时迁移**（lite-harness 对旧三键的策略） | **刻意不迁移**：不读也不删旧键，代码里不允许出现默认构造的 `QSettings` | 用户明确决定「直接重来，不读注册表」。代价是升级后位置/缩放/置顶/语言/主题回默认 |
+| 非法值由各消费点校验后回退默认 | 已照此做（`displayScale` 只认 `> 0`、`windowPos` 解析失败当"没存过"） | 同上。§9.2-17 的"统一 clamp + 写回"仍是待办 |
 
-**迁移纪律**：旧注册表键（`kDisplayScale`/`kWindowPos`/`kTopmost`/`kLanguage`）
-**读时兼容、写时迁移**（lite-harness 对 `apiBaseUrl`/`apiToken`/`modelOptions` 旧三键正是此策略），
-不要一次性删除，否则用户既有设置丢失。
+**仍未落地**（是待办，不是现状）：`SettingsCache.h` 式的 `(exists,mtime,size)`
+惰性重载（手改 config.json 免重启生效）、写侧与缓存失效成对、新参数统一 clamp + 写回、
+`config/language`（子模块读）与 `pet/language`（本项目读）的双键联动。
+一条初稿未预见的子模块限制：`FluConfigUtils::setTheme` 只写 `Light` / `Dark`，
+Atom One Dark 会被折叠成 Dark，所以**第三套主题恢复不了**（细节见 AGENTS.md「配置存储」章）。
 
 ### 12.5 折叠式渐进披露 → 106 动作菜单与头顶钮
 
@@ -1269,7 +1271,7 @@ lite-harness cron：**7 段表达式**（秒 分 时 日 月 周 年，周 0=周
 
 | 项 | 设计 |
 |---|---|
-| 账本 | `app/lastFestivalDate` + `app/lastDayPart`（config.json，§12.4 单源） |
+| 账本 | `pet/lastFestivalDate` + `pet/lastDayPart`（config.json，§12.4 单源） |
 | 投递语义 | **at-least-once**：宁可重启补播一次，不可漏播（与 lite-harness 一致） |
 | 幂等 | 补播前查账本，同日同动作**不重复**（§10.4 已定） |
 | 午夜定时器 | 单发 `QTimer` 到下一个本地午夜，触发后重新武装；**不用高频轮询** |

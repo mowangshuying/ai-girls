@@ -53,7 +53,7 @@ constexpr int kIdleDelayMaxMs = 90000;
 // skating on planted feet, which is the other way a "walking" desktop pet reads as broken.
 //
 // So the table below -- hand-annotated -- is the single truth for who walks, which way it
-// faces, how fast and during which frames (docs/ai娘花园设计.md:131 makes motion a human
+// faces, how fast and during which frames (docs/ai娘设计.md:131 makes motion a human
 // verdict with only Translate allowed to move the window; :132 forces Front never to be
 // mirrored; :139 keeps Pivot out of the walk pool). It lives in code, NOT in
 // res/pets/qwen/manifest.json, which describes asset facts and is rewritten wholesale by
@@ -105,7 +105,7 @@ constexpr qint64 kWalkMaxStepMs = 250;
 // are visible, so it is not a profile, but the head and torso sit left of centre with the hair
 // drifting right -- a body turned slightly away from the direction of travel. Reading it as
 // Front and sliding it sideways is the moonwalk this project's own design notes warn about
-// (docs/ai娘花园设计.md §3.4), so it carries Facing::Left and is mirrored on rightward trips,
+// (docs/ai娘设计.md §3.4), so it carries Facing::Left and is mirrored on rightward trips,
 // exactly like move-run-turn-left. The cost is visible and accepted: during a rightward walk
 // the fan and the satchel swap sides for those few seconds. A row that is not Translate carries
 // no facing, no speed, no stride window and no trip budget. Everything else in the pack -- all
@@ -613,7 +613,7 @@ void Pet::collectBehaviourActions()
             idlePool_.append(action.file);
         } else if (const WalkProfile* profile = walkProfileFor(action.file)) {
             // The walk pool is the table's Translate rows -- nothing else may move the
-            // window (docs/ai娘花园设计.md:131). An unannotated sheet is InPlace by
+            // window (docs/ai娘设计.md:131). An unannotated sheet is InPlace by
             // definition, so the other 101 actions never reach this list, and no pixel
             // measurement is consulted to add or remove an entry. A Translate sheet that
             // happens to be the base action stays in the pool: walking is what that sheet
