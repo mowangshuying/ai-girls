@@ -127,8 +127,8 @@ inline constexpr Action kActions[] = {
     // struct has no data-availability field, so entersRandomPool() cannot say it
     {"eat-longevity-noodles.webp", "吃长寿面", "吃喝", Playback::Once, Motion::InPlace, Facing::Unverified, TriggerScheduled, 0, 0, 0xff},
     {"eat-qingtuan.webp", "吃青团", "吃喝", Playback::Once, Motion::InPlace, Facing::Unverified, TriggerScheduled, 0, 0, 0xff},
-    // NOT in §3.3: the 吃喝 heading says 21 rows but the table (L155-174)
-    // lists 20.  A|S inferred from eat-rice-cake; needs a doc decision
+    // §3.3 gained this row on 2026-12-08: the 吃喝 heading said 21 rows but the
+    // table listed 20.  Its S+A verdict there agrees with this A|S row
     {"eat-dumplings.webp", "吃饺子", "吃喝", Playback::Once, Motion::InPlace, Facing::Unverified, TriggerAmbient | TriggerScheduled, 0, 0, 0xff},
     {"eat-snacks-heartily.webp", "大口吃零食", "吃喝", Playback::Once, Motion::InPlace, Facing::Unverified, TriggerAmbient, 0, 0, 0xff},
     {"eat-hotpot.webp", "涮火锅", "吃喝", Playback::Once, Motion::InPlace, Facing::Unverified, TriggerScheduled | TriggerAmbient, 0, 0, 0xff},

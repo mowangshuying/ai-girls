@@ -64,8 +64,8 @@ SEMANTICS = {
     'eat-tanghulu':           ('O', 'IP', 'U', 'A',   None, None, ''),
     'eat-plain-rice':         ('O', 'IP', 'U', 'A',   None, None, ''),
     'eat-dumplings':          ('O', 'IP', 'U', 'A|S', None, None,
-                               '// NOT in §3.3: the 吃喝 heading says 21 rows but the table (L155-174)\n'
-                               '// lists 20.  A|S inferred from eat-rice-cake; needs a doc decision'),
+                               '// §3.3 gained this row on 2026-12-08: the 吃喝 heading said 21 rows but the\n'
+                               '// table listed 20.  Its S+A verdict there agrees with this A|S row'),
 
     # ---- 待机 (§3.3 L176-187) ----
     'idle-breathing':         ('L', 'IP', 'U', 'A',   None, None, ''),
