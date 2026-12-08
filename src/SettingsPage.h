@@ -3,14 +3,17 @@
 #include <QWidget>
 
 class FluLabel;
+class FluLineEdit;
 class FluSettingsSelectBox;
 class FluSettingsVersionBox;
+class FluSpinBox;
 class FluHyperLinkButton;
 
 // Settings page of the main window, modeled on the FluentUI gallery's
 // FluSettingPage (3rdparty/FluentUI/gallery/FluSettingPage.cpp): a theme
-// switch, a language switch and an about section, built from the same
-// controls (FluSettingsSelectBox / FluSettingsVersionBox / FluHyperLinkButton).
+// switch, a language switch, model-access fields (URL / API key / context
+// length) and an about section, built from the same controls
+// (FluSettingsSelectBox / FluSettingsVersionBox / FluHyperLinkButton).
 //
 // Two deliberate deviations from the reference:
 //   - The page is a plain QWidget with WA_StyledBackground (repo rule: pages
@@ -43,11 +46,25 @@ signals:
     // The value is already persisted by the time this fires.
     void languageChanged(const QString& code);
 
+protected:
+    // Hiding the page (navigation switch or the window closing) flushes any
+    // in-progress model-access edits; the app can be killed from the tray after.
+    void hideEvent(QHideEvent* event) override;
+
 private:
     FluLabel* themeSectionLabel_ = nullptr;
     FluSettingsSelectBox* themeBox_ = nullptr;
     FluLabel* languageSectionLabel_ = nullptr;
     FluSettingsSelectBox* languageBox_ = nullptr;
+    FluLabel* modelSectionLabel_ = nullptr;
+    // Cards are kept as the base type: retranslateUi() only needs setTitleInfo,
+    // the input widgets are reached through their own member pointers.
+    FluSettingsSelectBox* modelUrlCard_ = nullptr;
+    FluSettingsSelectBox* modelKeyCard_ = nullptr;
+    FluSettingsSelectBox* modelContextCard_ = nullptr;
+    FluLineEdit* modelUrlEdit_ = nullptr;
+    FluLineEdit* modelKeyEdit_ = nullptr;
+    FluSpinBox* modelContextSpin_ = nullptr;
     FluLabel* aboutSectionLabel_ = nullptr;
     FluSettingsVersionBox* versionBox_ = nullptr;
     FluHyperLinkButton* repoLink_ = nullptr;

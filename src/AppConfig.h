@@ -54,4 +54,21 @@ void setWindowPos(const QPoint& pos);
 QString language(const QString& fallback);
 void setLanguage(const QString& language);
 
+// Model-access settings (user-provided connection for the far-future chat feature, see the
+// project-positioning chapter of AGENTS.md: 用户自备、可关、断网即静默). They are inert today:
+// nothing talks to a model yet; the settings page owns these as the single config entry.
+// URL and context length are not secret, so they live in config.json ("pet/modelUrl",
+// "pet/modelContextLen"). An empty/blank URL means "not configured" and reads back as the
+// caller's fallback.
+QString modelUrl(const QString& fallback);
+void setModelUrl(const QString& url);
+int modelContextLen(int fallback);
+void setModelContextLen(int value);
+
+// The API key deliberately does NOT go into config.json: it gets its own file,
+// config/model.key beside it (AGENTS.md: token/key 保持独立存储). The value is never
+// logged, and writing an empty key removes the file.
+QString modelKey();
+void setModelKey(const QString& key);
+
 }
