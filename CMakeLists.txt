@@ -112,3 +112,64 @@ if(WIN32)
     configure_file(res/versioninfo.rc.in "${CMAKE_CURRENT_BINARY_DIR}/res/versioninfo.rc" @ONLY)
     target_sources(ai-girls PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/res/versioninfo.rc")
 endif()
+
+# ---- unit tests: pure decision logic only (docs/ai娘设计.md §12.3) ------------
+# Deliberately NOT include(CTest): that pulls in CTestConfig/DashboardSubmit.
+enable_testing()
+
+# A new suite needs no edit here: drop tests/tst_<module>.cpp in place, declare
+# `int tst_<module>();` and add one kSuites row in tests/main.cpp. CONFIGURE_DEPENDS
+# re-globs on the next build. The same file names are handed to the driver as a
+# '|'-separated list ('|' because CMake would eat ';' as a list separator) so it
+# can compare its explicit registry against what was really compiled -- an
+# unregistered suite then fails the run with exit code 3 instead of never running.
+file(GLOB AIG_TEST_SRC CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_*.cpp")
+set(AIG_TEST_SRC_NAMES "")
+foreach(aig_test_src IN LISTS AIG_TEST_SRC)
+    get_filename_component(aig_test_name "${aig_test_src}" NAME)
+    list(APPEND AIG_TEST_SRC_NAMES "${aig_test_name}")
+endforeach()
+string(REPLACE ";" "|" AIG_TEST_SRC_MANIFEST "${AIG_TEST_SRC_NAMES}")
+
+add_executable(ai-girls-tests
+    tests/main.cpp
+    ${AIG_TEST_SRC}
+    # The only application translation units behind the suites.  Both are Qt6::Core
+    # only (Behavior.cpp needs QDate, ActionLibrary.cpp needs QJson/QCryptographicHash),
+    # so the test target still does not pull in QtGui/QtWidgets, the FluentUI static
+    # libs, or any sprite decoding.  Everything else the suites exercise is header-only.
+    src/Behavior.cpp
+    src/ActionLibrary.cpp)
+set_target_properties(ai-girls-tests PROPERTIES
+    WIN32_EXECUTABLE FALSE          # console subsystem, otherwise ASSERTS= is invisible
+    AUTOMOC OFF AUTORCC OFF AUTOUIC OFF
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
+target_include_directories(ai-girls-tests PRIVATE src)
+# Qt6::Core only, and only for qEnvironmentVariableIntValue (AIG_TEST_MIN_PASS):
+# no suite is a QObject and the harness is plain C++, which is why AUTOMOC is off
+# and why Qt6::Test is not linked. Add Qt6::Gui the day a suite includes
+# src/SpriteSheet.h (its line 3 is #include <QImage>), and Qt6::Widgets only if
+# one ever includes src/Pet.h (its line 12 is #include <QWidget>).
+# src/Behavior.h and src/ActionLibrary.h need nothing beyond Core.
+target_link_libraries(ai-girls-tests PRIVATE Qt6::Core)
+target_compile_definitions(ai-girls-tests PRIVATE AIG_TEST_SOURCES="${AIG_TEST_SRC_MANIFEST}")
+if(MSVC)
+    # /utf-8 is set per target above, so this target does NOT inherit it. Without
+    # it MSVC reads these UTF-8-without-BOM sources in the system code page (GBK
+    # here) and every Chinese literal -- the doc reference, the action ids a
+    # semantics suite compares against -- turns into mojibake, up to error C2001.
+    target_compile_options(ai-girls-tests PRIVATE /utf-8)
+endif()
+
+# Multi-config generators append the configuration to RUNTIME_OUTPUT_DIRECTORY, so
+# the real artefact is build/tests/Debug/ai-girls-tests.exe (same extra layer as
+# the app's build/bin/Debug/ai-girls.exe), kept out of bin/ and out of the release
+# package. Running it by hand needs C:\Qt\6.9.0\msvc2022_64\bin on PATH.
+#
+# Vendored 3rdparty/cmark gates its own add_test() entries behind
+# if(BUILD_TESTING) (cmark/CMakeLists.txt), and 3rdparty/FluentUI/3rdparty/
+# CMakeLists.txt sets BUILD_TESTING OFF, so cmark contributes zero tests here —
+# `ctest -N` on this build lists exactly one, aig_unit. Selecting by name is
+# kept as a defensive habit for whatever gets vendored later:
+#   ctest --test-dir build -C Debug -R aig_ --output-on-failure
+add_test(NAME aig_unit COMMAND ai-girls-tests)

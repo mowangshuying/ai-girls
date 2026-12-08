@@ -1,0 +1,152 @@
+#include "TestHarness.h"
+
+#include <QtGlobal>
+
+#include <QString>
+#include <QStringList>
+
+#include <algorithm>
+#include <cstdio>
+
+// Unit suites for the pure decision logic of the desktop pet. See
+// docs/ai娘设计.md §12.3 for why this exists and what it deliberately does not
+// cover: assets, rendering and the window stack stay on the --verify-assets /
+// --dump-frame command line channels, which are complementary, not redundant.
+//
+// The registry below is explicit on purpose. Static-initialisation auto
+// registration would let a suite that never got linked still count as "run",
+// which is the exact failure mode this file exists to catch.
+
+int tst_probe();
+int tst_behavior();
+int tst_asset();
+int tst_semantics();
+int tst_blacklist();
+
+namespace {
+
+struct Suite {
+    const char* name;
+    int (*run)();
+};
+
+// Order is a dependency: probe first, because it is the assertion that the
+// counting machinery the other suites rely on actually counts.
+const Suite kSuites[] = {
+    {"probe", &tst_probe},
+    {"behavior", &tst_behavior},
+    {"asset", &tst_asset},
+    {"semantics", &tst_semantics},
+    {"blacklist", &tst_blacklist},
+};
+
+// CMake injects the list of suite translation units it actually compiled
+// (AIG_TEST_SOURCES, '|'-separated paths). Every one of them must appear in the
+// registry above. Without this check a suite can sit in tests/, compile cleanly,
+// be linked into the binary and never run — which reads as green. That is the
+// exact failure mode docs/ai娘设计.md §12.3 says this skeleton exists to refuse.
+bool everyCompiledSuiteIsRegistered(QStringList* complaints)
+{
+#ifdef AIG_TEST_SOURCES
+    const QString sources = QStringLiteral(AIG_TEST_SOURCES);
+    const bool defined = !sources.isEmpty();
+#else
+    const QString sources;
+    const bool defined = false;
+#endif
+    if (!defined) {
+        complaints->append(
+            "AIG_TEST_SOURCES is not defined: the driver cannot prove that every compiled suite is "
+            "registered. Build it through CMake, do not strip the definition.");
+        return false;
+    }
+
+    const QStringList files = sources.split('|', Qt::SkipEmptyParts);
+    for (const QString& path : files) {
+        QString base = path;
+        const int slash = std::max(base.lastIndexOf(QLatin1Char('/')), base.lastIndexOf(QLatin1Char('\\')));
+        if (slash >= 0) {
+            base = base.mid(slash + 1);
+        }
+        if (!base.startsWith(QLatin1String("tst_")) || !base.endsWith(QLatin1String(".cpp"))) {
+            complaints->append(QStringLiteral("not a suite translation unit: %1").arg(path));
+            continue;
+        }
+        const QString name = base.mid(4, base.size() - 4 - 4); // strip "tst_" and ".cpp"
+
+        bool found = false;
+        for (const Suite& suite : kSuites) {
+            if (name == QLatin1String(suite.name)) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            complaints->append(QStringLiteral("tst_%1.cpp is compiled but not in the registry").arg(name));
+        }
+    }
+    return complaints->isEmpty();
+}
+
+// Monotonic assertion floor: adding a suite raises it, nothing may lower it.
+// A green run with a shrinking assertion total means assertions were silently
+// dropped (a skipped fixture, an early return, a deleted case), so the bound is
+// a hard gate rather than a statistic. Set from a measured ASSERTS= line.
+// Measured 2026-12-08: probe 8 + behavior 149 + asset 27 + semantics 1331 +
+// blacklist 36 = 1551. Raise this whenever a suite adds assertions.
+constexpr int kMinAssertsFloor = 1551;
+
+} // namespace
+
+int main()
+{
+    bool mismatch = false;
+
+    QStringList complaints;
+    if (!everyCompiledSuiteIsRegistered(&complaints)) {
+        for (const QString& complaint : complaints) {
+            std::printf("REGISTRY MISMATCH: %s\n", complaint.toUtf8().constData());
+        }
+        mismatch = true;
+    }
+
+    for (const Suite& suite : kSuites) {
+        const int passBefore = tst::passCount();
+        const int failBefore = tst::failCount();
+        const int reported = suite.run();
+        const int actual = (tst::passCount() - passBefore) + (tst::failCount() - failBefore);
+
+        if (reported < 0 || reported != tst::failCount() - failBefore) {
+            std::printf("[%s] ACCOUNTING MISMATCH: suite reported %d failures, harness saw %d (assertions run: %d)\n",
+                        suite.name, reported, tst::failCount() - failBefore, actual);
+            mismatch = true;
+            continue;
+        }
+        std::printf("[%s] %s (%d assertions)\n", suite.name, reported == 0 ? "ok" : "FAILED", actual);
+    }
+
+    const int pass = tst::passCount();
+    const int fail = tst::failCount();
+    const int skip = tst::skipCount();
+    const int asserts = pass + fail;
+
+    // The environment may only raise the bound, never relax it.
+    bool okEnv = false;
+    const int envMin = qEnvironmentVariableIntValue("AIG_TEST_MIN_PASS", &okEnv);
+    const int minAsserts = (okEnv && envMin > kMinAssertsFloor) ? envMin : kMinAssertsFloor;
+
+    std::printf("PASS=%d FAIL=%d SKIP=%d\n", pass, fail, skip);
+    std::printf("ASSERTS=%d MIN=%d\n", asserts, minAsserts);
+
+    if (mismatch) {
+        return 3;
+    }
+    if (fail > 0) {
+        return 1;
+    }
+    if (asserts < minAsserts) {
+        std::printf("COVERAGE REGRESSION: %d assertions ran, at least %d required\n", asserts, minAsserts);
+        return 2;
+    }
+    return 0;
+}
