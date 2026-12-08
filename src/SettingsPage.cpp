@@ -89,7 +89,7 @@ SettingsPage::SettingsPage(QWidget* parent /*= nullptr*/) : QWidget(parent)
     layout->addWidget(aboutSectionLabel_);
 
     versionBox_ = new FluSettingsVersionBox(this);
-    // The designed app mark (winres/app-icon.png), not a sprite frame --
+    // The designed app mark (res/app-icon.png), not a sprite frame --
     // character assets carry licensing constraints.
     versionBox_->getIconLabel()->setPixmap(QIcon(QStringLiteral(":/app/app-icon.png")).pixmap(40, 40));
     versionBox_->getIconLabel()->setFixedSize(40, 40);

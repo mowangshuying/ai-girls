@@ -3,7 +3,7 @@
     Build an app.ico from one exported sprite frame (legacy sprite-derived path).
 
 .DESCRIPTION
-    The shipped winres/app.ico is now the designed mark from scripts/design_icon.ps1.
+    The shipped res/app.ico is now the designed mark from scripts/design_icon.ps1.
     This script stays for two reasons: the tray icon's bounding-box composition rule
     mirrors it, and a character-based icon can still be produced on demand. Pipeline: crop the source frame to its alpha bounding
     box (the sheet frames carry a lot of transparent padding), then draw that crop
@@ -12,7 +12,7 @@
 
     Regenerate with:
         & build\bin\Debug\ai-girls.exe --dump-frame 0 --out frame0.png
-        powershell -File scripts\make_icon.ps1 -Source frame0.png -Out winres\app.ico
+        powershell -File scripts\make_icon.ps1 -Source frame0.png -Out res\app.ico
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Source,

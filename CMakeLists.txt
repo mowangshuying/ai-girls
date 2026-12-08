@@ -69,8 +69,8 @@ qt_add_resources(ai-girls "appStylesheets"
 # paint it in their title bar / taskbar button instead of Qt's default.
 qt_add_resources(ai-girls "appIcon"
     PREFIX "/app"
-    BASE "${CMAKE_CURRENT_SOURCE_DIR}/winres"
-    FILES "${CMAKE_CURRENT_SOURCE_DIR}/winres/app-icon.png"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/res"
+    FILES "${CMAKE_CURRENT_SOURCE_DIR}/res/app-icon.png"
 )
 
 # UI strings for the settings page language switch. zh-CN is the source
@@ -102,12 +102,12 @@ target_compile_definitions(ai-girls PRIVATE AGG_RESOURCE_DIR="${CMAKE_CURRENT_SO
 target_compile_definitions(ai-girls PRIVATE AGG_APP_VERSION="${PROJECT_VERSION}")
 
 if(WIN32)
-    # exe icon + PE version metadata. winres/app.ico is the original designed
+    # exe icon + PE version metadata. res/app.ico is the original designed
     # mark (flower + smiley on a purple tile), regenerated deterministically by
     # scripts/design_icon.ps1 and committed, so the build itself needs no image
     # tooling. scripts/make_icon.ps1 stays as the sprite-frame crop pipeline.
     enable_language(RC)
-    set(AGG_APP_ICO "${CMAKE_CURRENT_SOURCE_DIR}/winres/app.ico")
-    configure_file(winres/versioninfo.rc.in "${CMAKE_CURRENT_BINARY_DIR}/winres/versioninfo.rc" @ONLY)
-    target_sources(ai-girls PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/winres/versioninfo.rc")
+    set(AGG_APP_ICO "${CMAKE_CURRENT_SOURCE_DIR}/res/app.ico")
+    configure_file(res/versioninfo.rc.in "${CMAKE_CURRENT_BINARY_DIR}/res/versioninfo.rc" @ONLY)
+    target_sources(ai-girls PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/res/versioninfo.rc")
 endif()

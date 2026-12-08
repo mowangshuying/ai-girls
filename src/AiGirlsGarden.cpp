@@ -76,7 +76,7 @@ AiGirlsGarden::AiGirlsGarden(QWidget *parent) : FluFrameLessWidget(parent)
     // FluFrameLessWidget::initialize() stamps a generic Computer icon onto the
     // window (and StandardTitleBar paints it at the left of the title bar),
     // which would override the application-level icon. Replace it with the
-    // app's own mark: winres/app-icon.png, embedded as :/app/app-icon.png.
+    // app's own mark: res/app-icon.png, embedded as :/app/app-icon.png.
     setWindowIcon(QIcon(QStringLiteral(":/app/app-icon.png")));
 
     // Embed FluThemeButton into the title bar, same insertion path as

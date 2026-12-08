@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Draw the original app icon (flower + smiley on a Qwen-purple tile) and
-    pack it into winres/app.ico plus a 256px PNG for the Qt window icon.
+    pack it into res/app.ico plus a 256px PNG for the Qt window icon.
 
 .DESCRIPTION
     The exe icon is an original vector-style mark -- a six-petal white flower
@@ -13,14 +13,14 @@
 
         powershell -File scripts\design_icon.ps1
 
-    Output: winres/app.ico (PE resource, sizes 256/64/48/32/24/16, PNG
-    entries) and winres/app-icon.png (256px, embedded as :/app/app-icon.png
+    Output: res/app.ico (PE resource, sizes 256/64/48/32/24/16, PNG
+    entries) and res/app-icon.png (256px, embedded as :/app/app-icon.png
     for the window/taskbar icon). make_icon.ps1 remains the sprite-frame
     crop pipeline that documents the tray bounding-box composition rule.
 #>
 param(
-    [string]$Ico = 'winres/app.ico',
-    [string]$Png = 'winres/app-icon.png',
+    [string]$Ico = 'res/app.ico',
+    [string]$Png = 'res/app-icon.png',
     [int[]]$Sizes = @(256, 64, 48, 32, 24, 16)
 )
 
