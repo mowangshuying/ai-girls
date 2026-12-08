@@ -46,7 +46,7 @@
 - **`config/theme` 只认 `Light` / `Dark`**：`FluConfigUtils::setTheme` 会把 Atom One Dark 折叠成 Dark 再写盘，所以这份文件**恢复不了「上次是 Atom One Dark」**。这是子模块行为，别在 `config.json` 里找第三个主题的痕迹。
 - **坏配置不致命**：空文件 = 空配置（不报错），非对象 / 语法错 → FormatError 后逐键回落默认。发布包**不需要预置** `config/`，首次写盘 `QDir().mkpath()` 会建；mkpath 失败（只读目录）只 qWarning、配置会丢，所以打包保持「exe 同级可写」。
 - **刻意不迁移**：旧注册表 `Software\ai-girls-garden` 既不读也不删。升级后偏好回默认是用户明确要的代价（「直接重来，不读注册表」）。
-- 验证：跑一次 exe 后确认 `<exeDir>\config\config.json` 出现且含 `config/theme` 与 `pet/displayScale` 等嵌套成员；`reg query HKCU\Software\ai-girls` 应报「找不到」，`HKCU\Software\ai-girls-garden` 也不该被新建。日志通道：启动会打 `配置文件：<绝对路径>`（读 stderr 要按 cp936）。
+- 验证（2026-12-08 实测）：跑一次 exe 后 `<exeDir>\config\config.json` 会出现，但**只有实际写过的键才在里面** —— 正常启动+退出只留下 `pet` 段的 `windowPos` / `displayScale` / `topmost`，`config/theme` 要切过主题才有、`pet/language` 要切过语言才有（`FluConfigUtils::setTheme` 只在 set 时 sync）。实测文件 110 字节，形状是嵌套对象 `"pet": { "displayScale": 0.32, "topmost": true, "windowPos": "1617,412" }` —— `windowPos` 是 `"x,y"` 文本，这条同时证明了 `QJsonValue::fromVariant` 不认 `QPoint` 那个坑。注册表侧：`HKCU\Software\ai-girls` 与 `HKCU\Software\AI Girls Garden` 都**不存在**；改名前遗留的 `HKCU\Software\ai-girls-garden` 还在（刻意不删），它下面只有一个没有值的 `ai-girls` 子键、是旧构建写的，别把它当成本次运行的产物。日志通道：启动打的**第一行**就是 `配置文件：<绝对路径>`（读 stderr 要按 cp936）。
 
 ## 环境（关键：不在 PATH 上）
 

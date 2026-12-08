@@ -1339,7 +1339,7 @@ void Pet::mouseReleaseEvent(QMouseEvent* event)
             // Let go of the drag reaction; the base action takes the stage back.
             endOverride();
             restartIdleCountdown();
-            // Only on release: saving per move event would hammer the registry
+            // Only on release: saving per move event would hammer config.json
             // for a position that is still changing.
             saveState();
         }
