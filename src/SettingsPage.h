@@ -23,7 +23,7 @@ class FluHyperLinkButton;
 //     (petsettings::kLanguage) and emitted as languageChanged(); AiGirlsGarden
 //     installs/removes the translator and re-runs retranslateUi(), so
 //     switching really switches the window chrome. zh-CN is the source
-//     language; en-US loads :/i18n/ai-girls-garden_en_US.qm.
+//     language; en-US loads :/i18n/ai-girls_en_US.qm.
 //
 // Scope note: only the main window chrome is translated. The pet's menus are
 // built from QStringLiteral literals and the action names are manifest data,

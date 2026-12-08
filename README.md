@@ -44,7 +44,7 @@ set(BUILD_PYTHON_BINDINGS OFF)   # PySide6 / Shiboken 绑定
 add_subdirectory(3rdparty/FluentUI EXCLUDE_FROM_ALL)
 ```
 
-> 它的 `examples` 目录没有构建开关，`EXCLUDE_FROM_ALL` 只是不让它进默认目标；编译本项目时请显式指定目标：`cmake --build build --config Debug --target aigirls-garden`。
+> 它的 `examples` 目录没有构建开关，`EXCLUDE_FROM_ALL` 只是不让它进默认目标；编译本项目时请显式指定目标：`cmake --build build --config Debug --target ai-girls`。
 
 > FluentUI 自身另有 `3rdparty`：framelesshelper、qwindowkit、qscintilla、qrcode、cmark、Qt-Advanced-Docking-System，全部以源码方式参与构建。
 
@@ -76,10 +76,10 @@ add_subdirectory(3rdparty/FluentUI EXCLUDE_FROM_ALL)
 ```powershell
 $cmake = 'C:\Qt\Tools\CMake_64\bin\cmake.exe'
 & $cmake -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH=C:/Qt/6.9.0/msvc2022_64
-& $cmake --build build --config Debug --target aigirls-garden
+& $cmake --build build --config Debug --target ai-girls
 
 $env:PATH = "C:\Qt\6.9.0\msvc2022_64\bin;$env:PATH"   # 否则 Qt DLL 找不到
-build\bin\Debug\aigirls-garden.exe
+build\bin\Debug\ai-girls.exe
 ```
 
 默认在屏幕右下角显示通义千问娘的动作：左键拖动（角色有专门的拖拽反应动作）、右键在头顶呼出三个圆钮（对话 / 设置 / 退出，点任何别处即收起）：设置打开 `AiGirlsGarden` 主窗口（左侧 FluentUI 导航栏 + 首页 / 动作两张占位页 + 设置页（应用主题 浅色/深色/Atom One Dark 切换、界面语言 简体中文/English 切换、关于与版本信息，切换即时生效并持久化；主题与标题栏那个循环按钮是同一个开关的两张脸，任一处改动另一处同步）；完整菜单——暂停动画 / 切换动作 / 大小 / 始终置顶 / 退出应用，动作按清单里的分类分子菜单，超出当前屏幕可用高度的分类会自动拆成「分类 · 1/2」式分页子菜单——仍可从托盘图标右键打开），对话目前是占位提示（聊天未实装），退出直接结束应用、`Esc` 关闭、`空格` 暂停或继续；放置 45–90 秒无操作会随机播放一段待机动作，播完自动交还基础动作。不指定 `--action` 时开场动作由 `src/Behavior.cpp` 的时节表决定（例如隆冬为「隆冬堆雪人」），显式指定 `--action` 一律优先。

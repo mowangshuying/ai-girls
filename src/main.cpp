@@ -183,6 +183,11 @@ int main(int argc, char** argv)
 #else
     app.setApplicationVersion(QStringLiteral("0.1.0"));
 #endif
+    // Intentionally the historical repository name. This is part of the QSettings
+    // identity (together with applicationName above), so changing it would silently
+    // reset every stored preference -- theme, language, topmost, base action, the
+    // decoupled scale -- for existing installs. The repository itself is now
+    // `ai-girls`; do not "align" this string with it.
     app.setOrganizationName(QStringLiteral("ai-girls-garden"));
     // The designed mark for every window that does not override it. Note the
     // tray icon deliberately stays the character itself (recovery affordance),
@@ -485,7 +490,9 @@ int main(int argc, char** argv)
 
     // A second instance would stack its sprite exactly on the first and both
     // would write the same settings, so refuse. --menu-shot stays exempt: it is a
-    // self-check that must remain runnable while the pet is on screen.
+    // self-check that must remain runnable while the pet is on screen. The lock
+    // name keeps the historical repository id on purpose: it is not an identity
+    // the rename touches, and a stable name is what makes the guard work.
     QLockFile instanceLock(QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
                                 .filePath(QStringLiteral("ai-girls-garden.lock")));
     if (!parser.isSet(menuShotOption) && !parser.isSet(menuTreeOption) && !parser.isSet(headMenuOption) &&

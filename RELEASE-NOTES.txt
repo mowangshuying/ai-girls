@@ -6,7 +6,7 @@ AI 娘花园 · Windows 打包说明
 一、运行
 --------
 1. 解压到任意目录（路径含中文/空格均可，但建议避免过深路径）。
-2. 双击 aigirls-garden.exe。程序是无边框透明悬浮窗，不占任务栏，
+2. 双击 ai-girls.exe。程序是无边框透明悬浮窗，不占任务栏，
    默认出现在屏幕右下角。
 3. 右键点角色弹出菜单：暂停/继续动画、切换动作、大小、始终置顶、退出。
    左键拖拽可移动。Esc 退出，空格暂停/继续。窗口位置/大小/置顶会记住，
@@ -15,11 +15,11 @@ AI 娘花园 · Windows 打包说明
 4. 首次运行若被 Windows SmartScreen 拦截，选择「仍要运行」——本产物未做代码签名。
 
 命令行自检（不弹窗，便于排障）：
-    aigirls-garden.exe --list-actions --out actions.txt
-    aigirls-garden.exe --dump-frame 0 --out frame0.png
-    aigirls-garden.exe --menu-shot menu.png
-    aigirls-garden.exe --menu-tree --out menu-tree.txt
-    aigirls-garden.exe --verify-assets --out verify.txt
+    ai-girls.exe --list-actions --out actions.txt
+    ai-girls.exe --dump-frame 0 --out frame0.png
+    ai-girls.exe --menu-shot menu.png
+    ai-girls.exe --menu-tree --out menu-tree.txt
+    ai-girls.exe --verify-assets --out verify.txt
 
 素材目录 res/ 必须与 exe 同级保留；也可用环境变量 AGG_RES_DIR 或
 --res-dir <路径> 指向别处。删除 res/ 会导致启动即退出（退出码 1）。
@@ -40,10 +40,10 @@ AI 娘花园 · Windows 打包说明
 上述许可证文本完整副本见本目录 LICENSES/ 下，文件名与源码内路径一一对应。
 
 源码获取途径：本产物的完整可复现源码（含全部子模块固定版本）公开于
-https://github.com/mowangshuying/ai-girls-garden
+https://github.com/mowangshuying/ai-girls
 构建方式见仓库 README.md 与 AGENTS.md：
     cmake -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH=C:/Qt/6.9.0/msvc2022_64
-    cmake --build build --config Release --target aigirls-garden
+    cmake --build build --config Release --target ai-girls
 
 三、动作包素材
 --------------

@@ -1083,11 +1083,11 @@ Coopanion：`On Windows, enable Full screen → Fade there to use a separate val
 > 自述「面向 Windows 的 Qt6/C++ 桌面端 AI 编程 Agent 框架 —— 单文件 exe 交付，内置 LLM 工具循环，
 > 支持子 Agent 与 Agent 团队、会话/记忆/上下文压缩、Cron 定时调度以及权限审批机制，
 > UI 采用三套主题的 FluentUI 风格，并支持中英双语本地化」。
-> **这是本项目所有者的自家仓库，与 ai-girls-garden 同栈同作者**，因此参考价值高于 §9 的两个外部项目。
+> **这是本项目所有者的自家仓库，与 ai-girls 同栈同作者**，因此参考价值高于 §9 的两个外部项目。
 
 ### 12.1 同栈对照（为什么它是最高价值参考）
 
-| 维度 | lite-harness | ai-girls-garden | 结论 |
+| 维度 | lite-harness | ai-girls | 结论 |
 |---|---|---|---|
 | 工具链 | Windows + VS2022 + **Qt 6.9.0 `C:\Qt\6.9.0\msvc2022_64`** + CMake 3.20+ | **完全相同** | 可直接复用构建/部署经验 |
 | UI 框架 | FluentUI 子模块，三主题 QSS（light/dark/atomOneDark）经 qrc | **完全相同** | 控件与样式纪律一致 |

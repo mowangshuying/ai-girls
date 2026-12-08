@@ -6,8 +6,8 @@
     <message>
         <location filename="../src/AiGirlsGarden.cpp" line="73"/>
         <location filename="../src/AiGirlsGarden.cpp" line="230"/>
-        <source>ai-girls-garden</source>
-        <translation>ai-girls-garden</translation>
+        <source>ai-girls</source>
+        <translation>ai-girls</translation>
     </message>
     <message>
         <location filename="../src/AiGirlsGarden.cpp" line="113"/>

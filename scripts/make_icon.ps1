@@ -11,7 +11,7 @@
     into an ICO container (PNG-compressed entries, Vista+).
 
     Regenerate with:
-        & build\bin\Debug\aigirls-garden.exe --dump-frame 0 --out frame0.png
+        & build\bin\Debug\ai-girls.exe --dump-frame 0 --out frame0.png
         powershell -File scripts\make_icon.ps1 -Source frame0.png -Out winres\app.ico
 #>
 param(

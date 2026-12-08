@@ -1,4 +1,4 @@
-// PE version resource + application icon for aigirls-garden.exe.
+// PE version resource + application icon for ai-girls.exe.
 //
 // CMake configure_file() generates the .rc from this template: the version
 // fields follow project(... VERSION) in the root CMakeLists, which is also
@@ -31,12 +31,12 @@ BEGIN
         // text for, so no neutral-English block is duplicated.
         BLOCK "080404b0"
         BEGIN
-            VALUE "CompanyName", "ai-girls-garden"
+            VALUE "CompanyName", "ai-girls"
             VALUE "FileDescription", "AI 娘花园 桌面宠物"
             VALUE "FileVersion", "@PROJECT_VERSION@"
-            VALUE "InternalName", "aigirls-garden"
+            VALUE "InternalName", "ai-girls"
             VALUE "LegalCopyright", "非商业分发；素材禁止商用，须署名 dsh-pet 与 hunmer/aboutme-pets（见 res/pets/qwen/ATTRIBUTION.md）"
-            VALUE "OriginalFilename", "aigirls-garden.exe"
+            VALUE "OriginalFilename", "ai-girls.exe"
             VALUE "ProductName", "AI 娘花园"
             VALUE "ProductVersion", "@PROJECT_VERSION@"
         END

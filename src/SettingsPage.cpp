@@ -94,7 +94,7 @@ SettingsPage::SettingsPage(QWidget* parent /*= nullptr*/) : QWidget(parent)
     versionBox_->getIconLabel()->setPixmap(QIcon(QStringLiteral(":/app/app-icon.png")).pixmap(40, 40));
     versionBox_->getIconLabel()->setFixedSize(40, 40);
 
-    repoLink_ = new FluHyperLinkButton(QStringLiteral("https://github.com/mowangshuying/ai-girls-garden"), this);
+    repoLink_ = new FluHyperLinkButton(QStringLiteral("https://github.com/mowangshuying/ai-girls"), this);
     versionBox_->addWidget(repoLink_);
     versionBox_->addVSplitLine();
     fluentUiLink_ = new FluHyperLinkButton(QStringLiteral("https://github.com/mowangshuying/FluentUI"), this);

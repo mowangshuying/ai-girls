@@ -1,5 +1,5 @@
 <#
-    Windows release packaging for ai-girls-garden.
+    Windows release packaging for ai-girls.
 
     Replaces the previous hand-run sequence. The hand sequence is what caused a
     shipped package to be missing the MSVC runtime DLLs (the exe then only starts
@@ -28,7 +28,7 @@ $Repo      = Split-Path -Parent $PSScriptRoot
 $CMake     = 'C:\Qt\Tools\CMake_64\bin\cmake.exe'
 $QtBin     = 'C:\Qt\6.9.0\msvc2022_64\bin'
 $WinDeploy = Join-Path $QtBin 'windeployqt.exe'
-$Target    = 'aigirls-garden'
+$Target    = 'ai-girls'
 
 $BuiltExe  = Join-Path $Repo "build\bin\$Configuration\$Target.exe"
 $Stage     = Join-Path $Repo "out\dist\$Target-win64"

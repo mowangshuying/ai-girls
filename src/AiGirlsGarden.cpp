@@ -70,7 +70,7 @@ AiGirlsGarden::AiGirlsGarden(QWidget *parent) : FluFrameLessWidget(parent)
                                      QStringLiteral("zh-CN")).toString());
     }
 
-    setWindowTitle(tr("ai-girls-garden"));
+    setWindowTitle(tr("ai-girls"));
     resize(1000, 800);
 
     // FluFrameLessWidget::initialize() stamps a generic Computer icon onto the
@@ -207,10 +207,10 @@ void AiGirlsGarden::applyLanguage(const QString& code)
 {
     // zh-CN is the source language: removing the translator makes every tr()
     // call fall back to its Chinese literal. en-US loads the catalog compiled
-    // by lrelease from i18n/ai-girls-garden_en_US.ts (embedded under :/i18n/
+    // by lrelease from i18n/ai-girls_en_US.ts (embedded under :/i18n/
     // by the root CMakeLists, same mechanism as the app stylesheets).
     if (code == QLatin1String("en-US")) {
-        if (translator_->load(QStringLiteral(":/i18n/ai-girls-garden_en_US.qm")))
+        if (translator_->load(QStringLiteral(":/i18n/ai-girls_en_US.qm")))
             qApp->installTranslator(translator_);
         else
             qWarning().noquote() << QStringLiteral("翻译资源加载失败，界面保持中文。");
@@ -227,7 +227,7 @@ void AiGirlsGarden::applyLanguage(const QString& code)
 
 void AiGirlsGarden::retranslateUi()
 {
-    setWindowTitle(tr("ai-girls-garden"));
+    setWindowTitle(tr("ai-girls"));
     homeItem_->getLabel()->setText(tr("首页"));
     actionsItem_->getLabel()->setText(tr("动作"));
     settingsItem_->getLabel()->setText(tr("设置"));
