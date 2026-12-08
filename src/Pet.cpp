@@ -4,6 +4,7 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QContextMenuEvent>
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -336,9 +337,15 @@ Pet::Pet(const SpriteSheet& sheet, const ActionLibrary* library, qreal displaySc
             restartIdleCountdown();
             return;
         }
+        // Two independent exclusions: the sheet already on stage, and anything that
+        // recently failed to decode (design doc §10.9). Neither is logged — the draw
+        // itself must stay silent (§12.9), and the blacklisting already spoke once.
+        // An empty pool means "stay as you are": re-drawing a sheet that is known to
+        // be broken would freeze the pet on a 1.3 s decode for no picture at all.
+        const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
         QStringList pool;
         for (const QString& file : idlePool_) {
-            if (file != baseFile_) {
+            if (file != baseFile_ && !decodeFailures_.isBlocked(file, nowMs)) {
                 pool.append(file);
             }
         }
@@ -670,7 +677,26 @@ void Pet::startWalk()
         walkPendingFile_.clear();
     }
 
-    const QString gait = walkPool_.at(int(QRandomGenerator::global()->bounded(walkPool_.size())));
+    // Same third exclusion as the idle draw: a gait that failed to decode is not a
+    // candidate (§10.9). Nothing is logged here -- the walk countdown fires every few
+    // tens of seconds, and only the moment a sheet goes dark deserves a line.
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    QStringList pool;
+    pool.reserve(walkPool_.size());
+    for (const QString& file : walkPool_) {
+        if (!decodeFailures_.isBlocked(file, nowMs)) {
+            pool.append(file);
+        }
+    }
+    if (pool.isEmpty()) {
+        // Every gait is dark. Skipping the trip is the whole point: arming one would
+        // decode a known-broken sheet and then never show it, because the pending trip
+        // times out first.
+        restartWalkCountdown();
+        return;
+    }
+
+    const QString gait = pool.at(int(QRandomGenerator::global()->bounded(pool.size())));
     const WalkProfile* profile = walkProfileFor(gait);
     if (!profile || profile->motion != WalkMotion::Translate) {
         // Unreachable for a pool that is exactly the table's Translate rows; a trip without
@@ -874,6 +900,11 @@ void Pet::requestSheet(const QString& file, Wanted mode, bool loopUntilStopped)
     const PetAction* action = library_->find(file);
     if (!action) {
         qWarning().noquote() << QStringLiteral("动作清单里找不到：%1").arg(file);
+        // A sheet the manifest does not know about can never decode, and the draws would
+        // keep re-picking it out of a half-copied pack. A missing file may also be
+        // temporary (assets still being written), so it gets the same short window rather
+        // than a permanent ban -- §10.9.
+        markDecodeFailure(file);
         return;
     }
     SpriteSheet sheet;
@@ -922,6 +953,7 @@ void Pet::onSheetDecoded(const QString& file, const SpriteSheet& sheet, bool ok,
     }
     if (!ok) {
         qWarning().noquote() << QStringLiteral("解码精灵图失败：%1（%2）").arg(file, error);
+        markDecodeFailure(file);
         if (wantedFile_ == file) {
             wantedFile_.clear();
             wantedMode_ = Wanted::None;
@@ -941,6 +973,17 @@ void Pet::onSheetDecoded(const QString& file, const SpriteSheet& sheet, bool ok,
     wantedMode_ = Wanted::None;
     wantedLoops_ = false;
     applyWanted(sheet, mode, loops);
+}
+
+// One line per sheet that goes dark, naming the file so the user can find the asset to
+// fix; §12.9 keeps the draws themselves silent. Recovery is silent too -- the sheet just
+// becomes eligible again, and the next 切换到动作 / 临时动作 line is the observable proof.
+void Pet::markDecodeFailure(const QString& file)
+{
+    decodeFailures_.markFailed(file, QDateTime::currentMSecsSinceEpoch());
+    qWarning().noquote() << QStringLiteral("已列入解码黑名单，%1 分钟内不再抽签：%2")
+                                .arg(blacklist::kDecodeTtlMs / 60000)
+                                .arg(file);
 }
 
 void Pet::applyWanted(const SpriteSheet& sheet, Wanted mode, bool loopUntilStopped)

@@ -11,6 +11,7 @@
 #include <QVector>
 #include <QWidget>
 
+#include "behaviour/DecodeBlacklist.h"
 #include "SpriteSheet.h"
 
 class ActionLibrary;
@@ -227,6 +228,11 @@ private:
     void beginOverride(const SpriteSheet& sheet, bool loopUntilStopped);
     void startBackgroundDecode(const PetAction& action);
     void onSheetDecoded(const QString& file, const SpriteSheet& sheet, bool ok, const QString& error, qint64 elapsedMs);
+    // A sheet that cannot be decoded is recorded here so the idle and walk draws step
+    // over it for blacklist::kDecodeTtlMs instead of paying a cold ~1.4 s decode on
+    // every hit (docs/ai娘设计.md §10.9). Both failure entries funnel through it, which
+    // is also the one place that announces a sheet going dark.
+    void markDecodeFailure(const QString& file);
     bool takeCached(const QString& file, SpriteSheet* out);
     void cacheSheet(const SpriteSheet& sheet);
     void prefetch(const QString& file);
@@ -329,6 +335,12 @@ private:
     Wanted wantedMode_ = Wanted::None;
     bool wantedLoops_ = false;
     QString decodingFile_;
+    // Sheets that failed to decode, kept out of both draws for blacklist::kDecodeTtlMs
+    // (docs/ai娘设计.md §10.9). Memory only -- never written to config.json, because a
+    // ten minute transient is not a user preference -- and touched by the GUI thread
+    // only, like everything else in this block: a worker reports failure through a
+    // queued call, so the record is always made here.
+    blacklist::DecodeFailures decodeFailures_;
 
     FluPMenu* menu_ = nullptr;
     FluAction* playToggle_ = nullptr;
