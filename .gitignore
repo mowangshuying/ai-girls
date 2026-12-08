@@ -16,6 +16,9 @@ CMakeUserPresets.json
 __pycache__/
 *.py[cod]
 
+# Deepwork session state (orchestrator resume index)
+.slim/deepwork/
+
 # OS noise
 Thumbs.db
 Desktop.ini
