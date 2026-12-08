@@ -20,6 +20,7 @@
 
 #include "ActionLibrary.h"
 #include "AppConfig.h"
+#include "behaviour/ActionSemantics.h"
 #include "Behavior.h"
 #include "FluStyleSheetUtils.h"
 #include "Pet.h"
@@ -294,12 +295,35 @@ int main(int argc, char** argv)
                            parser.value(outOption));
             }
         }
-        emitReport(QStringLiteral("校验完成：%1 个动作，缺失 %2，哈希不符 %3")
+        // Manifest <-> semantics coverage. docs/ai娘设计.md §12.3 forbids file I/O
+        // inside the unit tests, so the guarantee that the semantic table still
+        // describes every shipped action lives here, on the offline I/O channel.
+        // Drift is a defect in both directions: a table row without a manifest
+        // entry gets picked by the scheduler and fails its lookup at runtime, an
+        // entry without a row silently loses its semantics (8b5bc60 lesson).
+        int tableOnly = 0;
+        int manifestOnly = 0;
+        for (const semantics::Action& row : semantics::kActions) {
+            if (library.find(QString::fromLatin1(row.file)) == nullptr) {
+                ++tableOnly;
+                emitReport(QStringLiteral("语义表有但清单没有\t%1").arg(QString::fromLatin1(row.file)),
+                           parser.value(outOption));
+            }
+        }
+        for (const PetAction& action : library.actions()) {
+            if (semantics::findByFile(action.file) == nullptr) {
+                ++manifestOnly;
+                emitReport(QStringLiteral("清单有但语义表没有\t%1").arg(action.file), parser.value(outOption));
+            }
+        }
+        emitReport(QStringLiteral("校验完成：%1 个动作，缺失 %2，哈希不符 %3，语义表独有 %4，清单未覆盖 %5")
                        .arg(library.actions().size())
                        .arg(missing)
-                       .arg(mismatch),
+                       .arg(mismatch)
+                       .arg(tableOnly)
+                       .arg(manifestOnly),
                    parser.value(outOption));
-        return (missing || mismatch) ? 6 : 0;
+        return (missing || mismatch || tableOnly || manifestOnly) ? 6 : 0;
     }
 
     // Gait cross-check. The walk no longer derives anything from the pixels: who may
