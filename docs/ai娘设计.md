@@ -739,13 +739,13 @@ bool Pet::busyFor(int level) const {
 | # | 来源 | 精华（原文要点） | 为什么适合本项目 |
 |---|---|---|---|
 | 1 | Coopanion | 触摸分四种：`click to poke` / `rub back and forth over its head to pat` / `drag to pick up` / `let go mid-swing to throw` | **摸头（来回摩擦）比双击更自然**，原设计漏了；与现有 fling 天然衔接 |
-| 2 | Coopanion | 点击穿透：`clicks reach the window beneath Coo while it walks and talks` + 临时暂停键 + 例外清单（菜单/滑块/输入框/拖拽未结束仍接收点击） | **原设计完全没考虑**。宠物是 always-on-top，会挡工作；穿透比关置顶更好（仍可见但不挡点击）。Qt 有现成标志 |
+| 2 | Coopanion | 点击穿透：`clicks reach the window beneath Coo while it walks and talks` + 临时暂停键 + 例外清单（菜单/滑块/输入框/拖拽未结束仍接收点击） | **原设计完全没考虑**。宠物是 always-on-top，会挡工作；穿透比关置顶更好（仍可见但不挡点击）。Qt 有现成标志。**其中的「临时暂停键」不取（2026-12-08）**：穿透后窗口收不到按键，要知道键有没有按住就只能轮询跨进程键态 → 越 §13.1，改用宠物自有的宽限窗，见 §10.2 |
 | 3 | Coopanion | `Hover over Size or Transparency to open its slider. Drag the slider or scroll over its button to adjust it` | 滚轮调大小比翻 5 档菜单快；现有滚轮**无任何绑定** |
 | 4 | Coopanion | 节日学习时机：`when it first appears on your desktop that day, or at midnight if it is already there`；新年烟花 `once` | **修订原设计**：比"每拍轮询"更省、语义更清晰；`once` 解决节日动作整夜重复 |
 | 5 | Coopanion | `As soon as you move the mouse or use the keyboard, Coo pauses and waits until you have been idle for two seconds` | **修订原设计**：原设计只感知"宠物被交互"，不感知"用户在别处忙"。Win32 `GetLastInputInfo()` 可无钩子实现 |
 | 6 | Coopanion | 自我调整权限分级：`changes its figure, colors, walking and snoring on its own, and asks you first before changing sizes, sounds, night mode or names` | 编排只该改 transient 表演，**不该篡改用户持久设置**（尺寸/置顶/语言/主题） |
 | 7 | Coopanion | `It follows the system's reduce-motion setting by default` | 无障碍。Qt 6.5+ 有 `QStyleHints::reduceMotion`，本机 6.9 命中，零成本 |
-| 8 | Coopanion | 全屏淡出：`a separate value (40% by default) while the foreground window fills Coo's display` | 不挡游戏/视频。比"手动关置顶"自动 |
+| 8 | Coopanion | 全屏淡出：`a separate value (40% by default) while the foreground window fills Coo's display` | ~~不挡游戏/视频。比"手动关置顶"自动~~ → **不取（2026-12-08）**：它的检测要读前台窗口，越 §13.1 的界，见 §10.12 |
 | 9 | Coopanion | 打断语义：`a click, drag or key sequence already under way finishes first`，未开始的丢弃 | 精化"可截断"：不是硬切，已开始的原子动作收尾 |
 | 10 | Coopanion | `Speech and questions wait while you use these controls`；按钮 `stays under the pointer until you move away` | 控件使用中是一种 busy（补强 §4.6）；resize 后按钮不跑掉是细手感 |
 | 11 | insoulforge | 好感度：`默认开启，可…关闭并热更新`；`历史分数保留，重新开启后恢复，不补算关闭期间的变化` | 与 `attentionDebt`（短期疲劳）**互补成长期关系**；无 LLM 可用规则评分 |
@@ -821,13 +821,13 @@ Coopanion 的穿透是更好的第三态：**宠物照常可见、照常走，�
 |---|---|
 | 实现 | `Qt::WindowTransparentForInput` 窗口标志（Qt 现成，无需 Win32 钩子） |
 | 入口 | ① 托盘菜单新增「点击穿透」项（与 `topmost` 并列，字形表达状态）；② 头顶圆钮可选加入 |
-| 临时可点 | 按住 **Right Ctrl** 临时恢复接收点击（Coopanion 同款默认键），松开即回穿透 |
+| 临时可点 | ~~按住 Right Ctrl~~ —— **此路在 §13.1 下走不通**（2026-12-08 修订）：穿透窗口自身收不到任何按键，要读"有没有按住某键"只能 `GetAsyncKeyState` 轮询或装键盘钩子，两者都被 §13.1 拒绝（读的是**用户在全局按什么键**，不是机器粗粒度状态）。替代方案 = **宠物自有的宽限窗**：每次用户显式打开穿透后 `kClickThroughGraceMs = 15000` 内仍接收点击（覆盖"刚开完就想摸一下"的常见连招），超时才真正穿透；此后想再互动走托盘菜单关一下。宽限窗计时器是宠物自己的 `QTimer`，不读任何外部输入状态 |
 | 例外清单 | 菜单 / 头顶圆钮 / 滑块 / 输入框打开时，或**拖拽未结束时**，仍接收点击（否则无法操作控件） |
 | 与 topmost 关系 | **正交**：穿透管"点击是否落下去"，置顶管"是否盖在上面"。两个开关独立，不互相覆盖 |
 | 持久化 | 新增 `pet/clickThrough`；但 Coopanion 是"当前运行有效"，本项目建议**持久化**（用户偏好） |
 | 注意 | 改窗口标志会重建句柄（现有 `setTopmost()` 已处理 `wasVisible` → `show()`），穿透开关必须走同一条路径，否则窗口消失 |
 
-验证：开启穿透后合成点击宠物位置，**宠物不应反应**，下层窗口应收到点击；按住 Right Ctrl 再点，宠物应反应。
+验证：开启穿透后**前 15 s（宽限窗内）**合成点击宠物位置，宠物应照常反应；跨过宽限窗后再点，宠物**不应反应**且下层窗口应收到点击；从托盘菜单关掉穿透后立刻恢复可点。
 这条无法用 offscreen 验（需要真实窗口栈），走合成点击 + 日志通道。
 
 ### 10.3 滚轮调大小（补现有无绑定的滚轮）
@@ -841,7 +841,7 @@ Coopanion：`scroll over its button to adjust it`。本项目滚轮**当前无�
 | 锚点 | 复用现有 `setDisplayScale()` 的**底边锚定**（脚不动），不要改成中心锚定 |
 | 边界 | 到顶/到底不再变化，**不循环**（循环会让用户迷失当前档位） |
 | 反馈 | 复用 `refreshChecks()`，菜单 CheckMark 同步；可选一次极短 `emotion-*` 但**不建议**（调大小是工具操作，不是社交） |
-| 与穿透 | 穿透开启时滚轮也落下去；按住 Right Ctrl 才可滚轮调大小 |
+| 与穿透 | 穿透生效后滚轮同点击一起落下去（§10.2 修订后没有"临时按键"这条路）；**宽限窗内**照常可滚轮调大小。另需注意：穿透窗口收不到 `wheelEvent`，所以判断"能不能滚"用的是宠物自有的宽限窗状态，不是外部输入状态 |
 
 验证：合成 `mouse_event(WHEEL)`，比对 `GetWindowRect` 高度按档位变化，且底边 y 不变。
 
@@ -1000,13 +1000,20 @@ Coopanion：`It follows the system's reduce-motion setting by default: Low when 
 
 验证：`--schedule-trace` 打印 reduce-motion 状态；开启后长表演与抖动反馈应消失，base 循环照常。
 
-### 10.12 全屏淡出（可选，需先验证兼容性）
+### 10.12 全屏淡出（~~可选~~ **放弃 —— 2026-12-08 判定越界**）
 
-Coopanion：`On Windows, enable Full screen → Fade there to use a separate value (40% by default) while the foreground window fills Coo's display.`
+**结论：不做，且不排进任何阶段。** 理由不是"兼容性没验"，而是**检测手段本身违反 §13.1**：
+判断"前台是否全屏"必须 `GetForegroundWindow()` + 读别的窗口几何 —— 那是**读用户在干什么**，
+落在 §13.1 修订后的禁止名单里，和 `EnumWindows` / 进程枚举同档。去掉这个检测，功能就不成立
+（宠物无从知道有人全屏）。所以本节整条作废，下面的表只作为"当初为什么想做"的记录保留。
+
+真正该留的替代思路（属于宠物自有状态，不查外部窗口）：把"淡出"做成**用户显式开关**的
+专注/夜间档位（托盘菜单一项，配 `pet/fade`），或复用已有的 `topmost` 关闭兜底。
+如果哪天要做，先回答一句"它读的是机器的粗粒度状态，还是用户的行为？"—— §13.1 的判据。
 
 | 项 | 设计 |
 |---|---|
-| 检测 | `GetForegroundWindow()` + `GetWindowRect()` 比对宠物所在屏幕几何，判断前台是否全屏 |
+| 检测 | ~~`GetForegroundWindow()` + `GetWindowRect()` 比对宠物所在屏幕几何，判断前台是否全屏~~ → **§13.1 拒绝**（读别的窗口 = 读用户在干什么） |
 | 动作 | 全屏时 `setWindowOpacity(0.4)`，退出全屏恢复 1.0 |
 | **需验证** | `setWindowOpacity()` 与现有 `WA_TranslucentBackground` 的兼容性**未实测**。两者都走分层窗口，理论上兼容，但**必须先验证再落地**，不能假设 |
 | 默认 | **关闭**（可选功能，避免与现有透明渲染冲突） |
@@ -1029,12 +1036,12 @@ Coopanion：`On Windows, enable Full screen → Fade there to use a separate val
 | **0** | 等在途行走改动落地提交 | — | 前置条件 |
 | **1** | **单测骨架**（§12.3）+ **配置单源合流**（§12.4 **已落地 2026-12-08**，刻意不做注册表迁移） | **零**（`tests/` 纯新增；配置已单源，老注册表键不读不删，偏好回默认） | 后续所有判定逻辑可单测；新键不再堆注册表。**必须先行**：阶段 3/5/7 都要新增配置键 |
 | **2** | 语义标签表（§3）+ **busy 修补 #11**（§3.5）+ **解码失败黑名单**（§10.9） | 零（纯新增/小修） | 头顶钮弹着不再自己走掉；坏素材不再反复卡 1.4 s |
-| **3** | **点击穿透**（§10.2）+ **滚轮调大小**（§10.3） | 低（独立输入面） | 宠物不再挡工作；调大小不用翻菜单 |
+| **3** | **点击穿透**（§10.2，**不含临时按键，改用宠物自有宽限窗**）+ **滚轮调大小**（§10.3） | 低（独立输入面） | 宠物不再挡工作；调大小不用翻菜单 |
 | **4** | 手势分级含 **Pat**（§4.1/§10.1）+ **可截断 override**（§4.4） | 中（改鼠标事件） | 轻点/摸头有回应；长表演不再淹没交互 |
 | **5** | **节日时机修订**（§10.4）+ **持久账本**（§12.8）+ **权限分级/fail-closed**（§10.10/§12.7）+ **配置 clamp**（§12.4） | 低 | 节日不重复播；用户设置不被自主行为篡改；无人值守不做需确认的事 |
 | **6** | 状态机收敛（§4.6）+ 单一调度器（§5.1）+ **收敛/挂起**（§10.6）+ **置信度**（§10.8）+ **空转不发声**（§12.9） | **高**（覆盖行走结构） | 81 个闲置动作进入自主行为 |
 | **7** | **全局忙感知**（§10.5）+ **双层情绪**（§10.7）+ 时段/节令表（§5.3）+ **渐进披露**（§12.5） | 中 | 用户忙时安静；宠物有长期性格；106 动作不用翻 3 页 |
-| **8** | **reduce-motion**（§10.11）+ 睡眠（§5.7）+ **全屏淡出**（§10.12，需先验证） | 低 | 无障碍与安静终态 |
+| **8** | **reduce-motion**（§10.11）+ 睡眠（§5.7）+ ~~全屏淡出（§10.12）~~ **已放弃：检测越 §13.1 的界** | 低 | 无障碍与安静终态 |
 | **远期** | **agent 层**（§12.2）：对话历史 / 记忆注入 / 气泡 UI / 工具面裁剪 | — | 头顶「对话」按钮从 `QToolTip` 占位变成真功能 |
 
 阶段 **1–2 可立即并行**（不碰行走结构，且阶段 1 是纯新增 `tests/`）；阶段 **6 必须在阶段 0 之后**。
@@ -1050,7 +1057,7 @@ Coopanion：`On Windows, enable Full screen → Fade there to use a separate val
 | 增补项 | 通道 | 判据 |
 |---|---|---|
 | Pat 摸头 | 合成"未按键 + 头部来回移动" | 日志出现 `摸头`，且**不**出现 `拖拽` |
-| 点击穿透 | 合成点击 + 按住 Right Ctrl 再点 | 穿透时宠物无反应、下层收到点击；按住时宠物有反应 |
+| 点击穿透 | 合成点击宠物位置（分别在宽限窗内 / 窗后各一次） | 宽限窗内宠物有反应；窗后宠物无反应且下层收到点击；托盘关掉穿透后立刻恢复可点 |
 | 滚轮 | 合成 `mouse_event(WHEEL)` + `GetWindowRect` | 高度按档位变化，**底边 y 不变** |
 | 节日 once | `--at` 同日连跑两次 | 只播一次；`kLastFestivalDate` 记录正确 |
 | 全局忙 | `--schedule-trace` 增"空闲毫秒"列 | 合成键鼠后归零，抽签不含 Translate/长表演 |
@@ -1060,7 +1067,7 @@ Coopanion：`On Windows, enable Full screen → Fade there to use a separate val
 | 解码黑名单 | 临时目录构造损坏素材（**不碰仓库**） | 10 min 内不再解码该文件 |
 | 权限分级 | 显式选 A → 睡眠 → 唤醒 | base 仍是 A |
 | reduce-motion | `--schedule-trace` 打印状态 | 长表演/抖动消失，base 循环照常 |
-| 全屏淡出 | 先验 `setWindowOpacity` 像素 alpha | 兼容性通过才落地，否则放弃 |
+| ~~全屏淡出~~ | **不验 —— §10.12 已放弃** | 检测要读前台窗口，越 §13.1 的界（不是兼容性问题） |
 
 沿用仓库既有观测纪律：`QT_FORCE_STDERR_LOGGING=1`、中文日志先试 UTF-8 再退 cp936、
 合成点击前**杀掉所有其它实例**（含 `out/dist`）、导出图比对用**原始像素哈希**而非 `Get-FileHash`。
@@ -1184,7 +1191,7 @@ Coopanion：`On Windows, enable Full screen → Fade there to use a separate val
 主题在 **FluConfigUtils 的 config 文件**，「别去 QSettings 找主题键」。
 
 本设计要新增一大批键：`clickThrough`、`affinity`、`affinityEnabled`、`lastFestivalDate`、
-编排频率、反馈强度、reduce-motion 覆盖、全屏淡出开关……
+编排频率、反馈强度、reduce-motion 覆盖……（~~全屏淡出开关~~ 已随 §10.12 放弃，不再列入）
 **继续往注册表堆会把"两个存储"变成"两个更乱的存储"，所以先合流再加分支。**
 
 落地的实现是 `src/AppConfig.{h,cpp}`（命名空间 `appConfig`）。与初稿的差异如下：
@@ -1351,7 +1358,7 @@ lite-harness `docs/doc.md` 单文件五部分，**按权威等级排序**，第�
 
 | 永久禁止 | 说明 |
 |---|---|
-| **操作电脑** | 不控制鼠标键盘、不点击别的窗口、不替用户输入。Coopanion 的 computer use **永久排除**（它自己都要四档确认 + 风险告知 + 30 min 同意期 + 40 次请求上限） |
+| **操作电脑** | 不控制鼠标键盘、不点击别的窗口、不替用户输入。Coopanion 的 computer use **永久排除**（它自己都要四档确认 + 风险告知 + 30 min 同意期 + 40 次请求上限）。**API 级判据**（2026-12-08 修订，覆盖 §10.2/§10.5/§10.12 的具体取舍）：读机器的**粗粒度状态**——已流逝时间、系统是否请求减少动效、用户是否有任何输入活动（`GetLastInputInfo`、`QStyleHints`、`QDate/QTime`）——**允许**；读用户**正在做什么**（前台窗口 / 进程 / 标题 / 内容：`GetForegroundWindow`、`EnumWindows`、`CreateToolhelp32Snapshot`）**禁止**；任何需要**钩子、注入、全局热键、跨进程按键状态**的写法（`SetWindowsHookEx`、`SendInput`、`keybd_event`、`GetAsyncKeyState` 轮询、`RegisterHotKey`）**一律禁止**，无论它看起来多"只读" |
 | **读写用户文件** | 不读用户文档、不写用户磁盘、不改用户代码。只读自己的素材包与自己的配置 |
 | **执行命令** | 无 bash / shell / PowerShell / 脚本执行能力 |
 | **改用户持久设置** | 编排器不得改 `displayScale_` / `topmost_` / `baseFile_` / 语言 / 主题 / 点击穿透开关（§10.10 + §12.7 硬拒绝表，**与任何开关无关**） |
@@ -1385,7 +1392,7 @@ lite-harness `docs/doc.md` 单文件五部分，**按权威等级排序**，第�
 | 六级手势：轻点 / 双击 / **摸头** / 长按 / 拖拽 / 甩出 | `click to poke` / `rub back and forth over its head to pat` / `drag to pick up` / `let go mid-swing to throw` | §4.1 / §10.1 |
 | 甩出物理（摩擦 + 撞边回弹） | `Let go mid-swing to throw it` | 现有 `beginFling()`，保留 |
 | 跨显示器落点保持 | `drop it on another display and it stays there` | 现有 drag 不夹边界，需明确多屏语义 |
-| **点击穿透** + 临时可点键 + 例外清单 | `clicks reach the window beneath Coo while it walks and talks` | §10.2 |
+| **点击穿透** + 宽限窗（原「临时可点键」，§13.1 否决跨进程键态轮询） + 例外清单 | `clicks reach the window beneath Coo while it walks and talks` | §10.2 |
 | 悬停出按钮 / 点击收起 / 离开再回来才重现 | `Rest the pointer on Coo to see your hover buttons` | §12.5（本项目现为右键出钮，取舍见该节） |
 | 滚轮 / 滑块调大小与透明度 | `scroll over its button to adjust it` | §10.3 |
 | 反馈强度可配置 | `Habits → Response mode decides which touches Coo answers right away` | §10.11 配套 |
