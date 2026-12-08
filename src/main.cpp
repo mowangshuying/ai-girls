@@ -11,7 +11,6 @@
 #include <QIcon>
 #include <QPixmap>
 #include <QScreen>
-#include <QSettings>
 #include <QStandardPaths>
 #include <QStringList>
 #include <QTextStream>
@@ -20,6 +19,7 @@
 #include <algorithm>
 
 #include "ActionLibrary.h"
+#include "AppConfig.h"
 #include "Behavior.h"
 #include "FluStyleSheetUtils.h"
 #include "Pet.h"
@@ -183,12 +183,11 @@ int main(int argc, char** argv)
 #else
     app.setApplicationVersion(QStringLiteral("0.1.0"));
 #endif
-    // Aligned with the repository id on 2026-12-08. Together with applicationName
-    // above this pair is the QSettings key path, so every stored preference --
-    // theme, language, topmost, base action, the decoupled scale -- starts over
-    // from defaults for existing installs. That reset was accepted deliberately:
-    // the note this replaces insisted on preserving a name the repository had
-    // already dropped.
+    // Aligned with the repository id on 2026-12-08. These two strings used to be
+    // the QSettings key path, which is why they were left untouched by the earlier
+    // renames; persistence now lives in config/config.json beside the executable
+    // (see AppConfig.h), so nothing stored depends on them and the registry keys
+    // written by older builds are simply never read again.
     app.setOrganizationName(QStringLiteral("ai-girls"));
     // The designed mark for every window that does not override it. Note the
     // tray icon deliberately stays the character itself (recovery affordance),
@@ -200,7 +199,9 @@ int main(int argc, char** argv)
     // the head menu's 退出 button all call qApp->quit().
     app.setQuitOnLastWindowClosed(false);
 
-    // Must run before the first FluentUI control exists.
+    // Must run before the first FluentUI control exists: it binds the config store
+    // (config/config.json beside the executable) and the stylesheet resource prefix.
+    appConfig::init();
     prepareFluentUiResources();
 
     QCommandLineParser parser;
@@ -507,8 +508,7 @@ int main(int argc, char** argv)
     // argument, before any window exists to ask.
     qreal displayScale = parser.value(scaleOption).toDouble();
     if (!parser.isSet(scaleOption)) {
-        QSettings settings;
-        displayScale = settings.value(QLatin1String(petsettings::kDisplayScale), displayScale).toReal();
+        displayScale = appConfig::displayScale(displayScale);
     }
 
     Pet window(sheet, &library, displayScale, parser.value(decodeOption).toDouble(),

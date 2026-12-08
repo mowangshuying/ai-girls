@@ -36,6 +36,7 @@ qt_add_executable(ai-girls
     src/Behavior.cpp
     src/AiGirls.cpp
     src/SettingsPage.cpp
+    src/AppConfig.cpp
 )
 
 set_target_properties(ai-girls PROPERTIES WIN32_EXECUTABLE TRUE)

@@ -1,5 +1,5 @@
 #include "SettingsPage.h"
-#include "Pet.h" // petsettings::kLanguage
+#include "AppConfig.h"
 
 #include <FluComboBox.h>
 #include <FluHyperLinkButton.h>
@@ -9,7 +9,6 @@
 #include <FluThemeUtils.h>
 
 #include <QIcon>
-#include <QSettings>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 
@@ -73,13 +72,8 @@ SettingsPage::SettingsPage(QWidget* parent /*= nullptr*/) : QWidget(parent)
     // (the gallery reference wraps them in tr() for no benefit).
     languageBox_->getComboBox()->addItem(QStringLiteral("en-US"));
     languageBox_->getComboBox()->addItem(QStringLiteral("zh-CN"));
-    {
-        QSettings settings;
-        const QString current = settings
-                                    .value(QLatin1String(petsettings::kLanguage), QStringLiteral("zh-CN"))
-                                    .toString();
-        languageBox_->getComboBox()->setCurrentIndex(current == QLatin1String("en-US") ? 0 : 1);
-    }
+    const QString current = appConfig::language(QStringLiteral("zh-CN"));
+    languageBox_->getComboBox()->setCurrentIndex(current == QLatin1String("en-US") ? 0 : 1);
     layout->addWidget(languageBox_);
 
     layout->addSpacing(24);
@@ -107,8 +101,7 @@ SettingsPage::SettingsPage(QWidget* parent /*= nullptr*/) : QWidget(parent)
     // turn the restore into a spurious "user changed the language" event.
     connect(languageBox_->getComboBox(), &FluComboBox::currentIndexChanged, this, [this](int index) {
         const QString code = (index == 0) ? QStringLiteral("en-US") : QStringLiteral("zh-CN");
-        QSettings settings;
-        settings.setValue(QLatin1String(petsettings::kLanguage), code);
+        appConfig::setLanguage(code);
         emit languageChanged(code);
     });
 

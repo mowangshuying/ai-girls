@@ -1,0 +1,49 @@
+#pragma once
+
+#include <QPoint>
+#include <QString>
+
+// Everything the app persists lives in ONE document: config/config.json next to the
+// executable. That file is owned by FluentUI's FluConfigUtils in its JSON format, so the
+// library's own keys (its theme and language copies) and the pet's keys are members of the
+// same document. QSettings' default store (the registry on Windows) is never used at all:
+// the app's keys sit in their own "pet/" group and are reached through the accessors below
+// instead of a locally constructed QSettings.
+//
+// Building a second QSettings on the same path would be a bug rather than a simplification:
+// the two instances cache the document independently and whichever syncs last rewrites the
+// whole file, dropping what the other one had written.
+//
+// Nothing is migrated from an earlier install on purpose. A machine that used to run the
+// registry-backed build starts from the defaults below the first time it launches this one.
+namespace appConfig {
+
+// Resolve the location and create the store. Must be called exactly once, right after the
+// QApplication exists and before any FluentUI widget or utility is constructed, because the
+// backend is bound on first use and a later configure() does not carry data across.
+void init();
+
+// Absolute path of the config document, for logging and diagnostics.
+QString filePath();
+
+// Display scale relative to the 640x360 frame. A missing or unparsable entry falls back to
+// `fallback`, as does a non-positive one: the pet must never restore to zero size.
+qreal displayScale(qreal fallback);
+void setDisplayScale(qreal scale);
+
+bool topmost(bool fallback);
+void setTopmost(bool value);
+
+// Position of the pet window. Stored as "x,y" text because the JSON backend converts values
+// with QJsonValue::fromVariant(), which has no QPoint case and would write a null member.
+// A missing or unparsable entry yields a null QPoint, the same "never saved" signal the
+// caller already branches on.
+QPoint windowPos();
+void setWindowPos(const QPoint& pos);
+
+// UI language ("zh-CN" / "en-US"). Independent of FluentUI's own language key, which the
+// library keeps for itself and which does not drive our translator.
+QString language(const QString& fallback);
+void setLanguage(const QString& language);
+
+}

@@ -12,7 +12,6 @@
 #include <QPushButton>
 #include <QGuiApplication>
 #include <QRandomGenerator>
-#include <QSettings>
 #include <QScreen>
 #include <QSystemTrayIcon>
 #include <QToolTip>
@@ -23,6 +22,7 @@
 #include <cmath>
 
 #include "ActionLibrary.h"
+#include "AppConfig.h"
 #include "FluAction.h"
 #include "FluDef.h"
 #include "FluIconUtils.h"
@@ -400,13 +400,12 @@ bool reachableOnSomeScreen(const QPoint& topLeft, const QSize& size)
 
 void Pet::restoreState()
 {
-    QSettings settings;
-    const bool topmost = settings.value(QLatin1String(petsettings::kTopmost), true).toBool();
+    const bool topmost = appConfig::topmost(true);
     if (topmost != topmost_) {
         setTopmost(topmost);
     }
 
-    const QPoint saved = settings.value(QLatin1String(petsettings::kWindowPos)).toPoint();
+    const QPoint saved = appConfig::windowPos();
     if (!saved.isNull() && reachableOnSomeScreen(saved, size())) {
         move(saved);
         return;
@@ -418,10 +417,9 @@ void Pet::restoreState()
 
 void Pet::saveState() const
 {
-    QSettings settings;
-    settings.setValue(QLatin1String(petsettings::kWindowPos), pos());
-    settings.setValue(QLatin1String(petsettings::kDisplayScale), displayScale_);
-    settings.setValue(QLatin1String(petsettings::kTopmost), topmost_);
+    appConfig::setWindowPos(pos());
+    appConfig::setDisplayScale(displayScale_);
+    appConfig::setTopmost(topmost_);
 }
 
 QIcon Pet::trayIconFor(const SpriteSheet& sheet)

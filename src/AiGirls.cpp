@@ -1,5 +1,5 @@
 #include "AiGirls.h"
-#include "Pet.h" // petsettings::kLanguage
+#include "AppConfig.h"
 #include "SettingsPage.h"
 #include <FluUtils.h>
 #include <FluThemeButton.h>
@@ -14,7 +14,6 @@
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QMouseEvent>
-#include <QSettings>
 #include <QTranslator>
 #include <QVBoxLayout>
 #include <QWindow>
@@ -64,11 +63,7 @@ AiGirls::AiGirls(QWidget *parent) : FluFrameLessWidget(parent)
     // saved en-US choice is already reflected while the UI is being built.
     // zh-CN is the source language: no translator, tr() returns the literals.
     translator_ = new QTranslator(this);
-    {
-        QSettings settings;
-        applyLanguage(settings.value(QLatin1String(petsettings::kLanguage),
-                                     QStringLiteral("zh-CN")).toString());
-    }
+    applyLanguage(appConfig::language(QStringLiteral("zh-CN")));
 
     setWindowTitle(tr("ai娘"));
     resize(1000, 800);

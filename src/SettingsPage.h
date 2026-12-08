@@ -19,9 +19,9 @@ class FluHyperLinkButton;
 //   - The gallery's language combo only persists FluConfigUtils::setLanguage
 //     -- the submodule installs no QTranslator anywhere, so its UI never
 //     actually changes, and its config file is CWD-relative. Here the choice
-//     is persisted through the repo's own QSettings convention
-//     (petsettings::kLanguage) and emitted as languageChanged(); AiGirls
-//     installs/removes the translator and re-runs retranslateUi(), so
+//     is persisted through appConfig (the "pet/language" member of the
+//     config/config.json beside the executable) and emitted as languageChanged();
+//     AiGirls installs/removes the translator and re-runs retranslateUi(), so
 //     switching really switches the window chrome. zh-CN is the source
 //     language; en-US loads :/i18n/ai-girls_en_US.qm.
 //

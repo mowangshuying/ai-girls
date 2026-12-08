@@ -21,18 +21,6 @@ class AiGirls;
 class QTimer;
 class QSystemTrayIcon;
 
-// QSettings keys shared between main() and Pet: main() must read the
-// scale before any window exists, so the two sides cannot own separate copies
-// of the key names.
-namespace petsettings {
-inline constexpr char kDisplayScale[] = "displayScale";
-inline constexpr char kWindowPos[] = "windowPos";
-inline constexpr char kTopmost[] = "topmost";
-// UI language of the main window ("zh-CN" default / "en-US"), read by
-// AiGirls before it builds any tr() string and written by SettingsPage.
-inline constexpr char kLanguage[] = "language";
-}
-
 // How a sheet moves, decided by looking at it (docs/ai娘花园设计.md:131 -- motion is a
 // human verdict, never a pixel guess). Only Translate may translate the window:
 // InPlace performs on the spot, Pivot turns around its own axis and goes nowhere.
