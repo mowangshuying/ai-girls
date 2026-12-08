@@ -105,7 +105,8 @@
 - **新 suite 必须同时进 `tests/main.cpp` 的 `kSuites` 显式注册表**。CMake 把实际编译的 `tst_*.cpp` 清单以**编译期宏** `AIG_TEST_SOURCES`（`|` 分隔，不是环境变量）注入；驱动交叉核对，编译了但没注册 → `REGISTRY MISMATCH` 退出码 3。这套设计就是为了堵「文件躺在 tests/、编译链接全绿、就是没人跑」。
 - 每个 suite 返回**本 suite 的失败数**（`const int before = tst::failCount(); ... return tst::failCount() - before;`）。返回全局计数会触发 `ACCOUNTING MISMATCH`（退出码 3）。
 - 断言下界门禁：`tests/main.cpp` 的 `kMinAssertsFloor = 1551`（probe 8 + behavior 149 + asset 27 + semantics 1331 + blacklist 36，2026-12-08 实测）。加断言要同步抬高它；环境变量 `AIG_TEST_MIN_PASS` 只能再抬高、不能压低。FAIL=0 但 ASSERTS < floor → 退出码 2 `COVERAGE REGRESSION`，防「循环静默不迭代」的假绿。
-- `TestHarness.h` 是唯一计数源：namespace `TestHarness`，`namespace tst = TestHarness` 别名，两套拼写共享同一组计数器。**新 suite 用 `CHECK`/`CHECK_MSG` 宏**（带文件行号）；两参 `check(cond, msg)` 形式存在只为兼容 lite-harness 风格生成的 suite。
+- `TestHarness.h` 是唯一计数源：namespace `TestHarness`，`namespace tst = TestHarness` 别名，两套拼写共享同一组计数器。**新 suite 用 `CHECK`/`CHECK_MSG` 宏**（带文件行号）；两参 `check(cond, msg)` 形式存在只为兼容 lite-harness 风格生成的 suite，手写不要选它——默认 `file="unknown", line=0`，失败不打位置。
+- probe suite 会**故意打印一行 FAIL** 再用 `--tst::failCount()` 撤销，用来证明计数机制本身在工作；所以日志里出现 `FAIL: deliberate probe failure` 而末行 `FAIL=0` 是正常现象，解析脚本别当失败。
 - 单测**禁止读写文件**（设计文档 §12.3）：素材完整性走 `--verify-assets`，"语义表↔清单覆盖"这类需要读清单的校验也在那里，不在 tst_* 里。
 - ctest 注册项只有 `aig_unit` 一个（`ctest -N` 实测；cmark 的 add_test 被 `BUILD_TESTING OFF` 挡住，不注册）。跑：`ctest --test-dir build -C Debug -R aig_ --output-on-failure`。exe 直跑需先把 `C:\Qt\6.9.0\msvc2022_64\bin` 进 PATH。
 
