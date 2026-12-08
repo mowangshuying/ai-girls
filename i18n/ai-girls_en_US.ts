@@ -96,8 +96,8 @@
     </message>
     <message>
         <location filename="../src/SettingsPage.cpp" line="237"/>
-        <source>模型接入</source>
-        <translation>Model access</translation>
+        <source>模型</source>
+        <translation>Model</translation>
     </message>
     <message>
         <location filename="../src/SettingsPage.cpp" line="238"/>

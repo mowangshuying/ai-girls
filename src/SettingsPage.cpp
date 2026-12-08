@@ -234,7 +234,7 @@ void SettingsPage::retranslateUi()
     themeBox_->getComboBox()->setItemText(2, tr("暗色"));
     languageSectionLabel_->setText(tr("语言"));
     languageBox_->setTitleInfo(tr("界面语言"), tr("选择界面显示的语言。"));
-    modelSectionLabel_->setText(tr("模型接入"));
+    modelSectionLabel_->setText(tr("模型"));
     modelUrlCard_->setTitleInfo(tr("模型服务地址"), tr("兼容 OpenAI 格式的接口基地址，留空表示不连接。"));
     modelKeyCard_->setTitleInfo(tr("API 密钥"), tr("只保存在本地 model.key 文件中，不写入主配置也不写日志。"));
     modelContextCard_->setTitleInfo(tr("上下文长度"), tr("对话时携带的历史上下文 token 上限。"));
