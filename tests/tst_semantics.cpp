@@ -13,12 +13,13 @@
 //   * No QObject / Q_OBJECT. The harness is a plain function returning the
 //     number of failures, so the test target needs Qt6::Core only. It does need
 //     /utf-8 like every other target that compiles Chinese literals (the
-//     ai-girls target sets it; whoever adds the tests target must too, or MSVC
+//     ai-girls and ai-girls-tests targets both set it per target, or MSVC
 //     reads this file in the GBK code page).
 //
-// Assertion budget: 44 check() call sites, 1331 executed checks. Breakdown, so
-// the lower-bound gate (LITE_TEST_MIN_PASS style) can be set from a number
-// rather than a guess -- anything below 1331 means a loop stopped iterating:
+// Assertion budget: 44 CHECK_MSG() call sites, 1331 executed checks. Breakdown,
+// so the lower-bound gate can be set from a number rather than a guess -- this
+// suite contributes 1331 of the kMinAssertsFloor total in tests/main.cpp, so
+// anything below 1331 here means a loop stopped iterating:
 //      1  row count
 //    636  per-row shape          (6 checks x 106 rows)
 //      2  uniqueness of file/name
@@ -45,7 +46,6 @@
 
 namespace {
 
-using TestHarness::check;
 using namespace semantics;
 
 // ---------------------------------------------------------------------------
@@ -157,67 +157,67 @@ int tst_semantics() {
     const int before = TestHarness::failCount();
 
     // ---- 1. the table has exactly one row per manifest entry ----
-    check(static_cast<int>(std::size(kActions)) == kExpectedRows,
-          "row count equals the 106 manifest entries");
+    CHECK_MSG(static_cast<int>(std::size(kActions)) == kExpectedRows,
+              "row count equals the 106 manifest entries");
 
     // ---- 2. per-row shape: no empty strings, .webp suffix, sane fields ----
     QSet<QString> files;
     QSet<QString> names;
     for (const Action& action : kActions) {
         const char* file = action.file;
-        check(file != nullptr && *file != '\0', msg("file is not empty", file).constData());
-        check(action.name != nullptr && *action.name != '\0',
-              msg("name is not empty", file).constData());
-        check(action.category != nullptr && *action.category != '\0',
-              msg("category is not empty", file).constData());
-        check(suffixOf(file, 5) == QByteArray(".webp"),
-              msg("file keeps its .webp suffix", file).constData());
-        check(action.trigger != TriggerNone,
-              msg("row carries at least one trigger bit", file).constData());
-        check(action.balanceLevel == kNoBalanceLevel || action.balanceLevel <= 5,
-              msg("balanceLevel is 0..5 or kNoBalanceLevel", file).constData());
+        CHECK_MSG(file != nullptr && *file != '\0', msg("file is not empty", file).constData());
+        CHECK_MSG(action.name != nullptr && *action.name != '\0',
+                  msg("name is not empty", file).constData());
+        CHECK_MSG(action.category != nullptr && *action.category != '\0',
+                  msg("category is not empty", file).constData());
+        CHECK_MSG(suffixOf(file, 5) == QByteArray(".webp"),
+                  msg("file keeps its .webp suffix", file).constData());
+        CHECK_MSG(action.trigger != TriggerNone,
+                  msg("row carries at least one trigger bit", file).constData());
+        CHECK_MSG(action.balanceLevel == kNoBalanceLevel || action.balanceLevel <= 5,
+                  msg("balanceLevel is 0..5 or kNoBalanceLevel", file).constData());
 
         files.insert(QString::fromUtf8(file));
         names.insert(QString::fromUtf8(action.name));
     }
 
     // ---- 3. nothing repeats ----
-    check(files.size() == kExpectedRows, "file names are unique across the table");
-    check(names.size() == kExpectedRows, "action names are unique across the table");
+    CHECK_MSG(files.size() == kExpectedRows, "file names are unique across the table");
+    CHECK_MSG(names.size() == kExpectedRows, "action names are unique across the table");
 
     // ---- 4. dimension counts against §3.3 ----
-    check(countWith(Playback::Loop) == kExpectedLoop, "Loop count matches §3.3");
-    check(countWith(Playback::Once) == kExpectedOnce, "Once count matches §3.3");
-    check(countWith(Playback::Loop) + countWith(Playback::Once) == kExpectedRows,
-          "Playback partitions the table");
-    check(countWith(Motion::InPlace) == kExpectedInPlace, "InPlace count matches §3.3");
-    check(countWith(Motion::Translate) == kExpectedTranslate, "Translate count matches §3.3");
-    check(countWith(Motion::Pivot) == kExpectedPivot, "Pivot count matches §3.3");
-    check(countWith(Motion::InPlace) + countWith(Motion::Translate) + countWith(Motion::Pivot)
-              == kExpectedRows,
-          "Motion partitions the table");
-    check(countWith(Facing::Unverified) == kExpectedFacingUnverified,
-          "Unverified facing count equals the remaining §3.4 debt");
-    check(countWith(Facing::Left) == kExpectedFacingLeft, "Left facing count matches §3.4");
-    check(countWith(Facing::Right) == kExpectedFacingRight, "no row claims Right yet (§3.4)");
-    check(countWith(Facing::Front) == kExpectedFacingFront, "no row claims Front yet (§3.4)");
-    check(countWith(TriggerAmbient) == kExpectedAmbient, "Ambient count matches §3.3");
-    check(countWith(TriggerReactive) == kExpectedReactive, "Reactive count matches §3.3");
-    check(countWith(TriggerScheduled) == kExpectedScheduled, "Scheduled count matches §3.3");
-    check(countWith(TriggerStateful) == kExpectedStateful, "Stateful count matches §3.3");
-    check(countWith(TriggerNone) == kExpectedNoTrigger, "no row is left without a trigger");
+    CHECK_MSG(countWith(Playback::Loop) == kExpectedLoop, "Loop count matches §3.3");
+    CHECK_MSG(countWith(Playback::Once) == kExpectedOnce, "Once count matches §3.3");
+    CHECK_MSG(countWith(Playback::Loop) + countWith(Playback::Once) == kExpectedRows,
+              "Playback partitions the table");
+    CHECK_MSG(countWith(Motion::InPlace) == kExpectedInPlace, "InPlace count matches §3.3");
+    CHECK_MSG(countWith(Motion::Translate) == kExpectedTranslate, "Translate count matches §3.3");
+    CHECK_MSG(countWith(Motion::Pivot) == kExpectedPivot, "Pivot count matches §3.3");
+    CHECK_MSG(countWith(Motion::InPlace) + countWith(Motion::Translate) + countWith(Motion::Pivot)
+                  == kExpectedRows,
+              "Motion partitions the table");
+    CHECK_MSG(countWith(Facing::Unverified) == kExpectedFacingUnverified,
+              "Unverified facing count equals the remaining §3.4 debt");
+    CHECK_MSG(countWith(Facing::Left) == kExpectedFacingLeft, "Left facing count matches §3.4");
+    CHECK_MSG(countWith(Facing::Right) == kExpectedFacingRight, "no row claims Right yet (§3.4)");
+    CHECK_MSG(countWith(Facing::Front) == kExpectedFacingFront, "no row claims Front yet (§3.4)");
+    CHECK_MSG(countWith(TriggerAmbient) == kExpectedAmbient, "Ambient count matches §3.3");
+    CHECK_MSG(countWith(TriggerReactive) == kExpectedReactive, "Reactive count matches §3.3");
+    CHECK_MSG(countWith(TriggerScheduled) == kExpectedScheduled, "Scheduled count matches §3.3");
+    CHECK_MSG(countWith(TriggerStateful) == kExpectedStateful, "Stateful count matches §3.3");
+    CHECK_MSG(countWith(TriggerNone) == kExpectedNoTrigger, "no row is left without a trigger");
 
     // ---- 5. stride windows exist for Translate rows only (§3.2 phase gating) ----
     for (const Action& action : kActions) {
         if (action.motion == Motion::Translate) {
-            check(action.stepFirstFrame <= action.stepLastFrame,
-                  msg("stride window is ordered", action.file).constData());
-            check(action.stepLastFrame < kFrameCount,
-                  msg("stride window stays inside frames=120", action.file).constData());
+            CHECK_MSG(action.stepFirstFrame <= action.stepLastFrame,
+                      msg("stride window is ordered", action.file).constData());
+            CHECK_MSG(action.stepLastFrame < kFrameCount,
+                      msg("stride window stays inside frames=120", action.file).constData());
         } else {
-            check(action.stepFirstFrame == 0 && action.stepLastFrame == 0,
-                  msg("non-Translate row leaves the stride window at 0,0", action.file)
-                      .constData());
+            CHECK_MSG(action.stepFirstFrame == 0 && action.stepLastFrame == 0,
+                      msg("non-Translate row leaves the stride window at 0,0", action.file)
+                          .constData());
         }
     }
 
@@ -225,75 +225,75 @@ int tst_semantics() {
     for (const Action& action : kActions) {
         const bool stateful = (action.trigger & TriggerStateful) != 0;
         const bool balanceRow = qstrcmp(action.category, kBalanceCategory) == 0;
-        check(stateful == balanceRow,
-              msg("TriggerStateful and the balance category coincide", action.file).constData());
-        check((action.balanceLevel != kNoBalanceLevel) == balanceRow,
-              msg("balanceLevel is set exactly on balance rows", action.file).constData());
+        CHECK_MSG(stateful == balanceRow,
+                  msg("TriggerStateful and the balance category coincide", action.file).constData());
+        CHECK_MSG((action.balanceLevel != kNoBalanceLevel) == balanceRow,
+                  msg("balanceLevel is set exactly on balance rows", action.file).constData());
     }
 
     // ---- 7. balanceLevel values per §3.3 L254-259 ----
     QSet<int> levels;
     for (const BalanceExpectation& expected : kBalanceExpectations) {
         const Action* action = findByFile(QString::fromUtf8(expected.file));
-        check(action != nullptr, msg("balance row is in the table", expected.file).constData());
+        CHECK_MSG(action != nullptr, msg("balance row is in the table", expected.file).constData());
         if (action == nullptr) {
             continue;
         }
-        check(action->balanceLevel == expected.level,
-              msg("balanceLevel matches §3.3", expected.file).constData());
+        CHECK_MSG(action->balanceLevel == expected.level,
+                  msg("balanceLevel matches §3.3", expected.file).constData());
         levels.insert(action->balanceLevel);
     }
-    check(levels.size() == 6, "the six balance rows use six distinct levels");
+    CHECK_MSG(levels.size() == 6, "the six balance rows use six distinct levels");
 
     // ---- 8. entersRandomPool(): Stateful is never drawn at random (§5.6) ----
     for (const Action& action : kActions) {
         const bool stateful = (action.trigger & TriggerStateful) != 0;
-        check(entersRandomPool(action) == !stateful,
-              msg("entersRandomPool excludes Stateful rows only", action.file).constData());
+        CHECK_MSG(entersRandomPool(action) == !stateful,
+                  msg("entersRandomPool excludes Stateful rows only", action.file).constData());
     }
 
     // ---- 9. findByFile(): strict on the manifest value, nothing else ----
     for (const Action& action : kActions) {
-        check(findByFile(QString::fromUtf8(action.file)) == &action,
-              msg("findByFile resolves the manifest value", action.file).constData());
+        CHECK_MSG(findByFile(QString::fromUtf8(action.file)) == &action,
+                  msg("findByFile resolves the manifest value", action.file).constData());
 
         const QByteArray bare = QByteArray(action.file).left(qstrlen(action.file) - 5);
-        check(findByFile(QString::fromUtf8(bare)) == nullptr,
-              msg("findByFile rejects the bare slug", bare.constData()).constData());
+        CHECK_MSG(findByFile(QString::fromUtf8(bare)) == nullptr,
+                  msg("findByFile rejects the bare slug", bare.constData()).constData());
     }
     for (const char* unknown : kUnresolvable) {
-        check(findByFile(QString::fromUtf8(unknown)) == nullptr,
-              msg("findByFile returns nullptr for an unresolvable key", unknown).constData());
+        CHECK_MSG(findByFile(QString::fromUtf8(unknown)) == nullptr,
+                  msg("findByFile returns nullptr for an unresolvable key", unknown).constData());
     }
-    check(findByFile(QString::fromUtf8("\xe8\x9e\x83\xe8\x9f\xb9\xe8\xb5\xb0\xe8\xb7\xaf"))
-              == nullptr,
-          "findByFile does not accept the Chinese action id (that is ActionLibrary::find)");
+    CHECK_MSG(findByFile(QString::fromUtf8("\xe8\x9e\x83\xe8\x9f\xb9\xe8\xb5\xb0\xe8\xb7\xaf"))
+                  == nullptr,
+              "findByFile does not accept the Chinese action id (that is ActionLibrary::find)");
 
     // ---- 10. the two authoritative copies still agree (Pet.cpp:124-135) ----
     for (const WalkExpectation& expected : kWalkExpectations) {
         const Action* action = findByFile(QString::fromUtf8(expected.file));
-        check(action != nullptr, msg("kWalkProfiles row is in the table", expected.file).constData());
+        CHECK_MSG(action != nullptr, msg("kWalkProfiles row is in the table", expected.file).constData());
         if (action == nullptr) {
             continue;
         }
-        check(action->motion == expected.motion,
-              msg("motion agrees with src/Pet.cpp kWalkProfiles", expected.file).constData());
-        check(action->facing == expected.facing,
-              msg("facing agrees with src/Pet.cpp kWalkProfiles", expected.file).constData());
+        CHECK_MSG(action->motion == expected.motion,
+                  msg("motion agrees with src/Pet.cpp kWalkProfiles", expected.file).constData());
+        CHECK_MSG(action->facing == expected.facing,
+                  msg("facing agrees with src/Pet.cpp kWalkProfiles", expected.file).constData());
         if (expected.stepFirstFrame >= 0) {
-            check(action->stepFirstFrame == expected.stepFirstFrame
-                      && action->stepLastFrame == expected.stepLastFrame,
-                  msg("stride window agrees with src/Pet.cpp kWalkProfiles", expected.file)
-                      .constData());
+            CHECK_MSG(action->stepFirstFrame == expected.stepFirstFrame
+                          && action->stepLastFrame == expected.stepLastFrame,
+                      msg("stride window agrees with src/Pet.cpp kWalkProfiles", expected.file)
+                          .constData());
         }
     }
 
     // ---- 11. §3.2: Pivot is the 360 spin alone and never carries the window ----
     for (const Action& action : kActions) {
         if (action.motion == Motion::Pivot) {
-            check(qstrcmp(action.file, "move-spin-360.webp") == 0,
-                  "the only Pivot row is move-spin-360.webp");
-            check(action.playback == Playback::Once, "§3.3 plays the spin once");
+            CHECK_MSG(qstrcmp(action.file, "move-spin-360.webp") == 0,
+                      "the only Pivot row is move-spin-360.webp");
+            CHECK_MSG(action.playback == Playback::Once, "§3.3 plays the spin once");
         }
     }
 
