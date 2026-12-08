@@ -22,6 +22,8 @@ int tst_behavior();
 int tst_asset();
 int tst_semantics();
 int tst_blacklist();
+int tst_gestures();
+int tst_override();
 
 namespace {
 
@@ -38,6 +40,11 @@ const Suite kSuites[] = {
     {"asset", &tst_asset},
     {"semantics", &tst_semantics},
     {"blacklist", &tst_blacklist},
+    // Phase 4 pure-logic suites: gestures and override cover the
+    // 4.1/10.1 gesture levels and the 4.4 truncation rule. Appended after the
+    // phase-1/2 block so the printed order keeps following the phase order.
+    {"gestures", &tst_gestures},
+    {"override", &tst_override},
 };
 
 // CMake injects the list of suite translation units it actually compiled
@@ -93,8 +100,9 @@ bool everyCompiledSuiteIsRegistered(QStringList* complaints)
 // dropped (a skipped fixture, an early return, a deleted case), so the bound is
 // a hard gate rather than a statistic. Set from a measured ASSERTS= line.
 // Measured 2026-12-08: probe 8 + behavior 149 + asset 27 + semantics 1331 +
-// blacklist 36 = 1551. Raise this whenever a suite adds assertions.
-constexpr int kMinAssertsFloor = 1551;
+// blacklist 36  + gestures 172 + override 528 = 2251. Raise this
+// whenever a suite adds assertions.
+constexpr int kMinAssertsFloor = 2251;
 
 } // namespace
 
