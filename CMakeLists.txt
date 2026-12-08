@@ -36,6 +36,7 @@ qt_add_executable(ai-girls
     src/Behavior.cpp
     src/AiGirls.cpp
     src/SettingsPage.cpp
+    src/ModelEditDialog.cpp
     src/AppConfig.cpp
 )
 

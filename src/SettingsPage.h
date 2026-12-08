@@ -3,10 +3,8 @@
 #include <QWidget>
 
 class FluLabel;
-class FluLineEdit;
 class FluSettingsSelectBox;
 class FluSettingsVersionBox;
-class FluSpinBox;
 class FluHyperLinkButton;
 
 // Settings page of the main window, modeled on the FluentUI gallery's
@@ -46,10 +44,11 @@ signals:
     // The value is already persisted by the time this fires.
     void languageChanged(const QString& code);
 
-protected:
-    // Hiding the page (navigation switch or the window closing) flushes any
-    // in-progress model-access edits; the app can be killed from the tray after.
-    void hideEvent(QHideEvent* event) override;
+private:
+    // Re-read the three stored model-access values into their display labels
+    // (the API key only as a mask). Called after the constructor, after every
+    // accepted edit dialog and from retranslateUi() ("未设置" is translated).
+    void updateModelValues();
 
 private:
     FluLabel* themeSectionLabel_ = nullptr;
@@ -57,14 +56,15 @@ private:
     FluLabel* languageSectionLabel_ = nullptr;
     FluSettingsSelectBox* languageBox_ = nullptr;
     FluLabel* modelSectionLabel_ = nullptr;
-    // Cards are kept as the base type: retranslateUi() only needs setTitleInfo,
-    // the input widgets are reached through their own member pointers.
+    // Cards are kept as the base type: retranslateUi() only needs setTitleInfo.
+    // The rows display values read-only; editing happens in a ModelEditDialog,
+    // so the page holds nothing but the value labels to refresh.
     FluSettingsSelectBox* modelUrlCard_ = nullptr;
     FluSettingsSelectBox* modelKeyCard_ = nullptr;
     FluSettingsSelectBox* modelContextCard_ = nullptr;
-    FluLineEdit* modelUrlEdit_ = nullptr;
-    FluLineEdit* modelKeyEdit_ = nullptr;
-    FluSpinBox* modelContextSpin_ = nullptr;
+    FluLabel* modelUrlValueLabel_ = nullptr;
+    FluLabel* modelKeyValueLabel_ = nullptr;
+    FluLabel* modelContextValueLabel_ = nullptr;
     FluLabel* aboutSectionLabel_ = nullptr;
     FluSettingsVersionBox* versionBox_ = nullptr;
     FluHyperLinkButton* repoLink_ = nullptr;

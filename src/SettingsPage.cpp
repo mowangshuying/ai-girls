@@ -1,16 +1,17 @@
 #include "SettingsPage.h"
 #include "AppConfig.h"
+#include "ModelEditDialog.h"
 
 #include <FluComboBox.h>
 #include <FluHyperLinkButton.h>
 #include <FluLabel.h>
-#include <FluLineEdit.h>
+#include <FluPushButton.h>
 #include <FluSettingsSelectBox.h>
 #include <FluSettingsVersionBox.h>
-#include <FluSpinBox.h>
 #include <FluThemeUtils.h>
 
-#include <QHideEvent>
+#include <QFontMetrics>
+#include <QHBoxLayout>
 #include <QIcon>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
@@ -18,13 +19,13 @@
 namespace {
 
 // The card shape FluentUI ships for settings rows (FluSettingsSelectBox) hard-codes a combo
-// box on its right. The model-access rows need a text/number input instead, so this subclass
-// removes the combo from the protected layout and lets the caller add any widget there.
-// Subclassing -- rather than building a card from scratch -- is deliberate: the card visuals
-// live in the submodule's FluSettingsSelectBox.qss, whose type selector also matches derived
-// classes, and the inherited onThemeChanged() keeps reloading it on every theme flip. The
-// input widgets themselves (FluLineEdit / FluSpinBox) carry their own theme-aware styles,
-// so no new repo QSS is needed.
+// box on its right. The model-access rows show a read-only value plus an edit button instead,
+// so this subclass removes the combo from the protected layout and lets the caller add any
+// widget there. Subclassing -- rather than building a card from scratch -- is deliberate: the
+// card visuals live in the submodule's FluSettingsSelectBox.qss, whose type selector also
+// matches derived classes, and the inherited onThemeChanged() keeps reloading it on every
+// theme flip. The row widgets themselves (FluLabel / FluPushButton) carry their own
+// theme-aware styles, so no new repo QSS is needed.
 class SettingsInputCard : public FluSettingsSelectBox
 {
 public:
@@ -110,65 +111,74 @@ SettingsPage::SettingsPage(QWidget* parent /*= nullptr*/) : QWidget(parent)
     // connection fields the far-future chat feature is gated on (AGENTS.md 项目定位: 用户自备、
     // 可关、断网即静默). Adding the entry here keeps config.json the single config source
     // when chat lands; the pet gains no capability from these values.
+    //
+    // Display-not-edit rows: each card shows the stored value as a label and offers an
+    // 修改 button opening a FluMessageBox-style modal (ModelEditDialog). A stray keystroke
+    // can therefore never mutate a stored setting -- every change needs an explicit 确定,
+    // and 取消 discards. The API key label only ever renders dots + last 4 chars.
     modelSectionLabel_ = new FluLabel(FluLabelStyle::BodyStrongTextBlockStyle, this);
     layout->addWidget(modelSectionLabel_);
 
-    auto* urlCard = new SettingsInputCard(this);
-    urlCard->setIcon(FluAwesomeType::Link);
-    modelUrlEdit_ = new FluLineEdit(urlCard);
-    // The placeholder is an example URL, not UI copy: literal, untranslated.
-    modelUrlEdit_->setPlaceholderText(QStringLiteral("https://api.example.com/v1"));
-    modelUrlEdit_->setClearButtonEnabled(true);
-    modelUrlEdit_->setFixedWidth(280);
-    modelUrlEdit_->setText(appConfig::modelUrl(QString()));
-    urlCard->addInput(modelUrlEdit_);
-    modelUrlCard_ = urlCard;
-    layout->addWidget(urlCard);
+    // Shared row skeleton: value label + 修改 button on the card's right slot.
+    // Returns the button so each field can connect its own dialog.
+    auto addModelRow = [this, layout](FluAwesomeType icon, FluSettingsSelectBox*& card,
+                                      FluLabel*& valueLabel) -> FluPushButton* {
+        auto* rowCard = new SettingsInputCard(this);
+        rowCard->setIcon(icon);
+        auto* row = new QWidget(rowCard);
+        auto* rowLayout = new QHBoxLayout(row);
+        rowLayout->setContentsMargins(0, 0, 0, 0);
+        rowLayout->setSpacing(8);
+        valueLabel = new FluLabel(FluLabelStyle::BodyTextBlockStyle, row);
+        valueLabel->setFixedWidth(190);
+        auto* button = new FluPushButton(tr("修改"), rowCard);
+        button->setFixedWidth(88);
+        rowLayout->addWidget(valueLabel);
+        rowLayout->addWidget(button);
+        rowCard->addInput(row);
+        card = rowCard;
+        layout->addWidget(rowCard);
+        return button;
+    };
 
-    auto* keyCard = new SettingsInputCard(this);
-    keyCard->setIcon(FluAwesomeType::Lock);
-    modelKeyEdit_ = new FluLineEdit(keyCard);
-    modelKeyEdit_->setEchoMode(QLineEdit::Password);
-    modelKeyEdit_->setClearButtonEnabled(true);
-    modelKeyEdit_->setFixedWidth(280);
-    // Loaded into the field (masked visually); the plain text only ever lives in this
-    // widget and in config/model.key -- never in config.json, never in a log line.
-    modelKeyEdit_->setText(appConfig::modelKey());
-    keyCard->addInput(modelKeyEdit_);
-    modelKeyCard_ = keyCard;
-    layout->addWidget(keyCard);
-
-    auto* contextCard = new SettingsInputCard(this);
-    contextCard->setIcon(FluAwesomeType::Calculator);
-    modelContextSpin_ = new FluSpinBox(contextCard);
-    modelContextSpin_->setRange(512, 1048576);
-    modelContextSpin_->setSingleStep(512);
-    modelContextSpin_->setValue(appConfig::modelContextLen(8192));
-    modelContextSpin_->setFixedWidth(140);
-    contextCard->addInput(modelContextSpin_);
-    modelContextCard_ = contextCard;
-    layout->addWidget(contextCard);
-
-    // Writes are guarded on "actually changed" so merely opening and closing the window
-    // never grows config.json with default-valued keys.
-    connect(modelUrlEdit_, &FluLineEdit::editingFinished, this, [this]() {
-        const QString url = modelUrlEdit_->text().trimmed();
-        if (url != appConfig::modelUrl(QString())) {
-            appConfig::setModelUrl(url);
+    auto* urlButton = addModelRow(FluAwesomeType::Link, modelUrlCard_, modelUrlValueLabel_);
+    connect(urlButton, &QPushButton::clicked, this, [this]() {
+        // Dialog title/hint reuse the row's own wording sources where they read
+        // right, so most strings are already in the .ts under this context.
+        ModelEditDialog dlg(ModelEditDialog::Field::Url, tr("修改模型服务地址"),
+                            tr("兼容 OpenAI 格式的接口基地址，留空表示不连接。"),
+                            appConfig::modelUrl(QString()), 0, window());
+        if (dlg.exec() == QDialog::Accepted) {
+            appConfig::setModelUrl(dlg.textValue());
+            updateModelValues();
         }
     });
-    connect(modelKeyEdit_, &FluLineEdit::editingFinished, this, [this]() {
-        const QString key = modelKeyEdit_->text().trimmed();
-        if (key != appConfig::modelKey()) {
-            appConfig::setModelKey(key);
+
+    auto* keyButton = addModelRow(FluAwesomeType::Lock, modelKeyCard_, modelKeyValueLabel_);
+    connect(keyButton, &QPushButton::clicked, this, [this]() {
+        // The seed value is loaded from config/model.key into a password-echo
+        // field; the plain text never reaches config.json or any log line.
+        ModelEditDialog dlg(ModelEditDialog::Field::Key, tr("修改 API 密钥"),
+                            tr("只保存在本地 model.key 文件中，不写入主配置也不写日志。"),
+                            appConfig::modelKey(), 0, window());
+        if (dlg.exec() == QDialog::Accepted) {
+            appConfig::setModelKey(dlg.textValue());
+            updateModelValues();
         }
     });
-    // Connected AFTER the restore above: a startup setValue must not look like a user edit.
-    connect(modelContextSpin_, &FluSpinBox::valueChanged, this, [this](int value) {
-        if (value != appConfig::modelContextLen(8192)) {
-            appConfig::setModelContextLen(value);
+
+    auto* contextButton = addModelRow(FluAwesomeType::Calculator, modelContextCard_, modelContextValueLabel_);
+    connect(contextButton, &QPushButton::clicked, this, [this]() {
+        ModelEditDialog dlg(ModelEditDialog::Field::Context, tr("修改上下文长度"),
+                            tr("对话时携带的历史上下文 token 上限。"), QString(),
+                            appConfig::modelContextLen(8192), window());
+        if (dlg.exec() == QDialog::Accepted) {
+            appConfig::setModelContextLen(dlg.intValue());
+            updateModelValues();
         }
     });
+
+    updateModelValues();
 
     layout->addSpacing(24);
 
@@ -202,25 +212,36 @@ SettingsPage::SettingsPage(QWidget* parent /*= nullptr*/) : QWidget(parent)
     retranslateUi();
 }
 
-void SettingsPage::hideEvent(QHideEvent* event)
+void SettingsPage::updateModelValues()
 {
-    // Closing the main window hides this page; a QLineEdit that loses focus with the
-    // window does not always emit editingFinished in time, and the app can be killed
-    // from the tray afterwards. Flush the two text fields here (guarded, so a window
-    // that was merely opened and closed writes nothing).
-    if (modelUrlEdit_) {
-        const QString url = modelUrlEdit_->text().trimmed();
-        if (url != appConfig::modelUrl(QString())) {
-            appConfig::setModelUrl(url);
-        }
+    const QString url = appConfig::modelUrl(QString());
+    if (url.isEmpty()) {
+        modelUrlValueLabel_->setText(tr("未设置"));
+        modelUrlValueLabel_->setToolTip(QString());
     }
-    if (modelKeyEdit_) {
-        const QString key = modelKeyEdit_->text().trimmed();
-        if (key != appConfig::modelKey()) {
-            appConfig::setModelKey(key);
-        }
+    else {
+        // Fixed-width label: elide long URLs and keep the full text in the tooltip.
+        // minimumWidth (= the fixed 190) not width(): retranslateUi can run before
+        // the layout assigns real widths, and width() would be 0 then, eliding to
+        // an ellipsis forever.
+        const QFontMetrics metrics(modelUrlValueLabel_->font());
+        modelUrlValueLabel_->setText(metrics.elidedText(url, Qt::ElideRight, modelUrlValueLabel_->minimumWidth()));
+        modelUrlValueLabel_->setToolTip(url);
     }
-    QWidget::hideEvent(event);
+
+    const QString key = appConfig::modelKey();
+    if (key.isEmpty()) {
+        modelKeyValueLabel_->setText(tr("未设置"));
+        modelKeyValueLabel_->setToolTip(QString());
+    }
+    else {
+        // Never echo the stored secret back to the screen in full either: fixed
+        // dots + last 4 chars identifies which key is in use (API-console convention).
+        modelKeyValueLabel_->setText(QStringLiteral("••••••••") + key.right(4));
+        modelKeyValueLabel_->setToolTip(tr("已保存于本地 model.key 文件"));
+    }
+
+    modelContextValueLabel_->setText(QString::number(appConfig::modelContextLen(8192)));
 }
 
 void SettingsPage::retranslateUi()
@@ -238,6 +259,8 @@ void SettingsPage::retranslateUi()
     modelUrlCard_->setTitleInfo(tr("模型服务地址"), tr("兼容 OpenAI 格式的接口基地址，留空表示不连接。"));
     modelKeyCard_->setTitleInfo(tr("API 密钥"), tr("只保存在本地 model.key 文件中，不写入主配置也不写日志。"));
     modelContextCard_->setTitleInfo(tr("上下文长度"), tr("对话时携带的历史上下文 token 上限。"));
+    // "未设置" is translated, so the value labels ride the retranslation pass too.
+    updateModelValues();
     aboutSectionLabel_->setText(tr("关于"));
     versionBox_->getTitleLabel()->setText(tr("ai娘 桌面宠物"));
     versionBox_->getInfoLabel()->setText(tr("素材与组件版权归各自所有者，详见仓库 ATTRIBUTION.md。"));
