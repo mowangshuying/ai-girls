@@ -1588,6 +1588,20 @@ void Pet::mouseReleaseEvent(QMouseEvent* event)
         dragging_ = false;
         dragOverrideStarted_ = false;
         setCursor(Qt::OpenHandCursor);
+        // The reaction a released gesture earned is decided here but dispatched only after the
+        // tail cleanup has handed the stage back. The comment inside endOverride() states the
+        // order: the hand-back is synchronous, so a reaction issued after it takes the stage as
+        // the next override with no idle flash. Issued before it, the tail endOverride() would
+        // cancel the reaction in the same event -- a cached sheet would be on stage for zero
+        // frames and a cold one would never be applied at all.
+        QString reactionFile;
+        // The anti-repeat reads the stage here (§4.2): after the cleanup both overrideFile_ and
+        // a still-decoding wanted sheet are gone, so the "wave already on stage" answer -- on
+        // stage OR pending -- must be taken before the hand-back.
+        const bool waveOnStage =
+            overrideFile_ == QString::fromLatin1(kGestureTapSheet) ||
+            ((wantedMode_ == Wanted::OverrideOnce || wantedMode_ == Wanted::OverrideLoop) &&
+             wantedFile_ == QString::fromLatin1(kGestureTapSheet));
         switch (result) {
         case gesture::Gesture::Fling:
             // A release that still carries speed turns into a throw -- but the throw itself
@@ -1607,25 +1621,22 @@ void Pet::mouseReleaseEvent(QMouseEvent* event)
             // that would fling the pet the user was just holding -- and it is rewarded with a
             // bounce instead of a silent hand-back (§4.1).
             qInfo().noquote() << QStringLiteral("手势：长按");
-            serveGestureFile(QString::fromLatin1(kGestureHoldSheet));
+            reactionFile = QString::fromLatin1(kGestureHoldSheet);
             break;
         case gesture::Gesture::Tap:
             noteAttentionTap();
             qInfo().noquote()
                 << QStringLiteral("手势：轻点（好感计数 %1）").arg(attentionDebt_);
             // §4.2: a light tap waves back. The curtsy is the anti-repeat alternative for the
-            // case where the wave is what is already on stage.
-            serveGestureFile(QString::fromLatin1(!overrideFile_.isEmpty() &&
-                                                         overrideFile_ == QString::fromLatin1(kGestureTapSheet)
-                                                     ? kGestureTapAltSheet
-                                                     : kGestureTapSheet));
+            // case where the wave is what is already on stage (waveOnStage read above).
+            reactionFile = QString::fromLatin1(waveOnStage ? kGestureTapAltSheet : kGestureTapSheet);
             break;
         case gesture::Gesture::DoubleTap:
             // §4.1 calls the second tap an upgrade rather than a wait, so whatever the first
-            // tap put on stage is dropped before the ticklish reaction takes it.
+            // tap put on stage is dropped by the tail cleanup before the ticklish reaction
+            // takes it.
             qInfo().noquote() << QStringLiteral("手势：双击");
-            endOverride();
-            serveGestureFile(QString::fromLatin1(kGestureDoubleTapSheet));
+            reactionFile = QString::fromLatin1(kGestureDoubleTapSheet);
             break;
         default:
             // None: a stray release with no gesture behind it. Nothing to react to, and the
@@ -1641,6 +1652,14 @@ void Pet::mouseReleaseEvent(QMouseEvent* event)
             // for a position that is still changing.
             saveState();
             setHoverTrackingEnabled(true);
+        }
+        if (!reactionFile.isEmpty()) {
+            // The stage was just freed by the cleanup above, so this reaction takes it as the
+            // next override and plays a whole round: a cached sheet lands now, and the
+            // endOverride() that used to cancel it has already run. Cold decodes apply from
+            // onSheetDecoded() with the same OverrideOnce mode, handed back by onTick() when
+            // the round finishes -- §4.4's one-round override, no zero-frame show.
+            serveGestureFile(reactionFile);
         }
         // The drag is the third entry on the §10.2 exception list. The grace window can run out
         // while the button is still held -- the timer then refuses to make the window
