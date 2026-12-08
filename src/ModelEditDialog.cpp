@@ -47,6 +47,7 @@ ModelEditDialog::ModelEditDialog(Field field, const QString& title, const QStrin
         connect(m_edit, &QLineEdit::returnPressed, this, &QDialog::accept);
         m_edit->setFocus();
     }
+    m_contentWidgetLayout->addSpacing(12);
 }
 
 QString ModelEditDialog::textValue() const
