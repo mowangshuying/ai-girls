@@ -4,10 +4,10 @@
 <context>
     <name>AiGirls</name>
     <message>
-        <location filename="../src/AiGirls.cpp" line="73"/>
-        <location filename="../src/AiGirls.cpp" line="230"/>
-        <source>ai-girls</source>
-        <translation>ai-girls</translation>
+        <location filename="../src/AiGirls.cpp" line="68"/>
+        <location filename="../src/AiGirls.cpp" line="225"/>
+        <source>ai娘</source>
+        <translation>ai娘</translation>
     </message>
     <message>
         <location filename="../src/AiGirls.cpp" line="113"/>
@@ -100,9 +100,9 @@
         <translation>About</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="130"/>
-        <source>AI 娘花园 桌面宠物</source>
-        <translation>AI Girls Garden Desktop Pet</translation>
+        <location filename="../src/SettingsPage.cpp" line="123"/>
+        <source>ai娘 桌面宠物</source>
+        <translation>ai娘 Desktop Pet</translation>
     </message>
     <message>
         <location filename="../src/SettingsPage.cpp" line="131"/>

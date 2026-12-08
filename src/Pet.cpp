@@ -519,7 +519,7 @@ void Pet::ensureTray()
     }
     tray_ = new QSystemTrayIcon(this);
     tray_->setIcon(trayIconFor(sheet_));
-    tray_->setToolTip(QStringLiteral("AI 娘花园 · %1").arg(sheet_.action().id));
+    tray_->setToolTip(QStringLiteral("ai娘 · %1").arg(sheet_.action().id));
     // One menu, two entry points. Building a second tray menu would duplicate the
     // play/pause and topmost toggles that refreshChecks() keeps in sync, and the
     // two copies would drift.
@@ -1089,7 +1089,7 @@ void Pet::setSheet(const SpriteSheet& sheet)
     setWindowTitle(sheet.action().id);
     if (tray_) {
         tray_->setIcon(trayIconFor(sheet));
-        tray_->setToolTip(QStringLiteral("AI 娘花园 · %1").arg(sheet.action().id));
+        tray_->setToolTip(QStringLiteral("ai娘 · %1").arg(sheet.action().id));
     }
     applySheet(sheet);
     refreshChecks();

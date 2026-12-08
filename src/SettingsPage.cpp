@@ -127,10 +127,10 @@ void SettingsPage::retranslateUi()
     languageSectionLabel_->setText(tr("语言"));
     languageBox_->setTitleInfo(tr("界面语言"), tr("选择界面显示的语言。"));
     aboutSectionLabel_->setText(tr("关于"));
-    versionBox_->getTitleLabel()->setText(tr("AI 娘花园 桌面宠物"));
+    versionBox_->getTitleLabel()->setText(tr("ai娘 桌面宠物"));
     versionBox_->getInfoLabel()->setText(tr("素材与组件版权归各自所有者，详见仓库 ATTRIBUTION.md。"));
-#ifdef AGG_APP_VERSION
-    versionBox_->getVersionLabel()->setText(QStringLiteral(AGG_APP_VERSION));
+#ifdef AIG_APP_VERSION
+    versionBox_->getVersionLabel()->setText(QStringLiteral(AIG_APP_VERSION));
 #else
     versionBox_->getVersionLabel()->setText(QStringLiteral("0.1.0"));
 #endif

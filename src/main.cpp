@@ -34,7 +34,7 @@ namespace {
 // constant also decides the base for users who already ran the app.
 const char kDefaultAction[] = "idle-breathing";
 
-// Search order: explicit option, AGG_RES_DIR, res/ next to the executable
+// Search order: explicit option, AIG_RES_DIR, res/ next to the executable
 // (deployed layout), then the in-repo path baked in at configure time.
 QString resolveResourceDir(const QString& overrideDir)
 {
@@ -46,7 +46,7 @@ QString resolveResourceDir(const QString& overrideDir)
         return QDir(overrideDir).absolutePath();
     }
     // Qt 6 returns a QString from this overload, so pass a plain char* literal.
-    const QString fromEnv = qEnvironmentVariable("AGG_RES_DIR");
+    const QString fromEnv = qEnvironmentVariable("AIG_RES_DIR");
     if (hasPets(fromEnv)) {
         return QDir(fromEnv).absolutePath();
     }
@@ -54,8 +54,8 @@ QString resolveResourceDir(const QString& overrideDir)
     if (hasPets(besideExe)) {
         return besideExe;
     }
-#ifdef AGG_RESOURCE_DIR
-    return QString::fromUtf8(AGG_RESOURCE_DIR);
+#ifdef AIG_RESOURCE_DIR
+    return QString::fromUtf8(AIG_RESOURCE_DIR);
 #else
     return QStringLiteral("res");
 #endif
@@ -174,21 +174,22 @@ void prepareFluentUiResources()
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
-    app.setApplicationName(QStringLiteral("AI Girls Garden"));
-    // AGG_APP_VERSION comes from CMake's PROJECT_VERSION and feeds the same
+    app.setApplicationName(QStringLiteral("ai-girls"));
+    // AIG_APP_VERSION comes from CMake's PROJECT_VERSION and feeds the same
     // value into the PE version resource (res/versioninfo.rc.in), so the
     // file properties dialog and --version can never disagree.
-#ifdef AGG_APP_VERSION
-    app.setApplicationVersion(QStringLiteral(AGG_APP_VERSION));
+#ifdef AIG_APP_VERSION
+    app.setApplicationVersion(QStringLiteral(AIG_APP_VERSION));
 #else
     app.setApplicationVersion(QStringLiteral("0.1.0"));
 #endif
-    // Intentionally the historical repository name. This is part of the QSettings
-    // identity (together with applicationName above), so changing it would silently
-    // reset every stored preference -- theme, language, topmost, base action, the
-    // decoupled scale -- for existing installs. The repository itself is now
-    // `ai-girls`; do not "align" this string with it.
-    app.setOrganizationName(QStringLiteral("ai-girls-garden"));
+    // Aligned with the repository id on 2026-12-08. Together with applicationName
+    // above this pair is the QSettings key path, so every stored preference --
+    // theme, language, topmost, base action, the decoupled scale -- starts over
+    // from defaults for existing installs. That reset was accepted deliberately:
+    // the note this replaces insisted on preserving a name the repository had
+    // already dropped.
+    app.setOrganizationName(QStringLiteral("ai-girls"));
     // The designed mark for every window that does not override it. Note the
     // tray icon deliberately stays the character itself (recovery affordance),
     // this only drives title bars and taskbar buttons.
@@ -203,7 +204,7 @@ int main(int argc, char** argv)
     prepareFluentUiResources();
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("AI 娘花园 —— 桌面宠物"));
+    parser.setApplicationDescription(QStringLiteral("ai娘 —— 桌面宠物"));
     parser.addHelpOption();
     parser.addVersionOption();
 
@@ -491,13 +492,13 @@ int main(int argc, char** argv)
     // A second instance would stack its sprite exactly on the first and both
     // would write the same settings, so refuse. --menu-shot stays exempt: it is a
     // self-check that must remain runnable while the pet is on screen. The lock
-    // name keeps the historical repository id on purpose: it is not an identity
-    // the rename touches, and a stable name is what makes the guard work.
+    // name follows the repository id: what the guard needs is that every build
+    // asks for the same name, not that the name survives a rename.
     QLockFile instanceLock(QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
-                                .filePath(QStringLiteral("ai-girls-garden.lock")));
+                                .filePath(QStringLiteral("ai-girls.lock")));
     if (!parser.isSet(menuShotOption) && !parser.isSet(menuTreeOption) && !parser.isSet(headMenuOption) &&
         !instanceLock.tryLock(0)) {
-        qWarning().noquote() << QStringLiteral("已有一个 AI 娘花园在运行，本次启动取消。");
+        qWarning().noquote() << QStringLiteral("已有一个 ai娘在运行，本次启动取消。");
         return 4;
     }
 

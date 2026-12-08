@@ -94,12 +94,12 @@ endif()
 # Absolute path of the in-repo assets, so a freshly built exe running from
 # build/bin can find res/ without copying 209 MB of WebP anywhere. A res/
 # directory next to the executable takes precedence for deployed builds.
-target_compile_definitions(ai-girls PRIVATE AGG_RESOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/res")
+target_compile_definitions(ai-girls PRIVATE AIG_RESOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/res")
 
 # One source of truth for the version string: the runtime (QCoreApplication
 # version, --version) and the PE version resource below both read
 # PROJECT_VERSION, so the file metadata can never drift from the app.
-target_compile_definitions(ai-girls PRIVATE AGG_APP_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(ai-girls PRIVATE AIG_APP_VERSION="${PROJECT_VERSION}")
 
 if(WIN32)
     # exe icon + PE version metadata. res/app.ico is the original designed
@@ -107,7 +107,7 @@ if(WIN32)
     # scripts/design_icon.ps1 and committed, so the build itself needs no image
     # tooling. scripts/make_icon.ps1 stays as the sprite-frame crop pipeline.
     enable_language(RC)
-    set(AGG_APP_ICO "${CMAKE_CURRENT_SOURCE_DIR}/res/app.ico")
+    set(AIG_APP_ICO "${CMAKE_CURRENT_SOURCE_DIR}/res/app.ico")
     configure_file(res/versioninfo.rc.in "${CMAKE_CURRENT_BINARY_DIR}/res/versioninfo.rc" @ONLY)
     target_sources(ai-girls PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/res/versioninfo.rc")
 endif()

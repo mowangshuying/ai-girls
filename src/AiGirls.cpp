@@ -70,7 +70,7 @@ AiGirls::AiGirls(QWidget *parent) : FluFrameLessWidget(parent)
                                      QStringLiteral("zh-CN")).toString());
     }
 
-    setWindowTitle(tr("ai-girls"));
+    setWindowTitle(tr("ai娘"));
     resize(1000, 800);
 
     // FluFrameLessWidget::initialize() stamps a generic Computer icon onto the
@@ -227,7 +227,7 @@ void AiGirls::applyLanguage(const QString& code)
 
 void AiGirls::retranslateUi()
 {
-    setWindowTitle(tr("ai-girls"));
+    setWindowTitle(tr("ai娘"));
     homeItem_->getLabel()->setText(tr("首页"));
     actionsItem_->getLabel()->setText(tr("动作"));
     settingsItem_->getLabel()->setText(tr("设置"));

@@ -2,7 +2,7 @@
 //
 // CMake configure_file() generates the .rc from this template: the version
 // fields follow project(... VERSION) in the root CMakeLists, which is also
-// handed to main.cpp as AGG_APP_VERSION, so the file metadata shown by
+// handed to main.cpp as AIG_APP_VERSION, so the file metadata shown by
 // Explorer and the runtime --version output can never drift apart.
 //
 // code_page 65001: the file is UTF-8 without BOM (write_file default, and
@@ -14,7 +14,7 @@
 
 #define IDI_APPICON 101
 
-IDI_APPICON ICON "@AGG_APP_ICO@"
+IDI_APPICON ICON "@AIG_APP_ICO@"
 
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
@@ -32,12 +32,12 @@ BEGIN
         BLOCK "080404b0"
         BEGIN
             VALUE "CompanyName", "ai-girls"
-            VALUE "FileDescription", "AI 娘花园 桌面宠物"
+            VALUE "FileDescription", "ai娘 桌面宠物"
             VALUE "FileVersion", "@PROJECT_VERSION@"
             VALUE "InternalName", "ai-girls"
             VALUE "LegalCopyright", "非商业分发；素材禁止商用，须署名 dsh-pet 与 hunmer/aboutme-pets（见 res/pets/qwen/ATTRIBUTION.md）"
             VALUE "OriginalFilename", "ai-girls.exe"
-            VALUE "ProductName", "AI 娘花园"
+            VALUE "ProductName", "ai娘"
             VALUE "ProductVersion", "@PROJECT_VERSION@"
         END
     END
