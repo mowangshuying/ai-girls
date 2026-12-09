@@ -1,0 +1,38 @@
+ChatMsgEdit {
+    background-color: rgb(249, 249, 249);
+    border-width: 2px;
+    border-style: solid;
+    border-color: rgba(0, 0, 0, 42);
+    border-radius: 10px;
+}
+
+ChatMsgEdit[focused="true"] {
+    border-width: 2px;
+    border-style: solid;
+    border-color: rgb(0, 90, 158);
+}
+
+#textEdit {
+    background-color: rgb(249, 249, 249);
+    border-width: 1px;
+    border-style: solid;
+    border-color: transparent;
+    color: rgb(26, 26, 26);
+    placeholder-text-color: rgb(112, 112, 112);
+}
+
+/* The submodule's FluTextEdit.qss paints a QTextEdit:focus bottom accent. The
+   card ring above already says "focused", so the inner border stays invisible
+   in every state; id+state beats the submodule's type selector. */
+#textEdit:hover,
+#textEdit:focus {
+    background-color: rgb(249, 249, 249);
+    border-width: 1px;
+    border-style: solid;
+    border-color: transparent;
+}
+
+#textEdit:disabled {
+    background-color: rgb(249, 249, 249);
+    color: rgb(150, 150, 150);
+}

@@ -1,0 +1,35 @@
+/* Round send control. The fill is the theme accent and the glyph is always
+   white, so hover/pressed must darken (not lighten) to stay readable. stopMode
+   is set by SendMsgButton::setStopMode, never by the host. */
+SendMsgButton {
+    background-color: rgb(118, 185, 237);
+    border-width: 1px;
+    border-style: solid;
+    border-color: rgb(138, 198, 245);
+    border-radius: 16px;
+}
+
+SendMsgButton:hover {
+    background-color: rgb(109, 169, 216);
+    border-color: rgb(120, 176, 219);
+}
+
+SendMsgButton:pressed {
+    background-color: rgb(100, 154, 195);
+    border-color: rgb(100, 154, 195);
+}
+
+SendMsgButton[stopMode="true"] {
+    background-color: rgb(179, 82, 82);
+    border-color: rgb(179, 82, 82);
+}
+
+SendMsgButton[stopMode="true"]:hover {
+    background-color: rgb(164, 67, 67);
+    border-color: rgb(164, 67, 67);
+}
+
+SendMsgButton[stopMode="true"]:pressed {
+    background-color: rgb(154, 57, 57);
+    border-color: rgb(154, 57, 57);
+}

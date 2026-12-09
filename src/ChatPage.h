@@ -7,10 +7,9 @@
 #include <QWidget>
 
 class ChatClient;
-class FluTextEdit;
+class ChatMsgEdit;
 class FluVScrollView;
 class QLabel;
-class QPushButton;
 class QVBoxLayout;
 
 // The 会话 page: a single rolling conversation with the pet, backed by whatever
@@ -23,9 +22,12 @@ class QVBoxLayout;
 //  - the conversation lives in memory only. Closing the page forgets it. The pet
 //    has no cross-session log because that would need files, which §13 forbids.
 //
-// Colours are not here: they belong to stylesheet/<theme>/AiGirls.qss, selected by
-// the object names set in the constructor (#chatPage, #chatEmptyHint, #chatStatus)
-// and by the bubbles' dynamic "role" property.
+// The composer is not built here any more: it is the ChatMsgEdit class (ported from
+// lite-harness), which owns the text edit, the send/stop button, the Enter/Shift+Enter
+// and IME handling, and its own stylesheet/<theme>/ChatMsgEdit.qss + SendMsgButton.qss.
+// Colours for the rest of the page live in stylesheet/<theme>/AiGirls.qss and are
+// selected by the object names set in the constructor (#chatPage, #chatEmptyHint,
+// #chatStatus) and by the bubbles' dynamic "role" property.
 class ChatPage : public QWidget
 {
   Q_OBJECT
@@ -38,18 +40,18 @@ public:
   void retranslateUi();
 
 protected:
-  bool eventFilter(QObject *watched, QEvent *event) override;
   void resizeEvent(QResizeEvent *event) override;
 
 private:
   void appendBubble(MessageBubble::Role role, const QString &text);
   void scrollToBottom();
   void updateBubbleWidths();
-  void emitSend();
+  // Takes the text the composer already trimmed and cleared. The draft is handed back
+  // to ChatMsgEdit if the request cannot go out at all (§13 gate).
+  void emitSend(const QString &text);
   void setBusy(bool busy);
   void showStatus(const QString &text);
   void hideStatus();
-  void refreshSendButton();
   void onReplyOk(const QString &content);
   void onReplyFailed(const QString &reason);
 
@@ -57,14 +59,12 @@ private:
   QVBoxLayout *column_ = nullptr;
   QLabel *emptyHint_ = nullptr;
   QLabel *status_ = nullptr;
-  FluTextEdit *edit_ = nullptr;
-  QPushButton *send_ = nullptr;
+  ChatMsgEdit *input_ = nullptr; // text edit + send/stop button, focus ring inside
   ChatClient *client_ = nullptr;
 
   // The turns shown as bubbles, oldest first, without the system persona.
   QVector<chathistory::Msg> history_;
 
   bool busy_ = false;
-  bool imeComposing_ = false; // an IME candidate window owns Enter while this is true
-  bool hasTurns_ = false;     // the empty-state hint is hidden for good after the first turn
+  bool hasTurns_ = false; // the empty-state hint is hidden for good after the first turn
 };

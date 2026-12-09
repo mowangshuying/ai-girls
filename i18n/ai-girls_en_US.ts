@@ -51,39 +51,62 @@
     </message>
 </context>
 <context>
-    <name>ChatPage</name>
+    <name>ChatMsgEdit</name>
     <message>
-        <location filename="../src/ChatPage.cpp" line="110"/>
-        <source>已停止。</source>
-        <translation>Stopped.</translation>
-    </message>
-    <message>
-        <location filename="../src/ChatPage.cpp" line="127"/>
-        <source>还没有聊天。配置好「设置 → 模型」后，就能在这里和 ai娘 说话。</source>
-        <translation>No chat yet. Configure &quot;Settings → Model&quot; and you can talk to ai娘 here.</translation>
-    </message>
-    <message>
-        <location filename="../src/ChatPage.cpp" line="128"/>
+        <location filename="../src/ChatMsgEdit.cpp" line="105"/>
         <source>输入消息，Enter 发送，Shift+Enter 换行。</source>
         <translation>Type a message. Enter sends, Shift+Enter starts a new line.</translation>
     </message>
     <message>
-        <location filename="../src/ChatPage.cpp" line="141"/>
-        <source>请求进行中，点击停止</source>
-        <translation>Request in progress. Click to stop.</translation>
+        <location filename="../src/ChatMsgEdit.cpp" line="172"/>
+        <source>撤销</source>
+        <translation>Undo</translation>
     </message>
     <message>
-        <location filename="../src/ChatPage.cpp" line="146"/>
-        <source>发送</source>
-        <translation>Send</translation>
+        <location filename="../src/ChatMsgEdit.cpp" line="177"/>
+        <source>重做</source>
+        <translation>Redo</translation>
     </message>
     <message>
-        <location filename="../src/ChatPage.cpp" line="254"/>
+        <location filename="../src/ChatMsgEdit.cpp" line="186"/>
+        <source>剪切</source>
+        <translation>Cut</translation>
+    </message>
+    <message>
+        <location filename="../src/ChatMsgEdit.cpp" line="191"/>
+        <source>复制</source>
+        <translation>Copy</translation>
+    </message>
+    <message>
+        <location filename="../src/ChatMsgEdit.cpp" line="196"/>
+        <source>粘贴</source>
+        <translation>Paste</translation>
+    </message>
+    <message>
+        <location filename="../src/ChatMsgEdit.cpp" line="201"/>
+        <source>全选</source>
+        <translation>Select All</translation>
+    </message>
+</context>
+<context>
+    <name>ChatPage</name>
+    <message>
+        <location filename="../src/ChatPage.cpp" line="93"/>
+        <source>已停止。</source>
+        <translation>Stopped.</translation>
+    </message>
+    <message>
+        <location filename="../src/ChatPage.cpp" line="101"/>
+        <source>还没有聊天。配置好「设置 → 模型」后，就能在这里和 ai娘 说话。</source>
+        <translation>No chat yet. Configure &quot;Settings → Model&quot; and you can talk to ai娘 here.</translation>
+    </message>
+    <message>
+        <location filename="../src/ChatPage.cpp" line="168"/>
         <source>还没有配置模型地址：请先在「设置 → 模型」填写地址、密钥与模型名称。</source>
         <translation>No model URL configured yet: fill in the URL, API key and model name under &quot;Settings → Model&quot; first.</translation>
     </message>
     <message>
-        <location filename="../src/ChatPage.cpp" line="296"/>
+        <location filename="../src/ChatPage.cpp" line="212"/>
         <source>发送失败：%1</source>
         <translation>Send failed: %1</translation>
     </message>
@@ -99,6 +122,27 @@
         <location filename="../src/ModelEditDialog.cpp" line="18"/>
         <source>取消</source>
         <translation>Cancel</translation>
+    </message>
+</context>
+<context>
+    <name>SendMsgButton</name>
+    <message>
+        <location filename="../src/SendMsgButton.cpp" line="31"/>
+        <location filename="../src/SendMsgButton.cpp" line="32"/>
+        <location filename="../src/SendMsgButton.cpp" line="58"/>
+        <location filename="../src/SendMsgButton.cpp" line="59"/>
+        <location filename="../src/SendMsgButton.cpp" line="68"/>
+        <location filename="../src/SendMsgButton.cpp" line="69"/>
+        <source>发送</source>
+        <translation>Send</translation>
+    </message>
+    <message>
+        <location filename="../src/SendMsgButton.cpp" line="58"/>
+        <location filename="../src/SendMsgButton.cpp" line="59"/>
+        <location filename="../src/SendMsgButton.cpp" line="68"/>
+        <location filename="../src/SendMsgButton.cpp" line="69"/>
+        <source>停止</source>
+        <translation>Stop</translation>
     </message>
 </context>
 <context>

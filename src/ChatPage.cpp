@@ -1,21 +1,14 @@
 #include "ChatPage.h"
 
 #include "ChatClient.h"
+#include "ChatMsgEdit.h"
 #include "AppConfig.h"
 #include "behaviour/ChatHistory.h"
 
-#include <FluDef.h>
-#include <FluIconUtils.h>
-#include <FluTextEdit.h>
-#include <FluThemeUtils.h>
 #include <FluVScrollView.h>
 
-#include <QEvent>
 #include <QHBoxLayout>
-#include <QInputMethodEvent>
-#include <QKeyEvent>
 #include <QLabel>
-#include <QPushButton>
 #include <QResizeEvent>
 #include <QScrollBar>
 #include <QVBoxLayout>
@@ -61,26 +54,14 @@ ChatPage::ChatPage(QWidget *parent)
   column_->addWidget(emptyHint_);
   column_->addStretch(1);
 
-  edit_ = new FluTextEdit(this);
-  edit_->setAcceptRichText(false);
-  // The API exists in the submodule, but the height floor keeps the row from
-  // collapsing to a single line before the first newline.
-  edit_->setAutoAdjustSize(true);
-  edit_->setMinimumHeight(72);
-  edit_->installEventFilter(this);
-  if (QWidget *viewport = edit_->viewport())
-    viewport->installEventFilter(this);
+  // The composer is the ported ChatMsgEdit class: it owns the text edit, the round
+  // send/stop button, the Enter / Shift+Enter / IME rules and the focus ring, so this
+  // page only decides what to do with the text it is handed.
+  input_ = new ChatMsgEdit(this);
 
-  send_ = new QPushButton(this);
-  send_->setObjectName(QStringLiteral("chatSendButton"));
-  send_->setFixedSize(44, 44);
-  send_->setCursor(Qt::PointingHandCursor);
-
-  auto *inputRow = new QHBoxLayout;
-  inputRow->setContentsMargins(12, 0, 12, 0);
-  inputRow->setSpacing(8);
-  inputRow->addWidget(edit_, 1);
-  inputRow->addWidget(send_, 0, Qt::AlignBottom);
+  auto *inputWrap = new QHBoxLayout;
+  inputWrap->setContentsMargins(12, 0, 12, 0);
+  inputWrap->addWidget(input_);
 
   status_ = new QLabel(this);
   status_->setObjectName(QStringLiteral("chatStatus"));
@@ -92,32 +73,25 @@ ChatPage::ChatPage(QWidget *parent)
   root->setContentsMargins(0, 0, 0, 0);
   root->setSpacing(8);
   root->addWidget(list_, 1);
-  root->addLayout(inputRow);
+  root->addLayout(inputWrap);
   root->addWidget(status_);
 
   client_ = new ChatClient(this);
   connect(client_, &ChatClient::replyOk, this, &ChatPage::onReplyOk);
   connect(client_, &ChatClient::replyFailed, this, &ChatPage::onReplyFailed);
-  connect(send_, &QPushButton::clicked, this, [this]()
-  {
-    if (busy_)
-    {
-      // The button is the stop control while a request is in flight. abort()
-      // detaches the reply, so neither replyOk nor replyFailed arrives and this
-      // is the only place the stopped state is reported.
-      client_->abort();
-      setBusy(false);
-      showStatus(tr("已停止。"));
-      return;
-    }
-    emitSend();
-  });
 
-  // The glyph is rendered for the current theme, so it has to be re-picked when
-  // the theme flips; the QSS cannot recolour a pixmap.
-  connect(FluThemeUtils::getUtils(), &FluThemeUtils::themeChanged, this,
-          [this](FluTheme)
-          { refreshSendButton(); });
+  // ChatMsgEdit trims and clears the draft before it emits, so the text arriving here
+  // is ready to send. The button is the same control in both states: while a request is
+  // in flight the widget asks to stop instead of asking to send.
+  connect(input_, &ChatMsgEdit::sendMessage, this, &ChatPage::emitSend);
+  connect(input_, &ChatMsgEdit::stopRequested, this, [this]()
+  {
+    // abort() detaches the reply, so neither replyOk nor replyFailed arrives and this
+    // is the only place the stopped state is reported.
+    client_->abort();
+    setBusy(false);
+    showStatus(tr("已停止。"));
+  });
 
   retranslateUi();
 }
@@ -125,27 +99,12 @@ ChatPage::ChatPage(QWidget *parent)
 void ChatPage::retranslateUi()
 {
   emptyHint_->setText(tr("还没有聊天。配置好「设置 → 模型」后，就能在这里和 ai娘 说话。"));
-  edit_->setPlaceholderText(tr("输入消息，Enter 发送，Shift+Enter 换行。"));
-  refreshSendButton();
+  // The placeholder and the button tooltip live in the composer, with their own
+  // translation context.
+  input_->retranslateUi();
   // A visible status line quotes a string built in the language that was active
   // when the failure happened. Leaving it is honest and cheap; rewriting it would
   // need a stored key.
-}
-
-void ChatPage::refreshSendButton()
-{
-  const FluTheme theme = FluThemeUtils::getUtils()->getTheme();
-  if (busy_)
-  {
-    send_->setIcon(FluIconUtils::getFluentIconPixmap(FluAwesomeType::Stop, theme, 20, 20));
-    send_->setToolTip(tr("请求进行中，点击停止"));
-  }
-  else
-  {
-    send_->setIcon(FluIconUtils::getFluentIconPixmap(FluAwesomeType::Send, theme, 20, 20));
-    send_->setToolTip(tr("发送"));
-  }
-  // The button is never disabled: while busy it is the stop control.
 }
 
 void ChatPage::appendBubble(MessageBubble::Role role, const QString &text)
@@ -193,55 +152,10 @@ void ChatPage::resizeEvent(QResizeEvent *event)
   updateBubbleWidths();
 }
 
-bool ChatPage::eventFilter(QObject *watched, QEvent *event)
-{
-  if (watched != edit_ && watched != edit_->viewport())
-    return QWidget::eventFilter(watched, event);
-
-  switch (event->type())
-  {
-  case QEvent::InputMethod:
-  {
-    // Enter is consumed by the IME while a candidate is open, and the commit
-    // arrives here instead of as a KeyPress. Only the pre-edit string tells the
-    // two apart: a non-empty preedit means the user is still composing.
-    // Returning false lets the base class insert the text.
-    auto *ime = static_cast<QInputMethodEvent *>(event);
-    imeComposing_ = !ime->preeditString().isEmpty();
-    return false;
-  }
-  case QEvent::FocusOut:
-    imeComposing_ = false;
-    return false;
-  case QEvent::KeyPress:
-  {
-    auto *key = static_cast<QKeyEvent *>(event);
-    if (key->key() != Qt::Key_Return && key->key() != Qt::Key_Enter)
-      return false;
-    if (imeComposing_)
-      return false; // the IME owns this keystroke
-    // KeypadModifier is set alongside the real modifier on numpad Enter, so it is
-    // masked out before the comparison. Any other modifier (Ctrl, Alt) is a chord
-    // we do not own and must leave alone.
-    Qt::KeyboardModifiers pure = key->modifiers() & ~Qt::KeypadModifier;
-    if (pure == Qt::ShiftModifier)
-      return false; // newline
-    if (pure != Qt::NoModifier)
-      return false;
-    emitSend();
-    return true; // swallowed, otherwise the edit inserts a newline as well
-  }
-  default:
-    return false;
-  }
-}
-
-void ChatPage::emitSend()
+void ChatPage::emitSend(const QString &text)
 {
   if (busy_)
     return; // one request at a time
-
-  const QString text = edit_->toPlainText().trimmed();
   if (text.isEmpty())
     return;
 
@@ -252,6 +166,9 @@ void ChatPage::emitSend()
   if (baseUrl.isEmpty())
   {
     showStatus(tr("还没有配置模型地址：请先在「设置 → 模型」填写地址、密钥与模型名称。"));
+    // The composer clears the draft before it emits, so the text would be lost while
+    // the user goes to configure the endpoint. Handing it back keeps the retry free.
+    input_->setText(text);
     return;
   }
 
@@ -259,7 +176,6 @@ void ChatPage::emitSend()
 
   history_.append({userRole(), text});
   appendBubble(MessageBubble::User, text);
-  edit_->clear();
 
   chathistory::Msg persona;
   persona.role = QStringLiteral("system");
@@ -299,7 +215,10 @@ void ChatPage::onReplyFailed(const QString &reason)
 void ChatPage::setBusy(bool busy)
 {
   busy_ = busy;
-  refreshSendButton();
+  // Everything the busy state does to the input — dim the text, keep the fill, flip the
+  // button to its red stop mode, leave it clickable as the stop control — is the
+  // composer's own business.
+  input_->setTurnBusy(busy);
 }
 
 void ChatPage::showStatus(const QString &text)

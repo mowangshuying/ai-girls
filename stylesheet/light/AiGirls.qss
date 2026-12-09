@@ -79,22 +79,6 @@ AiGirls {
     color: rgb(96, 96, 96);
 }
 
-/* Send / stop button: icon only, so the glyph stays a pixmap picked per theme in
-   C++ and this rule only paints the square it sits in. */
-#chatSendButton {
-    background-color: rgb(249, 249, 249);
-    border-width: 1px;
-    border-style: solid;
-    border-color: rgb(229, 229, 229);
-    border-radius: 4px;
-}
-
-#chatSendButton:hover {
-    background-color: rgb(255, 255, 255);
-    border-color: rgb(210, 210, 210);
-}
-
-#chatSendButton:pressed {
-    background-color: rgb(229, 229, 229);
-    border-color: rgb(210, 210, 210);
-}
+/* Send / stop button: accent-filled circle, white glyph (picked in C++, so the
+   QSS only paints the disc). stopMode is set by ChatPage::setBusy. Red fill in
+   flight, per theme. */

@@ -42,6 +42,8 @@ qt_add_executable(ai-girls
     src/MessageBubble.cpp
     src/ChatClient.cpp
     src/ChatPage.cpp
+    src/ChatMsgEdit.cpp
+    src/SendMsgButton.cpp
 )
 
 set_target_properties(ai-girls PROPERTIES WIN32_EXECUTABLE TRUE)
@@ -70,6 +72,12 @@ qt_add_resources(ai-girls "appStylesheets"
         "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/light/HeadMenu.qss"
         "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/dark/HeadMenu.qss"
         "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/atomOneDark/HeadMenu.qss"
+        "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/light/ChatMsgEdit.qss"
+        "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/dark/ChatMsgEdit.qss"
+        "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/atomOneDark/ChatMsgEdit.qss"
+        "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/light/SendMsgButton.qss"
+        "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/dark/SendMsgButton.qss"
+        "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/atomOneDark/SendMsgButton.qss"
 )
 
 # The designed app mark (scripts/design_icon.ps1), embedded so windows can
