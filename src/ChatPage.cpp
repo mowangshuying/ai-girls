@@ -121,7 +121,9 @@ void ChatPage::appendBubble(MessageBubble::Role role, const QString &text)
   bubble->setMaxBubbleWidth(role == MessageBubble::User
                                 ? static_cast<int>(list_->viewport()->width() * kUserWidthRatio)
                                 : static_cast<int>(list_->viewport()->width() * kAssistantWidthRatio));
-  bubble->setText(text);
+  // Markdown rendering only for replies (lite-harness rule: the user's own text
+  // is never reinterpreted as markup), see MessageBubble::setContent.
+  bubble->setContent(text, role == MessageBubble::Assistant);
   bubble->show();
   scrollToBottom();
 }

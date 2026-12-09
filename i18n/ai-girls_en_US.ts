@@ -106,14 +106,27 @@
         <translation>No chat yet. Configure &quot;Settings → Model&quot; and you can talk to ai娘 here.</translation>
     </message>
     <message>
-        <location filename="../src/ChatPage.cpp" line="168"/>
+        <location filename="../src/ChatPage.cpp" line="170"/>
         <source>还没有配置模型地址：请先在「设置 → 模型」填写地址、密钥与模型名称。</source>
         <translation>No model URL configured yet: fill in the URL, API key and model name under &quot;Settings → Model&quot; first.</translation>
     </message>
     <message>
-        <location filename="../src/ChatPage.cpp" line="212"/>
+        <location filename="../src/ChatPage.cpp" line="214"/>
         <source>发送失败：%1</source>
         <translation>Send failed: %1</translation>
+    </message>
+</context>
+<context>
+    <name>MessageBubble</name>
+    <message>
+        <location filename="../src/MessageBubble.cpp" line="84"/>
+        <source>复制</source>
+        <translation>Copy</translation>
+    </message>
+    <message>
+        <location filename="../src/MessageBubble.cpp" line="86"/>
+        <source>全选</source>
+        <translation>Select All</translation>
     </message>
 </context>
 <context>

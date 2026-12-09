@@ -38,35 +38,22 @@ AiGirls {
 
 /* Message bubbles (src/MessageBubble.cpp): objectName msgBrowser on the inner
    QTextBrowser, role carried by the dynamic property "User" / "Assistant".
-   Alignment lives in C++; only the palette lives here. Text colour is spelled out
-   because once QSS paints a background the widget stops following the FluentUI
-   palette for its text.
-   The user's own line takes the theme accent as a translucent wash over the card,
-   so black text stays readable; the reply sits on the window colour instead, which
-   reads as one step recessed. Corners are rounded on the three sides away from the
-   speaker's edge; border stays split into three properties and every corner is
-   named explicitly -- a border or border-radius shorthand silently resets the
-   per-corner radii. */
+   Alignment and the document margin live in C++; only the palette lives here.
+   Palette semantics are the lite-harness chat bubble (its ChatSessionPage.qss):
+   the user's own line is a solid accent pill with contrast text, the reply has
+   no card at all -- transparent background and a plain text colour, sitting on
+   the page ground.  The radius is uniform on all four corners and there is no
+   border, so the border-radius shorthand is safe here; the split border
+   properties rule applies only when per-corner radii mix with a border. */
 #msgBrowser[role="User"] {
-    background-color: rgba(0, 90, 158, 26);
-    color: rgb(0, 0, 0);
-    border-width: 1px;
-    border-style: solid;
-    border-color: rgba(0, 90, 158, 64);
-    border-top-left-radius: 8px;
-    border-top-right-radius: 8px;
-    border-bottom-right-radius: 8px;
+    background-color: rgb(0, 90, 158);
+    border-radius: 10px;
+    color: rgb(255, 255, 255);
 }
 
 #msgBrowser[role="Assistant"] {
-    background-color: rgb(243, 243, 243);
-    color: rgb(0, 0, 0);
-    border-width: 1px;
-    border-style: solid;
-    border-color: rgb(229, 229, 229);
-    border-top-left-radius: 8px;
-    border-top-right-radius: 8px;
-    border-bottom-left-radius: 8px;
+    background: transparent;
+    color: rgb(50, 50, 50);
 }
 
 /* Empty-state hint and the one-line status strip (unconfigured endpoint, failed
