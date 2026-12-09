@@ -70,7 +70,7 @@ ChatPage::ChatPage(QWidget *parent)
   status_->hide();
 
   auto *root = new QVBoxLayout(this);
-  root->setContentsMargins(0, 0, 0, 0);
+  root->setContentsMargins(35, 35, 35, 35);
   root->setSpacing(8);
   root->addWidget(list_, 1);
   root->addLayout(inputWrap);
