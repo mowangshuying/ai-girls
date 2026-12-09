@@ -10,6 +10,7 @@ class ChatClient;
 class ChatMsgEdit;
 class FluVScrollView;
 class QLabel;
+class QTimer;
 class QVBoxLayout;
 
 // The 会话 page: a single rolling conversation with the pet, backed by whatever
@@ -43,6 +44,11 @@ protected:
   void resizeEvent(QResizeEvent *event) override;
 
 private:
+  // Creates an empty bubble above the trailing stretch and returns it. appendBubble
+  // fills and finalises one in a single shot; emitSend keeps the streaming bubble
+  // returned here as current_ and drives it through startStreaming/appendText/
+  // finishStreaming instead.
+  MessageBubble *addBubble(MessageBubble::Role role);
   void appendBubble(MessageBubble::Role role, const QString &text);
   void scrollToBottom();
   void updateBubbleWidths();
@@ -52,8 +58,17 @@ private:
   void setBusy(bool busy);
   void showStatus(const QString &text);
   void hideStatus();
-  void onReplyOk(const QString &content);
-  void onReplyFailed(const QString &reason);
+  // Streaming slots (ChatClient emits at most one terminal signal per accepted send;
+  // a user abort emits none and is finalised in the stop lambda below).
+  void onTextDelta(const QString &delta);
+  void onStreamFinished(const QString &fullText);
+  void onStreamFailed(const QString &reason);
+  // Bottom-follow scrolling: doScrollToBottom jumps now; requestScrollToBottom coalesces
+  // many deltas into one jump (30ms) so a fast stream does not relayout the list per
+  // token; flushPendingScroll applies any pending jump immediately (before abort/status).
+  void doScrollToBottom();
+  void requestScrollToBottom();
+  void flushPendingScroll();
 
   FluVScrollView *list_ = nullptr;
   QVBoxLayout *column_ = nullptr;
@@ -67,4 +82,13 @@ private:
 
   bool busy_ = false;
   bool hasTurns_ = false; // the empty-state hint is hidden for good after the first turn
+
+  // The in-flight assistant bubble (null when idle). Its text is the source for writing
+  // the partial reply into history_ on a failure/abort, so the pet remembers how far it
+  // got rather than losing a half-spoken sentence.
+  MessageBubble *current_ = nullptr;
+  bool stopRequested_ = false;    // guards a stop that races the terminal signal
+  QTimer *scrollCoalesce_ = nullptr; // 30ms single-shot bottom-follow
+  bool programmaticScroll_ = false;  // suppress the follow-flag while WE scroll
+  bool followBottom_ = true;         // user scrolled up => false; back to bottom => true
 };

@@ -96,22 +96,32 @@
 <context>
     <name>ChatPage</name>
     <message>
-        <location filename="../src/ChatPage.cpp" line="93"/>
+        <location filename="../src/ChatPage.cpp" line="140"/>
         <source>已停止。</source>
         <translation>Stopped.</translation>
     </message>
     <message>
-        <location filename="../src/ChatPage.cpp" line="101"/>
+        <location filename="../src/ChatPage.cpp" line="148"/>
         <source>还没有聊天。配置好「设置 → 模型」后，就能在这里和 ai娘 说话。</source>
         <translation>No chat yet. Configure &quot;Settings → Model&quot; and you can talk to ai娘 here.</translation>
     </message>
     <message>
-        <location filename="../src/ChatPage.cpp" line="170"/>
+        <location filename="../src/ChatPage.cpp" line="250"/>
         <source>还没有配置模型地址：请先在「设置 → 模型」填写地址、密钥与模型名称。</source>
         <translation>No model URL configured yet: fill in the URL, API key and model name under &quot;Settings → Model&quot; first.</translation>
     </message>
     <message>
-        <location filename="../src/ChatPage.cpp" line="214"/>
+        <location filename="../src/ChatPage.cpp" line="283"/>
+        <source>处理中…</source>
+        <translation>Processing…</translation>
+    </message>
+    <message>
+        <location filename="../src/ChatPage.cpp" line="307"/>
+        <source>模型没有返回内容。</source>
+        <translation>The model returned no content.</translation>
+    </message>
+    <message>
+        <location filename="../src/ChatPage.cpp" line="330"/>
         <source>发送失败：%1</source>
         <translation>Send failed: %1</translation>
     </message>
@@ -119,12 +129,12 @@
 <context>
     <name>MessageBubble</name>
     <message>
-        <location filename="../src/MessageBubble.cpp" line="84"/>
+        <location filename="../src/MessageBubble.cpp" line="93"/>
         <source>复制</source>
         <translation>Copy</translation>
     </message>
     <message>
-        <location filename="../src/MessageBubble.cpp" line="86"/>
+        <location filename="../src/MessageBubble.cpp" line="95"/>
         <source>全选</source>
         <translation>Select All</translation>
     </message>

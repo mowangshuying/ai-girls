@@ -15,6 +15,7 @@
 
 #include "behaviour/ChatHistory.h"
 #include "behaviour/ChatParse.h"
+#include "behaviour/SseParser.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -459,6 +460,241 @@ void testTrimAndBuildTogether()
   CHECK(chathistory::trimToBudget(history, personaTokens, 4000).size() == 3);
 }
 
+// ---- Streaming SSE framing + decode (behaviour/SseParser.h, ChatParse::streamErrorBody)
+//
+// The same byte-domain discipline as the parse cases above: every input is synthetic
+// bytes, no transport, no server.  The whole point of the two-tier splitter is that
+// feeding a stream one byte at a time yields exactly the frames feeding it in one go, so
+// the first matrix case asserts that equivalence directly.
+
+// Collect every sealed frame from a splitter as UTF-8 text.  No assertion lives in here:
+// it is a drain helper, not a test.
+QStringList drainFrames(sse::LineSplitter &sp)
+{
+  QStringList out;
+  QByteArray f;
+  while (sp.nextFrame(&f))
+    out << QString::fromUtf8(f);
+  return out;
+}
+
+// Whole-buffer feed and one-byte-at-a-time feed must produce the identical frame list.
+void testSseWholeVsBytewise()
+{
+  const QByteArray stream =
+      "data: {\"choices\":[{\"delta\":{\"content\":\"ab\"}}]}\r\n\r\n"
+      "data: {\"choices\":[{\"delta\":{\"content\":\"cd\"}}]}\r\n\r\n"
+      "data: [DONE]\r\n\r\n";
+
+  sse::LineSplitter whole;
+  whole.append(stream);
+  const QStringList fromWhole = drainFrames(whole);
+
+  sse::LineSplitter bytewise;
+  for (int i = 0; i < stream.size(); ++i)
+    bytewise.append(stream.mid(i, 1));
+  const QStringList fromBytes = drainFrames(bytewise);
+
+  CHECK(fromWhole.size() == 3);
+  CHECK(fromBytes.size() == 3);
+  CHECK(fromWhole == fromBytes);
+  // The CRLF pairs were healed: no sealed frame carries a stray carriage return.
+  CHECK(!fromWhole.at(0).contains('\r'));
+  CHECK(fromWhole.at(2) == QStringLiteral("data: [DONE]"));
+}
+
+// A \r\n pair severed between two reads heals via the tail chop with no look-ahead.
+void testSseCrlfSplitAcrossAppends()
+{
+  sse::LineSplitter sp;
+  sp.append("data: {\"choices\":[{\"delta\":{\"content\":\"x\"}}]}\r");
+  CHECK(drainFrames(sp).isEmpty()); // not sealed until the terminating blank line lands
+  sp.append("\n\r\n");
+  const QStringList frames = drainFrames(sp);
+  CHECK(frames.size() == 1);
+  CHECK(!frames.isEmpty() && !frames.at(0).contains('\r'));
+  CHECK(!frames.isEmpty() &&
+        frames.at(0) == QStringLiteral("data: {\"choices\":[{\"delta\":{\"content\":\"x\"}}]}"));
+}
+
+// A line that got its newline but never a blank line is recovered only by flush().
+void testSseNoTrailingBlankFlush()
+{
+  sse::LineSplitter sp;
+  sp.append("data: [DONE]\n");
+  CHECK(drainFrames(sp).isEmpty()); // nextFrame refuses to emit an unsealed event
+  QByteArray out;
+  const bool got = sp.flush(&out);
+  CHECK(got);
+  CHECK(QString::fromUtf8(out) == QStringLiteral("data: [DONE]"));
+}
+
+// A trailing fragment with no newline at all is promoted into a frame by flush().
+void testSseFlushRawTail()
+{
+  sse::LineSplitter sp;
+  sp.append("data: hello");
+  QByteArray out;
+  CHECK(sp.flush(&out));
+  CHECK(QString::fromUtf8(out) == QStringLiteral("data: hello"));
+  CHECK(!sp.flush(&out)); // flush drains; a second call has nothing left
+}
+
+// Two data: lines in one event are joined by '\n' inside the frame and the payload.
+void testSseMultiDataOneFrame()
+{
+  sse::LineSplitter sp;
+  sp.append("data: line1\ndata: line2\n\n");
+  QByteArray frame;
+  CHECK(sp.nextFrame(&frame));
+  CHECK(frame == QStringLiteral("data: line1\ndata: line2"));
+  const sse::Event ev = sse::parseFrame(frame);
+  CHECK(ev.kind == sse::Event::Kind::ProtocolError);
+  CHECK(ev.error.contains(QStringLiteral("line1")));
+  CHECK(ev.error.contains(QStringLiteral("line2")));
+}
+
+// The [DONE] sentinel, with and without the space after the colon.
+void testParseFrameDone()
+{
+  CHECK(sse::parseFrame("data: [DONE]").kind == sse::Event::Kind::Done);
+  CHECK(sse::parseFrame("data:[DONE]").kind == sse::Event::Kind::Done);
+}
+
+// Non-data lines and empty-delta frames are noise: Kind::None, never a fake token.
+void testParseFrameNoise()
+{
+  CHECK(sse::parseFrame("event: message\nid: 42").kind == sse::Event::Kind::None);
+  CHECK(sse::parseFrame(": heartbeat").kind == sse::Event::Kind::None);
+  CHECK(sse::parseFrame("data: {\"choices\":[]}").kind == sse::Event::Kind::None); // usage tail
+  CHECK(sse::parseFrame("data: {\"id\":\"x\"}").kind == sse::Event::Kind::None);   // no choices
+}
+
+// A content delta is surfaced; a role-only handshake frame is not.
+void testParseFrameDelta()
+{
+  const sse::Event roleOnly =
+      sse::parseFrame("data: {\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}");
+  CHECK(roleOnly.kind == sse::Event::Kind::None);
+
+  const sse::Event d = sse::parseFrame("data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}");
+  CHECK(d.kind == sse::Event::Kind::Delta);
+  CHECK(d.delta == QStringLiteral("hi"));
+  CHECK(d.finishReason.isEmpty());
+}
+
+// Streaming a reply across frames then concatenating the deltas rebuilds the original.
+void testParseFrameDeltaAccumulate()
+{
+  sse::LineSplitter sp;
+  sp.append("data: {\"choices\":[{\"delta\":{\"content\":\"He\"}}]}\n\n");
+  sp.append("data: {\"choices\":[{\"delta\":{\"content\":\"llo\"}}]}\n\n");
+  sp.append("data: {\"choices\":[{\"delta\":{\"content\":\"!\"}}]}\n\n");
+  QString built;
+  QByteArray frame;
+  while (sp.nextFrame(&frame))
+  {
+    const sse::Event ev = sse::parseFrame(frame);
+    if (ev.kind == sse::Event::Kind::Delta)
+      built += ev.delta;
+  }
+  CHECK(built == QStringLiteral("Hello!"));
+}
+
+// A bare finish_reason closes the stream.
+void testParseFrameFinish()
+{
+  const sse::Event e =
+      sse::parseFrame("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}");
+  CHECK(e.kind == sse::Event::Kind::Finish);
+  CHECK(e.finishReason == QStringLiteral("stop"));
+  CHECK(e.delta.isEmpty());
+}
+
+// The same-frame tradeoff: content folded into the terminal frame -> kind is Finish (the
+// stronger signal) but the delta is preserved so the caller emits it before closing.
+void testParseFrameFinishWithContent()
+{
+  const sse::Event e = sse::parseFrame(
+      "data: {\"choices\":[{\"delta\":{\"content\":\"end\"},\"finish_reason\":\"stop\"}]}");
+  CHECK(e.kind == sse::Event::Kind::Finish);
+  CHECK(e.delta == QStringLiteral("end"));
+  CHECK(e.finishReason == QStringLiteral("stop"));
+}
+
+// A data payload that is not a JSON object is a protocol error whose text is character-
+// truncated after decoding, never byte-truncated (that would manufacture U+FFFD).
+void testParseFrameProtocolError()
+{
+  const sse::Event e = sse::parseFrame("data: not-json{");
+  CHECK(e.kind == sse::Event::Kind::ProtocolError);
+  CHECK(!e.error.isEmpty());
+  CHECK(!e.error.contains(QChar(0xFFFD)));
+
+  const QString cjk = QString::fromUtf8("\xE4\xBD\xA0").repeated(300); // 你 x300
+  const sse::Event big = sse::parseFrame("data: " + cjk.toUtf8());
+  CHECK(big.kind == sse::Event::Kind::ProtocolError);
+  CHECK(!big.error.contains(QChar(0xFFFD)));
+  CHECK(big.error.length() >= 200); // prefix + the 200 decoded chars it kept
+}
+
+// A multi-byte character split across byte-by-byte appends decodes cleanly with no U+FFFD.
+void testSseHalfMultibyte()
+{
+  const QString han = QString::fromUtf8("\xE4\xBD\xA0\xE5\xA5\xBD"); // 你好
+  QByteArray frame = "data: {\"choices\":[{\"delta\":{\"content\":\"";
+  frame += han.toUtf8();
+  frame += "\"}}]}\n\n";
+
+  sse::LineSplitter sp;
+  for (int i = 0; i < frame.size(); ++i)
+    sp.append(frame.mid(i, 1));
+
+  QByteArray out;
+  CHECK(sp.nextFrame(&out));
+  const sse::Event ev = sse::parseFrame(out);
+  CHECK(ev.kind == sse::Event::Kind::Delta);
+  CHECK(ev.delta == han);
+  CHECK(!ev.delta.contains(QChar(0xFFFD)));
+}
+
+// streamErrorBody: the three-way merge, the {"error":{message,code}} shape, and the
+// decode-then-char-truncate fallback for non-JSON bodies.
+void testStreamErrorBody()
+{
+  const QString both = chatparse::streamErrorBody(
+      QByteArray(), QByteArray(),
+      QByteArray("{\"error\":{\"message\":\"Invalid API key\",\"code\":\"invalid_api_key\"}}"));
+  CHECK(both == QStringLiteral("Invalid API key [invalid_api_key]"));
+
+  const QString onlyMsg =
+      chatparse::streamErrorBody(QByteArray(), QByteArray(),
+                                 QByteArray("{\"error\":{\"message\":\"Quota exceeded\"}}"));
+  CHECK(onlyMsg == QStringLiteral("Quota exceeded"));
+
+  // error object present but message blank -> raw JSON text, which still mentions "error"
+  const QString raw = chatparse::streamErrorBody(
+      QByteArray(), QByteArray(), QByteArray("{\"error\":{\"type\":\"x\"}}"));
+  CHECK(raw.contains(QStringLiteral("error")));
+
+  // all three sources merge: pendingFrame + buffer + replyBody each survive
+  const QString merged =
+      chatparse::streamErrorBody(QByteArray("alpha"), QByteArray("beta"), QByteArray("gamma"));
+  CHECK(merged.contains(QStringLiteral("alpha")));
+  CHECK(merged.contains(QStringLiteral("beta")));
+  CHECK(merged.contains(QStringLiteral("gamma")));
+
+  // nothing to show -> the fixed Chinese fallback (服 = \xE6\x9C\x8D)
+  const QString fallback = chatparse::streamErrorBody(QByteArray(), QByteArray(), QByteArray());
+  CHECK(fallback.contains(QString::fromUtf8("\xE6\x9C\x8D")));
+
+  // non-JSON CJK body: decoded whole then cut to exactly 400 characters, no U+FFFD
+  const QString cjk = QString::fromUtf8("\xE4\xBD\xA0").repeated(500);
+  const QString cut = chatparse::streamErrorBody(QByteArray(), QByteArray(), cjk.toUtf8());
+  CHECK(cut.size() == 400);
+  CHECK(!cut.contains(QChar(0xFFFD)));
+}
+
 } // namespace
 
 int tst_chat()
@@ -485,6 +721,21 @@ int tst_chat()
   testBuildBodyShape();
   testBuildBodyContent();
   testTrimAndBuildTogether();
+
+  testSseWholeVsBytewise();
+  testSseCrlfSplitAcrossAppends();
+  testSseNoTrailingBlankFlush();
+  testSseFlushRawTail();
+  testSseMultiDataOneFrame();
+  testParseFrameDone();
+  testParseFrameNoise();
+  testParseFrameDelta();
+  testParseFrameDeltaAccumulate();
+  testParseFrameFinish();
+  testParseFrameFinishWithContent();
+  testParseFrameProtocolError();
+  testSseHalfMultibyte();
+  testStreamErrorBody();
 
   return tst::failCount() - before;
 }

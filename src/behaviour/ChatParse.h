@@ -104,4 +104,57 @@ inline ParseResult parseCompletion(int httpStatus, const QByteArray &body)
   return r;
 }
 
+// A human-readable reason from a failed *streaming* response.
+//
+// When the round trip does not reach a 2xx, the body is not SSE at all: it is the
+// gateway's own {"error":{"message","code"}} JSON (or, worse, an HTML proxy page).
+// Some of those bytes may already have been pulled into the line splitter before the
+// error was recognised, so the caller hands over all three sources and we merge them
+// the way lite-harness' parseErrorDetail does: pendingFrame + '\n' + buffer + replyBody.
+//
+// Truncation order matters: the merged bytes are decoded in full and only then cut to
+// 400 characters, so a multi-byte character straddling the cut becomes nothing rather
+// than U+FFFD.  This is the deliberate correction to the reference, which cut bytes
+// before decoding.
+inline QString streamErrorBody(const QByteArray &pendingFrame, const QByteArray &buffer,
+                               const QByteArray &replyBody)
+{
+  QByteArray merged = pendingFrame;
+  if (!merged.isEmpty() && !buffer.isEmpty())
+  {
+    merged += '\n';
+  }
+  merged += buffer;
+  if (!replyBody.isEmpty())
+  {
+    if (!merged.isEmpty())
+    {
+      merged += '\n';
+    }
+    merged += replyBody;
+  }
+
+  const QByteArray trimmed = merged.trimmed();
+  if (trimmed.isEmpty())
+  {
+    return QStringLiteral("服务端未返回错误详情");
+  }
+
+  const QJsonDocument doc = QJsonDocument::fromJson(trimmed);
+  if (doc.isObject())
+  {
+    const QJsonObject err = doc.object().value(QStringLiteral("error")).toObject();
+    const QString message = err.value(QStringLiteral("message")).toString().trimmed();
+    const QString code = err.value(QStringLiteral("code")).toString().trimmed();
+    if (!message.isEmpty())
+    {
+      return code.isEmpty() ? message : message + QStringLiteral(" [") + code + QStringLiteral("]");
+    }
+  }
+
+  // Not JSON, or JSON without a usable message: show the raw text, decoded whole then
+  // character-truncated.
+  return QString::fromUtf8(trimmed).left(400);
+}
+
 } // namespace chatparse

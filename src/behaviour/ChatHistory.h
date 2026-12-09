@@ -103,11 +103,14 @@ inline QVector<Msg> trimToBudget(const QVector<Msg> &history, int overheadTokens
   return kept;
 }
 
-// The JSON body for a non-streaming /chat/completions call.
+// The JSON body for a /chat/completions call.
 //
-// Only `model` and `messages` are sent: no temperature, no tools, no stream
-// flag.  The endpoint is the user's own (§13), so the payload stays the
-// smallest shape that endpoint accepts.
+// Only `model` and `messages` are sent here: no temperature and no tools.  The stream
+// flag is intentionally absent from this pure builder - ChatClient::send() injects
+// "stream": true at the transport layer (mirroring lite-harness, where the request-body
+// builder never mentions stream), so this function stays a testable, side-effect-free
+// shape of the payload.  The endpoint is the user's own (§13), so the base shape is the
+// smallest one that endpoint accepts.
 inline QByteArray buildChatBody(const QString &model, const QVector<Msg> &messages)
 {
   QJsonArray turns;

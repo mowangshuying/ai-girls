@@ -108,9 +108,11 @@ bool everyCompiledSuiteIsRegistered(QStringList* complaints)
 // Measured 2026-12-08: probe 8 + behavior 149 + asset 27 + semantics 1331 +
 // blacklist 36 + inputplane 70 + gestures 172 + override 528 = 2321. Raise this
 // whenever a suite adds assertions.
-// chat adds 121 assertions (counted from the CHECK macros in tst_chat.cpp: no
+// chat adds 177 assertions (counted from the CHECK macros in tst_chat.cpp: no
 // assertion sits inside a loop, so the static count is the run-time count).
-constexpr int kMinAssertsFloor = 2442;
+// The 56 above the original 121 came from the SSE streaming layer (LineSplitter,
+// parseFrame, streamErrorBody). Measured 2026-12-09: total ASSERTS=2498.
+constexpr int kMinAssertsFloor = 2498;
 
 } // namespace
 
