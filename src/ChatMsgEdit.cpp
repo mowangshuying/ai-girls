@@ -5,6 +5,7 @@
 #include <FluAction.h>
 #include <FluDef.h>
 #include <FluPMenu.h>
+#include <FluScrollDelegate.h>
 #include <FluStyleSheetUtils.h>
 #include <FluThemeUtils.h>
 
@@ -60,8 +61,8 @@ ChatMsgEdit::ChatMsgEdit(QWidget *parent) : FluWidget(parent)
   // always beats the ancestor ChatMsgEdit.qss (the submodule's
   // QTextEdit:focus border-bottom accent would otherwise survive our override).
   // Height is fixed at kEditHeight per user request (120px card, no
-  // content-driven growth); longer drafts scroll inside the edit (AsNeeded
-  // scrollbar).
+  // content-driven growth); longer drafts scroll inside the edit through the
+  // FluentUI scrollbar delegate created below.
   m_textEdit = new QTextEdit(this);
   m_textEdit->setObjectName(QStringLiteral("textEdit"));
   m_textEdit->setAcceptRichText(false);
@@ -74,6 +75,14 @@ ChatMsgEdit::ChatMsgEdit(QWidget *parent) : FluWidget(parent)
   if (QWidget *viewport = m_textEdit->viewport())
     viewport->installEventFilter(this);
   connect(m_textEdit, &QTextEdit::customContextMenuRequested, this, &ChatMsgEdit::showContextMenu);
+  // FluentUI scrollbar proxy (per user request): FluScrollDelegate puts a
+  // FluScrollBar overlay on both axes of the edit, switches the native bars to
+  // AlwaysOff and keeps them as the synced value source. The vertical bar
+  // renders as the 12px Fluent overlay at the right edge (auto-hiding when the
+  // document fits or after 2s idle); the horizontal one stays hidden because
+  // the edit wraps. Its viewport wheel filter turns wheeling into pixel
+  // scrolls, matching every other FluentUI scroll area in the app.
+  m_scrollDelegate = new FluScrollDelegate(m_textEdit);
 
   auto *toolRow = new QHBoxLayout;
   toolRow->setContentsMargins(0, 0, 0, 0);

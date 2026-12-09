@@ -5,6 +5,7 @@
 class QHBoxLayout;
 class QTextEdit;
 class SendMsgButton;
+class FluScrollDelegate;
 
 // The chat composer: a bordered card holding a multi-line text edit and a round
 // send button on its own tool row below it.
@@ -69,6 +70,9 @@ private:
 
   QTextEdit *m_textEdit = nullptr;
   SendMsgButton *m_sendMsgButton = nullptr;
+  // FluentUI scrollbar proxy for the edit (see ctor): owns the FluScrollBar
+  // overlays, parented to the edit itself.
+  FluScrollDelegate *m_scrollDelegate = nullptr;
   bool m_turnBusy = false;
   // True while an input-method candidate window is open. Enter then belongs to the
   // IME, not to us (see eventFilter).
