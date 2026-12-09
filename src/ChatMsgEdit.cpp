@@ -33,9 +33,9 @@ constexpr int kCardBottomMargin = 6;
 constexpr int kCardSpacing = 4;
 constexpr int kToolRowSpacing = 15;      // the literal LayoutConst::kColGap was
 // Fixed composer height, per user request: no content-driven growth.
-// 8 + 100 + 4 + 32 + 6 = 150 = kCardHeight, so the edit fills the card exactly.
-constexpr int kEditHeight = 100;
-constexpr int kCardHeight = 150;
+// 8 + 70 + 4 + 32 + 6 = 120 = kCardHeight, so the edit fills the card exactly.
+constexpr int kEditHeight = 70;
+constexpr int kCardHeight = 120;
 } // namespace
 
 QString ChatMsgEdit::qssFileName()
@@ -59,8 +59,9 @@ ChatMsgEdit::ChatMsgEdit(QWidget *parent) : FluWidget(parent)
   // are attached to the widget itself by Flu* controls, and a widget's own sheet
   // always beats the ancestor ChatMsgEdit.qss (the submodule's
   // QTextEdit:focus border-bottom accent would otherwise survive our override).
-  // The height is fixed at kEditHeight per user request (no content-driven
-  // growth); longer drafts scroll inside the edit (AsNeeded scrollbar).
+  // Height is fixed at kEditHeight per user request (120px card, no
+  // content-driven growth); longer drafts scroll inside the edit (AsNeeded
+  // scrollbar).
   m_textEdit = new QTextEdit(this);
   m_textEdit->setObjectName(QStringLiteral("textEdit"));
   m_textEdit->setAcceptRichText(false);
