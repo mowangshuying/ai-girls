@@ -8,7 +8,6 @@
 #include <FluStyleSheetUtils.h>
 #include <FluThemeUtils.h>
 
-#include <QAbstractTextDocumentLayout>
 #include <QApplication>
 #include <QClipboard>
 #include <QEvent>
@@ -33,11 +32,10 @@ constexpr int kCardMargin = 8;
 constexpr int kCardBottomMargin = 6;
 constexpr int kCardSpacing = 4;
 constexpr int kToolRowSpacing = 15;      // the literal LayoutConst::kColGap was
-constexpr int kEditMinHeight = 34;
-// 118 + 8 + 6 + 4 + 32 = 168 = kCardMaxHeight, so the card cap is exactly the
-// fully grown composer; below it the card hugs the draft.
-constexpr int kEditMaxHeight = 118;
-constexpr int kCardMaxHeight = 168;
+// Fixed composer height, per user request: no content-driven growth.
+// 8 + 100 + 4 + 32 + 6 = 150 = kCardHeight, so the edit fills the card exactly.
+constexpr int kEditHeight = 100;
+constexpr int kCardHeight = 150;
 } // namespace
 
 QString ChatMsgEdit::qssFileName()
@@ -50,7 +48,7 @@ QString ChatMsgEdit::qssFileName()
 
 ChatMsgEdit::ChatMsgEdit(QWidget *parent) : FluWidget(parent)
 {
-  setMaximumHeight(kCardMaxHeight);
+  setFixedHeight(kCardHeight);
 
   auto *mainLayout = new QVBoxLayout(this);
   mainLayout->setContentsMargins(kCardMargin, kCardMargin, kCardMargin, kCardBottomMargin);
@@ -61,38 +59,14 @@ ChatMsgEdit::ChatMsgEdit(QWidget *parent) : FluWidget(parent)
   // are attached to the widget itself by Flu* controls, and a widget's own sheet
   // always beats the ancestor ChatMsgEdit.qss (the submodule's
   // QTextEdit:focus border-bottom accent would otherwise survive our override).
-  // Height is content-driven like the original's auto-adjusting edit: the card
-  // hugs a single line when empty and grows with the draft up to kEditMaxHeight,
-  // instead of being a permanently tall box.
+  // The height is fixed at kEditHeight per user request (no content-driven
+  // growth); longer drafts scroll inside the edit (AsNeeded scrollbar).
   m_textEdit = new QTextEdit(this);
   m_textEdit->setObjectName(QStringLiteral("textEdit"));
   m_textEdit->setAcceptRichText(false);
-  m_textEdit->setFixedHeight(kEditMinHeight);
+  m_textEdit->setFixedHeight(kEditHeight);
   m_textEdit->setTabChangesFocus(true);
   m_textEdit->setContextMenuPolicy(Qt::CustomContextMenu);
-  // The composer height follows the draft: one line when empty, growing up to
-  // kEditMaxHeight, past which the AsNeeded scrollbar takes over. textChanged
-  // covers edits (typing, paste, IME commit, clear); documentSizeChanged covers
-  // width-driven relayouts. The document is measured synchronously with
-  // adjustSize() because the emitted size can lag the edit; m_growing guards the
-  // recursion that very measurement triggers (adjustSize re-emits
-  // documentSizeChanged). +2 covers the 1px frame on each side.
-  auto fit = [this]
-  {
-    if (m_growing)
-      return;
-    m_growing = true;
-    m_textEdit->document()->adjustSize();
-    const int want =
-        qBound(kEditMinHeight, static_cast<int>(m_textEdit->document()->size().height()) + 2,
-               kEditMaxHeight);
-    if (m_textEdit->height() != want)
-      m_textEdit->setFixedHeight(want);
-    m_growing = false;
-  };
-  connect(m_textEdit, &QTextEdit::textChanged, m_textEdit, fit);
-  connect(m_textEdit->document()->documentLayout(), &QAbstractTextDocumentLayout::documentSizeChanged,
-          m_textEdit, fit);
   // The card, not the edit, carries the focus ring, so the child's focus events have
   // to be observed from here.
   m_textEdit->installEventFilter(this);
