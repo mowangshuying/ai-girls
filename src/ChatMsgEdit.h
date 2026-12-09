@@ -73,4 +73,8 @@ private:
   // True while an input-method candidate window is open. Enter then belongs to the
   // IME, not to us (see eventFilter).
   bool m_imeComposing = false;
+  // Re-entrancy guard for the height clamp (see ctor): measuring the document
+  // with adjustSize() re-emits documentSizeChanged synchronously, and without
+  // this flag that loop overflows the stack.
+  bool m_growing = false;
 };
