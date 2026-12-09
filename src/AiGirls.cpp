@@ -1,4 +1,5 @@
 #include "AiGirls.h"
+#include "ActionsPage.h"
 #include "AppConfig.h"
 #include "ChatPage.h"
 #include "SettingsPage.h"
@@ -58,7 +59,7 @@ QWidget* makePlaceholderPage(const QString& title, const QString& body,
 }
 } // namespace
 
-AiGirls::AiGirls(QWidget *parent) : FluFrameLessWidget(parent)
+AiGirls::AiGirls(Pet *pet, QWidget *parent) : FluFrameLessWidget(parent), pet_(pet)
 {
     // The translator has to exist before the first tr() call below, so a
     // saved en-US choice is already reflected while the UI is being built.
@@ -136,8 +137,12 @@ AiGirls::AiGirls(QWidget *parent) : FluFrameLessWidget(parent)
 
     pages_->addWidget(QStringLiteral("HomePage"),
                       makePlaceholderPage(tr("首页"), tr("桌宠状态概览（占位页）。"), &homeTitle_, &homeBody_));
-    pages_->addWidget(QStringLiteral("ActionsPage"),
-                      makePlaceholderPage(tr("动作"), tr("动作库浏览（占位页）。"), &actionsTitle_, &actionsBody_));
+    // The 动作 page is real now: the whole pack as a grid of squares, click to play
+    // (see ActionsPage). It needs the pet in both directions -- playback on click and the
+    // current base action to highlight -- so it is built with that pointer. Its strings
+    // live in the page, like the chat page below.
+    actionsPage_ = new ActionsPage(pet_);
+    pages_->addWidget(QStringLiteral("ActionsPage"), actionsPage_);
     // The 会话 page is real now: bubbles + one non-streaming request per turn,
     // gated on the user's own endpoint (see ChatPage). Its strings live in the
     // page itself, so retranslateUi() is called on it instead of storing labels.
@@ -240,8 +245,7 @@ void AiGirls::retranslateUi()
     settingsItem_->getLabel()->setText(tr("设置"));
     homeTitle_->setText(tr("首页"));
     homeBody_->setText(tr("桌宠状态概览（占位页）。"));
-    actionsTitle_->setText(tr("动作"));
-    actionsBody_->setText(tr("动作库浏览（占位页）。"));
+    actionsPage_->retranslateUi();
     chatPage_->retranslateUi();
     settingsPage_->retranslateUi();
 }

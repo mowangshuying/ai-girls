@@ -8,6 +8,8 @@ class FluVNavigationIconTextItem;
 class FluVNavigationSettingsItem;
 class FluVNavigationView;
 class ChatPage;
+class ActionsPage;
+class Pet;
 class QTranslator;
 class SettingsPage;
 
@@ -15,7 +17,10 @@ class AiGirls : public FluFrameLessWidget
 {
     Q_OBJECT 
 public:
-    AiGirls(QWidget *parent = nullptr);
+    // The pet is not a parent: this window outlives nothing and must not own the pet.
+    // It is needed because the action page plays through the pet (and listens for the
+    // base action changing), and the page must be built with that pointer.
+    AiGirls(Pet *pet, QWidget *parent = nullptr);
 
     void onThemeChanged();
 
@@ -54,10 +59,11 @@ private:
     FluVNavigationSettingsItem* settingsItem_ = nullptr;
     FluLabel* homeTitle_ = nullptr;
     FluLabel* homeBody_ = nullptr;
-    FluLabel* actionsTitle_ = nullptr;
-    FluLabel* actionsBody_ = nullptr;
     // Real page (not a placeholder): its own retranslateUi() owns the strings,
-    // so nothing is stored here beyond the pointer.
+    // so nothing is stored here beyond the pointer. The action page is the same
+    // shape and additionally needs the pet to send playback requests to.
+    ActionsPage* actionsPage_ = nullptr;
     ChatPage* chatPage_ = nullptr;
     SettingsPage* settingsPage_ = nullptr;
+    Pet* pet_ = nullptr;
 };

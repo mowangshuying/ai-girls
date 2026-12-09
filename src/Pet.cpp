@@ -598,7 +598,7 @@ AiGirls* Pet::ensureMainWindow()
         // Deliberately unparented: a top-level window owned by the pet would be
         // pulled into the pet's tool/topmost z-band and could never sit behind
         // normal work windows. QApplication still deletes it at exit.
-        mainWindow_ = new AiGirls();
+        mainWindow_ = new AiGirls(this);
     }
     return mainWindow_;
 }
@@ -1279,6 +1279,11 @@ void Pet::setSheet(const SpriteSheet& sheet)
     applySheet(sheet);
     refreshChecks();
     restartIdleCountdown();
+    // The action page marks this file, so it has to hear about it here and not in the
+    // constructor: the seeded base at startup (baseFile_ = sheet_.action().file) predates
+    // the window, and the page reads that initial value through currentActionFile() when
+    // it is built.
+    emit baseActionChanged(baseFile_);
 }
 
 void Pet::setDisplayScale(qreal displayScale)
@@ -2055,6 +2060,14 @@ void Pet::refreshChecks()
     for (auto it = actionItems_.constBegin(); it != actionItems_.constEnd(); ++it) {
         setMenuMark(it.value(), it.key() == baseFile_, placeholder);
     }
+}
+
+void Pet::playAction(const QString& file)
+{
+    // Thin public façade for the main window's action page. Deliberately no logic of its
+    // own: the tray menu and the page must not grow two different notions of "play this",
+    // and switchAction() already covers picking the action that is already the base.
+    switchAction(file);
 }
 
 void Pet::switchAction(const QString& key)

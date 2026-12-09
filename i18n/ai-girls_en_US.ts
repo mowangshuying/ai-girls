@@ -2,88 +2,93 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="en_US" sourcelanguage="zh_CN">
 <context>
+    <name>ActionsPage</name>
+    <message>
+        <location filename="../src/ActionsPage.cpp" line="169"/>
+        <source>动作库</source>
+        <translation>Action Library</translation>
+    </message>
+    <message>
+        <location filename="../src/ActionsPage.cpp" line="170"/>
+        <source>点击方块即可播放该动作。</source>
+        <translation>Click a tile to play that action.</translation>
+    </message>
+</context>
+<context>
     <name>AiGirls</name>
     <message>
-        <location filename="../src/AiGirls.cpp" line="69"/>
-        <location filename="../src/AiGirls.cpp" line="236"/>
+        <location filename="../src/AiGirls.cpp" line="70"/>
+        <location filename="../src/AiGirls.cpp" line="241"/>
         <source>ai娘</source>
         <translation>ai娘</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="109"/>
-        <location filename="../src/AiGirls.cpp" line="138"/>
-        <location filename="../src/AiGirls.cpp" line="237"/>
-        <location filename="../src/AiGirls.cpp" line="241"/>
+        <location filename="../src/AiGirls.cpp" line="110"/>
+        <location filename="../src/AiGirls.cpp" line="139"/>
+        <location filename="../src/AiGirls.cpp" line="242"/>
+        <location filename="../src/AiGirls.cpp" line="246"/>
         <source>首页</source>
         <translation>Home</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="110"/>
-        <location filename="../src/AiGirls.cpp" line="140"/>
-        <location filename="../src/AiGirls.cpp" line="238"/>
+        <location filename="../src/AiGirls.cpp" line="111"/>
         <location filename="../src/AiGirls.cpp" line="243"/>
         <source>动作</source>
         <translation>Actions</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="115"/>
-        <location filename="../src/AiGirls.cpp" line="239"/>
+        <location filename="../src/AiGirls.cpp" line="116"/>
+        <location filename="../src/AiGirls.cpp" line="244"/>
         <source>会话</source>
         <translation>Chat</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="116"/>
-        <location filename="../src/AiGirls.cpp" line="240"/>
+        <location filename="../src/AiGirls.cpp" line="117"/>
+        <location filename="../src/AiGirls.cpp" line="245"/>
         <source>设置</source>
         <translation>Settings</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="138"/>
-        <location filename="../src/AiGirls.cpp" line="242"/>
+        <location filename="../src/AiGirls.cpp" line="139"/>
+        <location filename="../src/AiGirls.cpp" line="247"/>
         <source>桌宠状态概览（占位页）。</source>
         <translation>Desktop pet status overview (placeholder page).</translation>
-    </message>
-    <message>
-        <location filename="../src/AiGirls.cpp" line="140"/>
-        <location filename="../src/AiGirls.cpp" line="244"/>
-        <source>动作库浏览（占位页）。</source>
-        <translation>Action library browsing (placeholder page).</translation>
     </message>
 </context>
 <context>
     <name>ChatMsgEdit</name>
     <message>
-        <location filename="../src/ChatMsgEdit.cpp" line="105"/>
+        <location filename="../src/ChatMsgEdit.cpp" line="116"/>
         <source>输入消息，Enter 发送，Shift+Enter 换行。</source>
         <translation>Type a message. Enter sends, Shift+Enter starts a new line.</translation>
     </message>
     <message>
-        <location filename="../src/ChatMsgEdit.cpp" line="172"/>
+        <location filename="../src/ChatMsgEdit.cpp" line="186"/>
         <source>撤销</source>
         <translation>Undo</translation>
     </message>
     <message>
-        <location filename="../src/ChatMsgEdit.cpp" line="177"/>
+        <location filename="../src/ChatMsgEdit.cpp" line="191"/>
         <source>重做</source>
         <translation>Redo</translation>
     </message>
     <message>
-        <location filename="../src/ChatMsgEdit.cpp" line="186"/>
+        <location filename="../src/ChatMsgEdit.cpp" line="200"/>
         <source>剪切</source>
         <translation>Cut</translation>
     </message>
     <message>
-        <location filename="../src/ChatMsgEdit.cpp" line="191"/>
+        <location filename="../src/ChatMsgEdit.cpp" line="205"/>
         <source>复制</source>
         <translation>Copy</translation>
     </message>
     <message>
-        <location filename="../src/ChatMsgEdit.cpp" line="196"/>
+        <location filename="../src/ChatMsgEdit.cpp" line="210"/>
         <source>粘贴</source>
         <translation>Paste</translation>
     </message>
     <message>
-        <location filename="../src/ChatMsgEdit.cpp" line="201"/>
+        <location filename="../src/ChatMsgEdit.cpp" line="215"/>
         <source>全选</source>
         <translation>Select All</translation>
     </message>
@@ -127,20 +132,20 @@
 <context>
     <name>SendMsgButton</name>
     <message>
-        <location filename="../src/SendMsgButton.cpp" line="31"/>
-        <location filename="../src/SendMsgButton.cpp" line="32"/>
-        <location filename="../src/SendMsgButton.cpp" line="58"/>
-        <location filename="../src/SendMsgButton.cpp" line="59"/>
-        <location filename="../src/SendMsgButton.cpp" line="68"/>
-        <location filename="../src/SendMsgButton.cpp" line="69"/>
+        <location filename="../src/SendMsgButton.cpp" line="29"/>
+        <location filename="../src/SendMsgButton.cpp" line="30"/>
+        <location filename="../src/SendMsgButton.cpp" line="56"/>
+        <location filename="../src/SendMsgButton.cpp" line="57"/>
+        <location filename="../src/SendMsgButton.cpp" line="66"/>
+        <location filename="../src/SendMsgButton.cpp" line="67"/>
         <source>发送</source>
         <translation>Send</translation>
     </message>
     <message>
-        <location filename="../src/SendMsgButton.cpp" line="58"/>
-        <location filename="../src/SendMsgButton.cpp" line="59"/>
-        <location filename="../src/SendMsgButton.cpp" line="68"/>
-        <location filename="../src/SendMsgButton.cpp" line="69"/>
+        <location filename="../src/SendMsgButton.cpp" line="56"/>
+        <location filename="../src/SendMsgButton.cpp" line="57"/>
+        <location filename="../src/SendMsgButton.cpp" line="66"/>
+        <location filename="../src/SendMsgButton.cpp" line="67"/>
         <source>停止</source>
         <translation>Stop</translation>
     </message>

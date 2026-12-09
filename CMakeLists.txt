@@ -44,6 +44,7 @@ qt_add_executable(ai-girls
     src/ChatPage.cpp
     src/ChatMsgEdit.cpp
     src/SendMsgButton.cpp
+    src/ActionsPage.cpp
 )
 
 set_target_properties(ai-girls PROPERTIES WIN32_EXECUTABLE TRUE)

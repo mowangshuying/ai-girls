@@ -150,6 +150,22 @@ public:
     void restoreState();
     void saveState() const;
 
+    // Public entry point for the main window's action page (src/ActionsPage.cpp). It
+    // means the same thing as picking the action in the tray menu: the file becomes the
+    // looping base and any override that was borrowing the stage is dropped. It delegates
+    // to switchAction(), which matches the manifest file name (with its .webp suffix) and
+    // does the async decode, so the page owns no playback path of its own.
+    void playAction(const QString& file);
+    // The file of the looping base action, i.e. the tile the page has to mark. Empty only
+    // before the first sheet is loaded.
+    QString currentActionFile() const { return baseFile_; }
+
+signals:
+    // Emitted when the looping base really moved (Pet::setSheet). A temporary override is
+    // deliberately not announced: it borrows the stage and hands it back, so the base the
+    // page marks never changed and a highlight flicker would be a lie.
+    void baseActionChanged(const QString& file);
+
 protected:
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;

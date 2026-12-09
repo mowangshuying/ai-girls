@@ -82,3 +82,69 @@ AiGirls {
 /* Send / stop button: accent-filled circle, white glyph (picked in C++, so the
    QSS only paints the disc). stopMode is set by ChatPage::setBusy. Red fill in
    flight, per theme. */
+/* Action page (src/ActionsPage.cpp): same card treatment as the other pages. The page
+   sets WA_StyledBackground, which is what makes these rules apply at all. */
+#actionsPage {
+    background-color: rgb(249, 249, 249);
+    border-width: 1px;
+    border-style: solid;
+    border-color: rgb(229, 229, 229);
+    border-top-left-radius: 8px;
+}
+
+/* Chrome above the grid: page title and the one-line hint. The category headers carry
+   the asset manifest's own names, so they are never translated, but they still need a
+   colour -- once QSS is in play a label does not follow the FluentUI palette. */
+#actionsTitle {
+    color: rgb(0, 0, 0);
+}
+
+#actionsHint {
+    color: rgb(96, 96, 96);
+}
+
+#categoryHeader {
+    color: rgb(0, 0, 0);
+    font-weight: bold;
+}
+
+/* One square per action (96x96, the geometry lives in C++). Resting fill is the page
+   card, so the grid reads as cut out of it and only the outline separates the tiles;
+   hover lifts one step, press sinks below the card. font-size has to be spelled out
+   because the manifest names are long and every glyph needs to fit three wrapped
+   lines. border stays split into three properties and every corner is named
+   explicitly -- a border or border-radius shorthand silently resets the per-corner
+   radii.
+   The looping base action is marked by the dynamic "current" property that
+   ActionsPage::refreshCurrent() sets before style()->polish(). This rule comes last:
+   same specificity as :hover, and the later rule wins, so the accent outline survives
+   being hovered. */
+QPushButton#actionTile {
+    background-color: rgb(249, 249, 249);
+    color: rgb(0, 0, 0);
+    font-size: 12px;
+    text-align: center;
+    padding: 4px;
+    border-width: 1px;
+    border-style: solid;
+    border-color: rgb(229, 229, 229);
+    border-top-left-radius: 4px;
+    border-top-right-radius: 4px;
+    border-bottom-right-radius: 4px;
+    border-bottom-left-radius: 4px;
+}
+
+QPushButton#actionTile:hover {
+    background-color: rgb(255, 255, 255);
+    border-color: rgb(173, 173, 173);
+}
+
+QPushButton#actionTile:pressed {
+    background-color: rgb(230, 230, 230);
+    border-color: rgb(153, 153, 153);
+}
+
+QPushButton#actionTile[current="true"] {
+    border-color: rgb(0, 90, 158);
+    color: rgb(0, 90, 158);
+}
