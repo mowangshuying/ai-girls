@@ -51,6 +51,13 @@ void ChatClient::send(const QString &baseUrl, const QString &key, const QByteArr
   QNetworkRequest request(url);
   request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
   request.setRawHeader("Authorization", QByteArray("Bearer ") + key.toUtf8());
+  // Force HTTP/1.1. Qt's HTTP/2 stack reports GOAWAY / RST_STREAM / stalled
+  // streams as a bare "Unknown error" -- exactly the intermittent failure seen
+  // in the wild on this endpoint, while the same request over a fresh h2
+  // session succeeds. A single non-streaming POST gains nothing from
+  // multiplexing, and HTTP/1.1 maps its failures to specific, actionable
+  // error strings instead.
+  request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
   if (timeoutMs > 0)
   {
     request.setTransferTimeout(timeoutMs);
