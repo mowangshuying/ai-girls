@@ -8,8 +8,12 @@
 #include <QStringList>
 #include <QVariant>
 
+#include <algorithm>
+
 #include "FluConfigStore.h"
 #include "FluConfigUtils.h"
+
+#include "behaviour/Affinity.h"
 
 namespace {
 
@@ -24,6 +28,9 @@ const char kLanguage[] = "pet/language";
 const char kModelUrl[] = "pet/modelUrl";
 const char kModelName[] = "pet/modelName";
 const char kModelContextLen[] = "pet/modelContextLen";
+const char kAffinity[] = "pet/affinity";
+const char kAffinityEnabled[] = "pet/affinityEnabled";
+const char kAffinityDays[] = "pet/affinityDays";
 
 // The API key lives outside the JSON document (AGENTS.md: token/key 保持独立存储), in a raw
 // single-line file beside it. Its path is derived from the same anchor init() uses, not from
@@ -49,6 +56,30 @@ void write(const char* key, const QVariant& value)
     // The pet writes at low frequency (drag end, toggle, language switch) and can be
     // killed by the tray, so each write is flushed instead of waiting for teardown.
     settings->sync();
+}
+
+// "settled,touch": two day numbers in one JSON member. False when the entry is
+// missing or not of that shape, in which case both outputs are left alone.
+bool readDayPair(int* settledDay, int* touchDay)
+{
+    const QVariant value = store()->value(QLatin1String(kAffinityDays));
+    if (!value.isValid()) {
+        return false;
+    }
+    const QStringList parts = value.toString().split(QLatin1Char(','));
+    if (parts.size() != 2) {
+        return false;
+    }
+    bool okSettled = false;
+    bool okTouch = false;
+    const int settled = parts.at(0).trimmed().toInt(&okSettled);
+    const int touch = parts.at(1).trimmed().toInt(&okTouch);
+    if (!okSettled || !okTouch) {
+        return false;
+    }
+    *settledDay = settled;
+    *touchDay = touch;
+    return true;
 }
 
 }
@@ -173,6 +204,53 @@ int modelContextLen(int fallback)
 void setModelContextLen(int value)
 {
     write(kModelContextLen, value);
+}
+
+int affinity(int fallback)
+{
+    const QVariant value = store()->value(QLatin1String(kAffinity));
+    bool ok = false;
+    const int score = value.toInt(&ok);
+    if (!value.isValid() || !ok) {
+        return fallback;
+    }
+    // Clamped on read: a hand-edited 250 (or a negative) is not a score anyone designed.
+    return std::clamp(score, affinity::kMin, affinity::kMax);
+}
+
+void setAffinity(int value)
+{
+    write(kAffinity, std::clamp(value, affinity::kMin, affinity::kMax));
+}
+
+bool affinityEnabled(bool fallback)
+{
+    const QVariant value = store()->value(QLatin1String(kAffinityEnabled));
+    return value.isValid() ? value.toBool() : fallback;
+}
+
+void setAffinityEnabled(bool value)
+{
+    write(kAffinityEnabled, value);
+}
+
+int affinitySettledDay(int fallback)
+{
+    int settledDay = fallback;
+    int touchDay = fallback;
+    return readDayPair(&settledDay, &touchDay) ? settledDay : fallback;
+}
+
+int affinityTouchDay(int fallback)
+{
+    int settledDay = fallback;
+    int touchDay = fallback;
+    return readDayPair(&settledDay, &touchDay) ? touchDay : fallback;
+}
+
+void setAffinityDays(int settledDay, int touchDay)
+{
+    write(kAffinityDays, QStringLiteral("%1,%2").arg(settledDay).arg(touchDay));
 }
 
 QString modelKey()

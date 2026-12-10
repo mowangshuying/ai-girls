@@ -11,8 +11,10 @@
 #include <QVector>
 #include <QWidget>
 
+#include "behaviour/Affinity.h"
 #include "behaviour/ClickThrough.h"
 #include "behaviour/DecodeBlacklist.h"
+#include "behaviour/IdleSchedule.h"
 #include "behaviour/GestureClassifier.h"
 #include "behaviour/OverridePolicy.h"
 #include "SpriteSheet.h"
@@ -288,11 +290,30 @@ private:
     // rub does not repeat the same sheet twice in a row.
     void onPat();
     void serveGestureFile(const QString& file);
-    // §4.2 attention ledger, Pet-side slice only: taps accumulate, decay every
-    // attentionDecayMs_ and are read by the friendly tier. The impatient/angry tiers and the
-    // 20 s cooldown belong to 阶段 7 (§10.7), so nothing here gates playback yet.
+    // §4.2 attention ledger, Pet-side slice only: taps accumulate and decay one step per
+    // attentionDecayMs_. Which reaction a tap gets is read from the ledger through
+    // affinity::temperFor() (all three tiers are wired, §10.7); the 20 s cooldown of the
+    // upper tiers is still not built, so an annoyed streak stays annoyed until it decays.
     void noteAttentionTap();
     void restartAttentionDecay();
+
+    // §10.7 long-term affinity, Pet-side slice. The rules live in behaviour/Affinity.h;
+    // this side feeds them the calendar day, re-reads the hot switch on every entry
+    // (appConfig has no cache, which is what makes the switch hot) and persists the
+    // result. Only these functions write pet/affinity and pet/affinityDays.
+    void restoreAffinity();
+    void syncAffinitySwitch();
+    void settleAffinity();
+    void noteAffinity(affinity::Event event);
+    void persistAffinity() const;
+    int todayDay() const;
+    // Single-shot, re-armed to the next midnight: the day ledger is settled while the
+    // pet is running, not only at launch.
+    void armDayTimer();
+    // One throw costs at most one FlingIntoEdge, however many edges it ricochets off.
+    void noteFlingBounce();
+    // One idle beat: builds the pool, asks the scheduler and plays what it decided.
+    void scheduleIdleBeat();
     // Hover tracking is a gesture input, not a permanent subscription: while the pet walks or
     // is thrown its own motion crosses the cursor many times per second, which a Pat detector
     // cannot tell from a hand rubbing its head. Only a parked pet listens.
@@ -425,10 +446,18 @@ private:
     // §4.2 attention ledger, Pet-side slice: attentionDebt_ is the tap count and
     // attentionDecayMs_ the interval between two -1 steps (0 = no timer armed, the settled
     // state). It lives here rather than in the classifier because the debt is a mood, not a
-    // gesture. Only the friendly tier is wired; the tiers above it are 阶段 7 (§10.7).
+    // gesture. All three tiers are read from it (§4.2 / §10.7).
     int attentionDebt_ = 0;
     qint64 attentionDecayMs_ = 0;
     QTimer* attentionDecayTimer_ = nullptr;
+    // §10.7: the long-term score and its day ledger. A plain value -- every change goes
+    // through noteAffinity()/settleAffinity() and is persisted right there.
+    affinity::State affinity_;
+    QTimer* dayTimer_ = nullptr;
+    // Set by beginFling(), cleared by the first bounce of that throw.
+    bool flingBounceNoted_ = false;
+    // §10.6 / §10.8: the idle scheduler's memory (run length and the parking slot).
+    idle_schedule::State idleSchedule_;
     // Alternates the two §10.1 rub reactions so repeated pets are not the same sheet forever.
     int patReaction_ = 0;
     // How long the override currently on stage has held the stage, in the SAME monotonic domain as
@@ -446,6 +475,10 @@ private:
 
     QString dragFile_;
     QStringList idlePool_;
+    // §10.7's two mood groups, filled from the manifest by the same name lists the
+    // scheduler draws from.
+    QStringList warmPool_;
+    QStringList aloofPool_;
     QTimer* idleTimer_ = nullptr;
     // Walking. The pool is exactly the Translate rows of the semantic table, so who can walk
     // is an annotation rather than a guess from pixels; a base action that is itself Translate
