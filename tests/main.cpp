@@ -26,6 +26,7 @@ int tst_inputplane();
 int tst_gestures();
 int tst_override();
 int tst_chat();
+int tst_bubble();
 
 namespace {
 
@@ -51,6 +52,9 @@ const Suite kSuites[] = {
     {"override", &tst_override},
     // The chat payload layer: reply parsing and context-window trimming.
     {"chat", &tst_chat},
+    // The speech bubble over the head: where it goes, where its tail points and
+    // when it may fade. Pure geometry and dwell maths, no window.
+    {"bubble", &tst_bubble},
 };
 
 // CMake injects the list of suite translation units it actually compiled
@@ -112,7 +116,18 @@ bool everyCompiledSuiteIsRegistered(QStringList* complaints)
 // assertion sits inside a loop, so the static count is the run-time count).
 // The 56 above the original 121 came from the SSE streaming layer (LineSplitter,
 // parseFrame, streamErrorBody). Measured 2026-12-09: total ASSERTS=2498.
-constexpr int kMinAssertsFloor = 2498;
+// bubble adds 754: the placement and tail-bound sweep over a head crossing the
+// work area is a loop, so that suite's count is a measured run-time number rather
+// than a static one. Measured 2026-12-09: total ASSERTS=3252.
+// The same suite gains 115 when the dwell becomes length-adaptive (the hold sweep
+// over -2..30 rendered lines and the recomputed-after-hover checks), and one more
+// when the hover exemption is dropped from the predicate -- the dwell tests then
+// assert the opposite: due means due, with no pointer input at all.
+// Measured 2026-12-09: total ASSERTS=3368. The slope then came down (0.7 s per
+// line, six-second ceiling) with one extra pinned line count, and the stale
+// expectations that the retune exposed were fixed rather than deleted --
+// Measured 2026-12-09: total ASSERTS=3369.
+constexpr int kMinAssertsFloor = 3369;
 
 } // namespace
 

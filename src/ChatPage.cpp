@@ -1,9 +1,7 @@
 #include "ChatPage.h"
 
-#include "ChatClient.h"
 #include "ChatMsgEdit.h"
-#include "AppConfig.h"
-#include "behaviour/ChatHistory.h"
+#include "PetConversation.h"
 
 #include <FluVScrollView.h>
 
@@ -16,29 +14,15 @@
 
 namespace
 {
-// The persona sent as the first message of every request. Not a UI string: it is
-// prompt text, so it stays out of tr() and out of the translation catalogue.
-// Its wording is the boundary from AGENTS.md 项目定位 repeated back to the model.
-const char kSystemPersona[] =
-    "你是ai娘，一只桌面宠物女孩。你只能通过文字陪伴用户，表达情绪；"
-    "你不能操作电脑，也不能获取外部内容。回答口语化、简短、温暖。";
-
-// Idle ceiling for a streaming round: ChatClient restarts this on every chunk, so a
-// reply that keeps trickling in is never cut off — only a silent server is.
-constexpr int kRequestTimeoutMs = 60000;
-
 // Share of the list viewport a bubble may occupy. The user's own line is kept
 // narrower than the reply so the two are told apart by shape alone.
 constexpr double kUserWidthRatio = 0.75;
 constexpr double kAssistantWidthRatio = 0.90;
 constexpr int kListMinWidth = 200;
-
-QString userRole() { return QStringLiteral("user"); }
-QString assistantRole() { return QStringLiteral("assistant"); }
 } // namespace
 
-ChatPage::ChatPage(QWidget *parent)
-    : QWidget(parent)
+ChatPage::ChatPage(PetConversation *conversation, QWidget *parent)
+    : QWidget(parent), conversation_(conversation)
 {
   setObjectName(QStringLiteral("chatPage"));
   // Without this a plain QWidget silently ignores the QSS background colour.
@@ -78,13 +62,32 @@ ChatPage::ChatPage(QWidget *parent)
   root->addLayout(inputWrap);
   root->addWidget(status_);
 
-  client_ = new ChatClient(this);
-  // The transport emits a run of textDelta then at most one terminal signal. Connecting
-  // all three here (before any send) lets the synchronous guard failures in send() emit
-  // replyFailed on the same call stack safely.
-  connect(client_, &ChatClient::textDelta, this, &ChatPage::onTextDelta);
-  connect(client_, &ChatClient::streamFinished, this, &ChatPage::onStreamFinished);
-  connect(client_, &ChatClient::replyFailed, this, &ChatPage::onStreamFailed);
+  // The page renders whatever the conversation does, including turns started from
+  // the speech bubble over the head. Connecting everything here (before any send)
+  // lets a synchronous guard failure inside PetConversation::send() emit on the same
+  // call stack without reaching a half-built turn.
+  connect(conversation_, &PetConversation::userTurn, this,
+          [this](const QString &text) { appendBubble(MessageBubble::User, text); });
+  connect(conversation_, &PetConversation::replyStarted, this,
+          [this]() {
+            hideStatus();
+            // The assistant bubble is created the moment the request goes out and
+            // streamed into, so the user sees the pet begin right away. The placeholder
+            // is dropped by the first real delta and never enters the history -- the
+            // conversation owns that ledger, the page only ever paints.
+            current_ = addBubble(MessageBubble::Assistant);
+            current_->startStreaming(tr("处理中…"));
+          });
+  connect(conversation_, &PetConversation::replyDelta, this, &ChatPage::onTextDelta);
+  connect(conversation_, &PetConversation::replySettled, this, &ChatPage::onReplySettled);
+  connect(conversation_, &PetConversation::statusNotice, this, &ChatPage::showStatus);
+  connect(conversation_, &PetConversation::busyChanged, this, &ChatPage::setBusy);
+  connect(conversation_, &PetConversation::sendRejected, this, [this](const QString &text)
+  {
+    // The composer clears the draft before it emits, so the text would be lost while
+    // the user goes to configure the endpoint. Handing it back keeps the retry free.
+    input_->setText(text);
+  });
 
   // Bottom-follow coalescing: a burst of deltas schedules one jump, not one per token.
   scrollCoalesce_ = new QTimer(this);
@@ -122,25 +125,26 @@ ChatPage::ChatPage(QWidget *parent)
   connect(input_, &ChatMsgEdit::sendMessage, this, &ChatPage::emitSend);
   connect(input_, &ChatMsgEdit::stopRequested, this, [this]()
   {
-    // abort() detaches the reply, so no terminal signal arrives; this is the only place
-    // the stopped state is finalised. The partial text already painted in the bubble is
-    // kept on screen and committed to history so the pet remembers how far it got.
-    stopRequested_ = true;
+    // The conversation owns the stopped state: it commits the half-spoken reply to
+    // history (the pet remembers how far it got), settles the turn and emits the
+    // "已停止。" line. This page only flushes its pending scroll first so the bubble
+    // the user is looking at is the one that was on screen when the stop was asked for.
     flushPendingScroll();
-    client_->abort();
-    if (current_)
-    {
-      const QString spoken = current_->streamedText();
-      current_->finishStreaming();
-      if (!spoken.isEmpty())
-        history_.append({assistantRole(), spoken});
-      current_ = nullptr;
-    }
-    setBusy(false);
-    showStatus(tr("已停止。"));
+    conversation_->abort();
   });
 
   retranslateUi();
+
+  // A view that appears later has to catch up. The main window -- and with it this
+  // page -- is created on demand, so every turn may already have happened in the
+  // speech bubble over the head. Without this the page opens on its empty-state hint
+  // while the conversation it belongs to already has turns, which is exactly the
+  // "two unrelated brains" the shared PetConversation exists to prevent.
+  for (const chathistory::Msg &msg : conversation_->history())
+  {
+    appendBubble(msg.role == QLatin1String("user") ? MessageBubble::User : MessageBubble::Assistant,
+                 msg.text);
+  }
 }
 
 void ChatPage::retranslateUi()
@@ -151,9 +155,10 @@ void ChatPage::retranslateUi()
   input_->retranslateUi();
   // A visible status line quotes a string built in the language that was active
   // when the failure happened. Leaving it is honest and cheap; rewriting it would
-  // need a stored key. The new streaming strings (the bubble placeholder "处理中…",
-  // "已停止。", "模型没有返回内容。") are the same kind of transient line, so they
-  // are not re-applied here either — they exist only while a turn is live.
+  // need a stored key. The transient strings of a live turn are the same kind of
+  // line: "处理中…" is built here, "已停止。" and "模型没有返回内容。" in
+  // PetConversation -- none of them is re-applied, because none of them outlives
+  // the turn it belongs to.
 }
 
 MessageBubble *ChatPage::addBubble(MessageBubble::Role role)
@@ -236,98 +241,44 @@ void ChatPage::resizeEvent(QResizeEvent *event)
 
 void ChatPage::emitSend(const QString &text)
 {
-  if (busy_)
-    return; // one request at a time
-  if (text.isEmpty())
-    return;
-
-  // The gate from §13: no configured endpoint means no network traffic. Checked
-  // before anything is written to the transcript so the page does not claim to
-  // have sent a message that could not go anywhere.
-  const QString baseUrl = appConfig::modelUrl(QString());
-  if (baseUrl.isEmpty())
-  {
-    showStatus(tr("还没有配置模型地址：请先在「设置 → 模型」填写地址、密钥与模型名称。"));
-    // The composer clears the draft before it emits, so the text would be lost while
-    // the user goes to configure the endpoint. Handing it back keeps the retry free.
-    input_->setText(text);
-    return;
-  }
-
-  hideStatus();
-
-  history_.append({userRole(), text});
-  appendBubble(MessageBubble::User, text);
-
-  chathistory::Msg persona;
-  persona.role = QStringLiteral("system");
-  persona.text = QString::fromUtf8(kSystemPersona);
-
-  QVector<chathistory::Msg> withSystem;
-  withSystem.reserve(history_.size() + 1);
-  withSystem.append(persona);
-  withSystem.append(chathistory::trimToBudget(history_,
-                                              chathistory::estimateTokens(persona.text),
-                                              appConfig::modelContextLen(8192)));
-
-  const QByteArray body = chathistory::buildChatBody(appConfig::modelName(QStringLiteral("gpt-4o-mini")),
-                                                    withSystem);
-
-  // The assistant bubble is created up front and streamed into, so the user sees the pet
-  // begin right away. The placeholder is dropped by the first real delta and never enters
-  // history_ — streamedText() (the live ledger), not toPlainText(), is the write-back
-  // source. stopRequested_ is cleared for the same reason a fresh send resets the client:
-  // a stop from the previous turn must not silence this one's terminal signal.
-  stopRequested_ = false;
-  current_ = addBubble(MessageBubble::Assistant);
-  current_->startStreaming(tr("处理中…"));
-
-  setBusy(true);
-  client_->send(baseUrl, appConfig::modelKey(), body, kRequestTimeoutMs);
+  // Everything this used to decide -- one request at a time, the empty check, the
+  // §13 gate on an unconfigured endpoint, what enters history and how the body is
+  // built -- now lives in PetConversation, because the speech bubble over the head
+  // has to make exactly the same decisions. The page hands over the text and renders
+  // what comes back as signals.
+  conversation_->send(text);
 }
 
 void ChatPage::onTextDelta(const QString &delta)
 {
   if (!current_)
-    return; // a stop already finalised the bubble; a late delta has nowhere to go
+    return; // a turn that was already settled has nowhere left to stream to
   current_->appendText(delta);
   requestScrollToBottom();
 }
 
-void ChatPage::onStreamFinished(const QString &fullText)
+void ChatPage::onReplySettled()
 {
-  if (current_)
+  // One slot for every ending: finished, failed or stopped. What the reply cost the
+  // history is the conversation's business (it commits the full text, or the partial
+  // text the pet managed to say before the failure -- the user's decision that a
+  // half-spoken sentence is remembered rather than erased). Here the bubble on screen
+  // simply stops being a stream and gets its final markdown layout.
+  if (!current_)
   {
-    current_->finishStreaming();
-    // The client's full-text ledger is authoritative (it is the concatenation of every
-    // delta), so history_ records what the model said, not what the bubble rendered.
-    if (!fullText.isEmpty())
-      history_.append({assistantRole(), fullText});
-    else
-      showStatus(tr("模型没有返回内容。"));
-    current_ = nullptr;
+    // A view that joined mid-stream never saw replyStarted, so it has no bubble to
+    // finalise. The conversation commits before it settles, so the turn is already in
+    // the history -- rendering it from there beats losing it silently.
+    const QVector<chathistory::Msg> &history = conversation_->history();
+    if (!history.isEmpty() && history.last().role == QLatin1String("assistant"))
+    {
+      appendBubble(MessageBubble::Assistant, history.last().text);
+    }
+    return;
   }
-  setBusy(false);
-  if (!fullText.isEmpty())
-    hideStatus();
+  current_->finishStreaming();
+  current_ = nullptr;
   flushPendingScroll();
-}
-
-void ChatPage::onStreamFailed(const QString &reason)
-{
-  // The user's turn always stays in the transcript. On a mid-stream failure the partial
-  // reply is committed too (the user's decision): the pet keeps what it managed to say
-  // rather than erasing a half-spoken sentence. An empty partial commits nothing.
-  if (current_)
-  {
-    const QString spoken = current_->streamedText();
-    current_->finishStreaming();
-    if (!spoken.isEmpty())
-      history_.append({assistantRole(), spoken});
-    current_ = nullptr;
-  }
-  setBusy(false);
-  showStatus(tr("发送失败：%1").arg(reason));
 }
 
 void ChatPage::setBusy(bool busy)

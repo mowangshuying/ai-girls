@@ -246,10 +246,13 @@ int main(int argc, char** argv)
     const QCommandLineOption headMenuOption(QStringLiteral("head-menu"),
                                             QStringLiteral("只把头顶快捷按钮渲染成图片后退出（校验三圆钮与字形）。"),
                                             QStringLiteral("png"));
+    const QCommandLineOption chatBubbleOption(QStringLiteral("chat-bubble"),
+                                             QStringLiteral("只把头顶对话气泡渲染成图片后退出（校验气泡外形与指针；文字用内置样例，不发请求）。"),
+                                             QStringLiteral("png"));
 
     parser.addOptions({packOption, actionOption, scaleOption, decodeOption, resOption, listOption, dumpOption, outOption,
                        menuShotOption, menuTreeOption, menuRowsOption, verifyOption, gaitOption, trayIconOption,
-                       headMenuOption});
+                       headMenuOption, chatBubbleOption});
     parser.process(app);
 
     const QString resourceDir = resolveResourceDir(parser.value(resOption));
@@ -567,6 +570,18 @@ int main(int argc, char** argv)
             return 5;
         }
         emitReport(QStringLiteral("已导出头顶按钮：%1").arg(shotPath), parser.value(outOption));
+        return 0;
+    }
+
+    // Verification mode: render the speech bubble's two states to PNGs so the body,
+    // the tail and the hugging width are checkable without a model endpoint. Text is
+    // canned, so nothing here touches the network (§13).
+    if (parser.isSet(chatBubbleOption)) {
+        const QString shotPath = parser.value(chatBubbleOption);
+        if (!window.captureChatBubbleTo(shotPath)) {
+            return 5;
+        }
+        emitReport(QStringLiteral("已导出对话气泡：%1").arg(shotPath), parser.value(outOption));
         return 0;
     }
 

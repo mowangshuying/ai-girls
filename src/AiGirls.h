@@ -10,7 +10,6 @@ class FluVNavigationView;
 class ChatPage;
 class ActionsPage;
 class Pet;
-class QTranslator;
 class SettingsPage;
 
 class AiGirls : public FluFrameLessWidget
@@ -23,6 +22,12 @@ public:
     AiGirls(Pet *pet, QWidget *parent = nullptr);
 
     void onThemeChanged();
+
+    // Shows the 会话 page. Called when the speech bubble's expand control hands a
+    // longer conversation to the page; Pet has already brought the window on screen,
+    // so this only moves the stack. The nav rail is not touched: its selection stays
+    // where the user left it, which is the same behaviour as the settings row.
+    void openChatPage();
 
 protected:
     // Left-press on the bare title bar starts a system move. framelesshelper's
@@ -37,19 +42,13 @@ private:
     // Qt broadcasts QEvent::LanguageChange on translator install/remove but
     // only uic-generated code retranslates itself; hand-built UIs must do it
     // explicitly, so the languageChanged handler calls this right after
-    // applyLanguage(). applyLanguage itself never calls it: the constructor
-    // runs it before any widget exists.
+    // Pet::applyLanguage(). The translator object itself is owned by the pet:
+    // the pet exists from startup while this window is created on demand, and the
+    // speech bubble is a translated surface that can appear before this window does.
     void retranslateUi();
-
-    // Install (en-US) or remove (zh-CN) the app translator. Called once from
-    // the constructor BEFORE any tr() string is built, and again whenever
-    // SettingsPage emits languageChanged(). zh-CN is the source language:
-    // no translator, tr() returns the Chinese literals.
-    void applyLanguage(const QString& code);
 
     FluVNavigationView* navView_ = nullptr;
     FluStackedLayout* pages_ = nullptr;
-    QTranslator* translator_ = nullptr;
 
     // Strings the constructor sets through tr(); kept as members so
     // retranslateUi() can re-set them in place after a language swap.

@@ -5,11 +5,22 @@
 #include "FluDef.h"
 
 class QPushButton;
+class Pet;
 
 // The three round buttons that replaced the old right-click menu: 对话 / 设置 /
-// 退出, popped above the character's head. It is a Qt::Popup so any click
-// outside dismisses it (the click that dismisses is consumed, like menus), and
-// translucent so only the discs are visible.
+// 退出, arranged AROUND the character -- 对话 at her left and 设置 at her right, both
+// on the body's vertical midline, with 退出 centred below her feet. The three
+// centres form a downward-pointing triangle whose base spans her whole body.
+//
+// It is a Qt::Popup so any click outside dismisses it (the click that dismisses is
+// consumed, like menus), and translucent so only the discs are visible. Because the
+// popup's rect now spans the triangle, the empty middle she stands in is inside the
+// window -- which is what mousePressEvent is for.
+//
+// It has been in three places: a row above the crown, a column beside her, and now
+// this ring. The strip above the crown is left to the speech bubble, which anchors
+// its tail there. The apex-down shape is not decoration: it puts the destructive
+// 退出 at the isolated tip, farthest from the other two.
 //
 // Styling is QSS driven, like every other surface in this repo: the discs read
 // stylesheet/<theme>/HeadMenu.qss through FluStyleSheetUtils, and the glyphs are
@@ -17,21 +28,36 @@ class QPushButton;
 // Light / Dark / Atom One Dark stay in sync with the FluentUI controls.
 class HeadMenu : public QWidget {
 public:
-    explicit HeadMenu(QWidget* pet);
+    // The pet is needed for more than parenting: the column is placed against the
+    // character's own opaque box, not the sprite window's rect (the frame is 16:9
+    // with a wide band of transparent padding, so the window edge is not her side).
+    explicit HeadMenu(Pet* pet);
 
-    // Centre the row over the character's crown and keep it on screen.
+    // Place the triangle around her and keep it on the work area, then show it.
     void popUp();
 
+    // Positions the three discs around the character's current box WITHOUT showing
+    // or clamping. Public because --head-menu needs the same maths to grab an
+    // honest picture: adjustSize() would do nothing here, as the widget has no
+    // layout.
+    void arrange();
+
+protected:
+    // Presses that land on the transparent middle dismiss the menu (see the class
+    // comment); the discs consume their own presses and never reach this.
+    void mousePressEvent(QMouseEvent* event) override;
+
+public:
     QPushButton* chatButton() const { return chat_; }
     QPushButton* settingsButton() const { return settings_; }
     QPushButton* quitButton() const { return quit_; }
 
 private:
-    // Re-read the current theme: QSS for the discs, pen colour for the glyphs.
+    // Re-reads the current theme: QSS for the discs, pen colour for the glyphs.
     // Runs once at construction and again on every FluThemeUtils::themeChanged.
     void applyTheme();
 
-    QWidget* pet_;
+    Pet* pet_;
     QPushButton* chat_ = nullptr;
     QPushButton* settings_ = nullptr;
     QPushButton* quit_ = nullptr;

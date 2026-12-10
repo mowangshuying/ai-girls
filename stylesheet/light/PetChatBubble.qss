@@ -1,0 +1,57 @@
+/* Floating speech bubble (src/PetChatBubble.cpp). Light theme.
+   The qproperty-* values are the real colour source for the painted shapes: a
+   bubble body and its tail are one QPainterPath, which QSS cannot express, so the
+   window paints the outline itself and reads these back. The text widgets are
+   therefore transparent -- the shape is already behind them, and a second fill
+   would show through the antialiased edge.
+   The palette is the 会话 page's own: the pet's reply and the composer wear the
+   theme's card surface with its text colour. The user's own line is not painted over
+   the head at all (both sides live in the 会话 page), so there is no accent shape
+   here any more -- one surface, one border, one text colour. */
+PetChatBubble {
+    qproperty-assistantFill: rgb(249, 249, 249);
+    qproperty-assistantBorder: rgb(204, 204, 204);
+    qproperty-toolPen: rgb(26, 26, 26);
+}
+
+#msgBrowser[role="Assistant"] {
+    background-color: transparent;
+    color: rgb(26, 26, 26);
+}
+
+/* The composer line lives inside the card surface, so it must not paint a base of
+   its own and must not take a focus underline: the ring around the whole bubble is
+   the painted outline, and there is nothing else to draw. */
+#bubbleInput {
+    background-color: transparent;
+    border: none;
+    color: rgb(26, 26, 26);
+    placeholder-text-color: rgba(26, 26, 26, 130);
+    selection-background-color: rgb(0, 90, 158);
+    selection-color: rgb(255, 255, 255);
+}
+
+QPushButton#bubbleExpand,
+QPushButton#bubbleSend,
+QPushButton#bubbleClose {
+    background-color: transparent;
+    border: none;
+    border-radius: 13px;
+}
+
+/* The three tool buttons sit inside the card surface (input, expand, send, close in
+   one row) -- the send control included, which is why it is not the page's filled
+   circle here -- so the wash darkens: a lightening ring on rgb(249,249,249) would not
+   be visible. The glyphs themselves are drawn in qproperty-toolPen, which is this
+   surface's own text colour: QSS cannot recolour a pixmap. */
+QPushButton#bubbleExpand:hover,
+QPushButton#bubbleSend:hover,
+QPushButton#bubbleClose:hover {
+    background-color: rgba(0, 0, 0, 26);
+}
+
+QPushButton#bubbleExpand:pressed,
+QPushButton#bubbleSend:pressed,
+QPushButton#bubbleClose:pressed {
+    background-color: rgba(0, 0, 0, 48);
+}

@@ -2,8 +2,10 @@
 
 #include <QImage>
 #include <QPair>
+#include <QPointF>
 #include <QRect>
 #include <QString>
+#include <QVector>
 
 #include "ActionLibrary.h"
 
@@ -39,6 +41,31 @@ public:
     // decoded pixel once (~7 M) and must never happen on the GUI thread.
     QRect opaqueBounds() const { return opaqueBounds_; }
 
+    // Where her head actually is in one frame, in frame-local decoded coordinates
+    // (origin = top-left of frameRect(0)): x is the mean x of the opaque pixels in the
+    // top quarter of the union box (hair and ears), y is the first opaque row of that
+    // band -- the crown the speech bubble's tail has to point at.
+    //
+    // Per frame, deliberately not one number per sheet: the union box spans every pose,
+    // so a sheet whose character steps sideways has its box centre far from where she is
+    // standing in the frame on screen. A single sheet-wide centroid aims the tail past
+    // her (measured on season-snowman: the box centre and the current head differ by
+    // tens of window pixels).
+    //
+    // Falls back to the union box centre/top when a frame has nothing in the band or the
+    // anchors were never computed, so callers never have to handle "unknown".
+    // Same worker-thread rule as opaqueBounds(): it is a pixel scan done once in load().
+    QPointF headAnchor(int frameIndex) const
+    {
+        if (frameIndex >= 0 && frameIndex < headAnchors_.size() && headAnchors_.at(frameIndex).x() >= 0) {
+            return headAnchors_.at(frameIndex);
+        }
+        if (!opaqueBounds_.isEmpty()) {
+            return QPointF(opaqueBounds_.center().x(), opaqueBounds_.y());
+        }
+        return QPointF();
+    }
+
     // First and last frame index that actually move, inclusive. A gait sheet is not
     // one continuous stride: it opens on a pinned pose and closes on a settle, so the
     // envelope is a useful thing to look at when judging a sheet by hand.
@@ -63,6 +90,11 @@ private:
     // single frame-local box. Only ever called from load().
     void computeOpaqueBounds();
 
+    // Second pass over the box: one head anchor per frame. Only ever called from
+    // load(), right after computeOpaqueBounds(), because it reads inside that box.
+    // Cheap next to the first pass: a quarter-height band across the box width.
+    void computeHeadAnchors();
+
     // Walks the frames pairwise and records where the character actually changes.
     // Only ever called from load(), after computeOpaqueBounds(), because it samples
     // inside that box. Feeds motionWindow(), which serves the --gait-metrics report.
@@ -76,5 +108,6 @@ private:
     PetAction action_;
     QImage sheet_;
     QRect opaqueBounds_;
+    QVector<QPointF> headAnchors_;
     QPair<int, int> motionWindow_;
 };

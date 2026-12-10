@@ -1,7 +1,7 @@
 #include "AiGirls.h"
 #include "ActionsPage.h"
-#include "AppConfig.h"
 #include "ChatPage.h"
+#include "Pet.h"
 #include "SettingsPage.h"
 #include <FluUtils.h>
 #include <FluThemeButton.h>
@@ -16,7 +16,6 @@
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QMouseEvent>
-#include <QTranslator>
 #include <QVBoxLayout>
 #include <QWindow>
 #include <FramelessHelper/Core/framelessmanager.h>
@@ -61,12 +60,10 @@ QWidget* makePlaceholderPage(const QString& title, const QString& body,
 
 AiGirls::AiGirls(Pet *pet, QWidget *parent) : FluFrameLessWidget(parent), pet_(pet)
 {
-    // The translator has to exist before the first tr() call below, so a
-    // saved en-US choice is already reflected while the UI is being built.
-    // zh-CN is the source language: no translator, tr() returns the literals.
-    translator_ = new QTranslator(this);
-    applyLanguage(appConfig::language(QStringLiteral("zh-CN")));
-
+    // The application translator is installed by the pet, which is constructed
+    // before this window and can show translated UI on its own (the speech bubble).
+    // By the time we get here the saved choice is already in effect, so the tr()
+    // calls below need no setup of their own.
     setWindowTitle(tr("ai娘"));
     resize(1000, 800);
 
@@ -143,10 +140,12 @@ AiGirls::AiGirls(Pet *pet, QWidget *parent) : FluFrameLessWidget(parent), pet_(p
     // live in the page, like the chat page below.
     actionsPage_ = new ActionsPage(pet_);
     pages_->addWidget(QStringLiteral("ActionsPage"), actionsPage_);
-    // The 会话 page is real now: bubbles + one non-streaming request per turn,
-    // gated on the user's own endpoint (see ChatPage). Its strings live in the
-    // page itself, so retranslateUi() is called on it instead of storing labels.
-    chatPage_ = new ChatPage;
+    // The 会话 page is real now: bubbles + one streaming request per turn, gated on
+    // the user's own endpoint (see ChatPage). It is a VIEW: the turns live in the pet's
+    // single PetConversation, which the speech bubble over the head shows too, so what
+    // you tell the pet in a bubble is not lost when you open this page. Its strings live
+    // in the page itself, so retranslateUi() is called on it instead of storing labels.
+    chatPage_ = new ChatPage(pet_->conversation());
     pages_->addWidget(QStringLiteral("ChatPage"), chatPage_);
     // The settings page is real now (language switch + about), modeled on the
     // FluentUI gallery's FluSettingPage. It persists the language choice
@@ -162,7 +161,10 @@ AiGirls::AiGirls(Pet *pet, QWidget *parent) : FluFrameLessWidget(parent), pet_(p
         pages_->setCurrentWidget(QStringLiteral("SettingPage"));
     });
     connect(settingsPage_, &SettingsPage::languageChanged, this, [this](const QString& code) {
-        applyLanguage(code);
+        // One translator for the whole application, owned by the pet: switching the
+        // language here also switches the speech bubble, which retranslates itself
+        // on the LanguageChange broadcast (PetChatBubble::changeEvent).
+        pet_->applyLanguage(code);
         retranslateUi();
     });
 
@@ -214,26 +216,9 @@ void AiGirls::onThemeChanged()
                                          FluThemeUtils::getUtils()->getTheme());
 }
 
-void AiGirls::applyLanguage(const QString& code)
+void AiGirls::openChatPage()
 {
-    // zh-CN is the source language: removing the translator makes every tr()
-    // call fall back to its Chinese literal. en-US loads the catalog compiled
-    // by lrelease from i18n/ai-girls_en_US.ts (embedded under :/i18n/
-    // by the root CMakeLists, same mechanism as the app stylesheets).
-    if (code == QLatin1String("en-US")) {
-        if (translator_->load(QStringLiteral(":/i18n/ai-girls_en_US.qm")))
-            qApp->installTranslator(translator_);
-        else
-            qWarning().noquote() << QStringLiteral("翻译资源加载失败，界面保持中文。");
-    } else {
-        // Removing a translator that was never installed is harmless.
-        qApp->removeTranslator(translator_);
-    }
-    // Deliberately does NOT call retranslateUi(): the constructor runs this
-    // before any widget exists (tr() then takes effect during construction),
-    // and the runtime caller (the languageChanged lambda) retranslates right
-    // after. install/removeTranslator also broadcasts QEvent::LanguageChange,
-    // but only uic-generated code acts on it by itself.
+    pages_->setCurrentWidget(QStringLiteral("ChatPage"));
 }
 
 void AiGirls::retranslateUi()

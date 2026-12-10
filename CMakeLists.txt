@@ -42,6 +42,8 @@ qt_add_executable(ai-girls
     src/MessageBubble.cpp
     src/ChatClient.cpp
     src/ChatPage.cpp
+    src/PetConversation.cpp
+    src/PetChatBubble.cpp
     src/ChatMsgEdit.cpp
     src/SendMsgButton.cpp
     src/ActionsPage.cpp
@@ -79,6 +81,9 @@ qt_add_resources(ai-girls "appStylesheets"
         "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/light/SendMsgButton.qss"
         "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/dark/SendMsgButton.qss"
         "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/atomOneDark/SendMsgButton.qss"
+        "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/light/PetChatBubble.qss"
+        "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/dark/PetChatBubble.qss"
+        "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/atomOneDark/PetChatBubble.qss"
 )
 
 # The designed app mark (scripts/design_icon.ps1), embedded so windows can

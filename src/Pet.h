@@ -22,6 +22,9 @@ class FluAction;
 class FluPMenu;
 class HeadMenu;
 class AiGirls;
+class PetChatBubble;
+class PetConversation;
+class QTranslator;
 class QTimer;
 class QSystemTrayIcon;
 
@@ -121,6 +124,13 @@ public:
     // short of the screen edge, because that much of the frame is transparent.
     QRect visibleSpriteRect() const;
 
+    // The point the speech bubble's tail points at, in global screen coordinates:
+    // the head's own midline (see SpriteSheet::headCentreOffset) at the crown's y.
+    // The x is not the box centre -- a sheet whose character leans or holds a prop
+    // has its body centroid away from her head -- and it flips with `mirrored_`,
+    // because a mirrored sheet shows the mirrored head.
+    QPoint headAnchorGlobal() const;
+
     // Renders the FluentUI context menu into a PNG without exec(). Used by the
     // offscreen self-check so QSS loading and glyph rendering are verifiable
     // without a screen capture.
@@ -160,6 +170,31 @@ public:
     // before the first sheet is loaded.
     QString currentActionFile() const { return baseFile_; }
 
+    // Whether the sprite is in the topmost z-band. The speech bubble mirrors this into
+    // its own window flags: a bubble on top of a pet that is behind, or behind a pet
+    // that is on top, points at nothing.
+    bool isTopmost() const { return topmost_; }
+
+    // The single conversation the pet has, shared by the 会话 page and the speech
+    // bubble (see PetConversation). Created with the pet, so it outlives both views:
+    // closing the main window forgets nothing, and the bubble is just another surface
+    // on the same turns.
+    PetConversation* conversation() const { return conversation_; }
+
+    // Renders the speech bubble's two states into PNGs for the --chat-bubble
+    // self-check (see PetChatBubble::captureTo). Canned text, no network.
+    bool captureChatBubbleTo(const QString& path);
+
+    // Install (en-US) or remove (zh-CN) the ONE application translator. Owned here
+    // rather than by the main window because the pet is alive from the first moment
+    // while AiGirls is created on demand: the speech bubble is a translated surface
+    // that can appear before the window ever opens, and it must not be the one thing
+    // that still speaks Chinese in an English session. Called from the constructor
+    // with the saved choice, and again whenever SettingsPage switches the language.
+    // zh-CN is the source language: removing the translator makes tr() return the
+    // Chinese literals.
+    void applyLanguage(const QString& code);
+
 signals:
     // Emitted when the looping base really moved (Pet::setSheet). A temporary override is
     // deliberately not announced: it borrows the stage and hands it back, so the base the
@@ -183,6 +218,12 @@ protected:
     void contextMenuEvent(QContextMenuEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
+    // The bubble is anchored to the crown, so every path that moves or resizes the
+    // sprite has to re-anchor it: drag, fling, walk, bringPetToView, restoreState and
+    // setDisplayScale all end up here. Overriding the two events covers all of them in
+    // one place instead of a sync call at each move site.
+    void moveEvent(QMoveEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
     // Catches QEvent::Hide on the two popups (tray menu, head buttons) so the click-through
     // suspension lifts exactly when they are gone. Qt 6.9 has no QWidget::hidden signal.
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -292,9 +333,16 @@ private:
     void bringPetToView();
     // The three round buttons that replaced the direct right-click menu.
     HeadMenu* ensureHeadMenu();
+    // The speech bubble the 对话 button opens. Built once, like the menus: it holds the
+    // composer and the current exchange, and it is the surface the click-through
+    // exception list has to keep typeable.
+    PetChatBubble* ensureChatBubble();
     // The AiGirls application window opened by the 设置 button (an empty
     // shell today, filled later by user decision).
     AiGirls* ensureMainWindow();
+    // The shared "bring the main window back" path used by both entry points (the
+    // 设置 disc and the bubble's expand control). See the comment on its definition.
+    void presentMainWindow();
 
     // Sheet acquisition. A cold decode costs about 1.6 s, so it must not run on
     // the GUI thread: the worker decodes and the finished sheet is handed back
@@ -447,6 +495,17 @@ private:
     QSystemTrayIcon* tray_ = nullptr;
     HeadMenu* headMenu_ = nullptr;
     AiGirls* mainWindow_ = nullptr;
+    // The conversation and its two surfaces. conversation_ is created in the
+    // constructor because the 会话 page is built by AiGirls, which can be opened long
+    // after the pet starts and must find the same turns; chatBubble_ stays lazy like the
+    // menus, since most runs never open it.
+    PetConversation* conversation_ = nullptr;
+    PetChatBubble* chatBubble_ = nullptr;
+    // The single QTranslator for the whole application. Only one may ever be
+    // installed: two instances would both answer the same lookup, and removing one
+    // of them would leave the other silently translating a session the user already
+    // switched back to Chinese.
+    QTranslator* translator_ = nullptr;
 
     // Decode plumbing. One worker thread: two concurrent decodes would double the
     // ~105 MB transient peak for no gain, since only the newest intent is applied.

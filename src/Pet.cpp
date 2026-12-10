@@ -15,8 +15,8 @@
 #include <QRandomGenerator>
 #include <QScreen>
 #include <QSystemTrayIcon>
-#include <QToolTip>
 #include <QTextStream>
+#include <QTranslator>
 #include <QTimer>
 #include <QWheelEvent>
 
@@ -32,6 +32,8 @@
 #include "FluThemeUtils.h"
 #include "HeadMenu.h"
 #include "AiGirls.h"
+#include "PetChatBubble.h"
+#include "PetConversation.h"
 #include "behaviour/ScrollScale.h"
 
 namespace {
@@ -400,10 +402,12 @@ Pet::Pet(const SpriteSheet& sheet, const ActionLibrary* library, qreal displaySc
         // walk: while its gait is still decoding overrideFile_ is empty, and an idle
         // bit that lands in that window steals the stage, so the trip never arms. The head
         // buttons are a Qt::Popup with no nested loop of their own, so they have to be named
-        // here or an idle bit starts behind them.
+        // here or an idle bit starts behind them. So does the speech bubble: it is a Qt::Tool
+        // window anchored to the crown, and an idle bit that walks off while the pet is
+        // mid-sentence drags the tail across the screen.
         if (!playing_ || dragging_ || flinging_ || walking_ || !walkPendingFile_.isEmpty()
             || !overrideFile_.isEmpty() || (menu_ && menu_->isVisible())
-            || (headMenu_ && headMenu_->isVisible())) {
+            || (headMenu_ && headMenu_->isVisible()) || (chatBubble_ && chatBubble_->isVisible())) {
             restartIdleCountdown();
             return;
         }
@@ -448,6 +452,13 @@ Pet::Pet(const SpriteSheet& sheet, const ActionLibrary* library, qreal displaySc
     if (sheet_.frameCount() > 1) {
         timer_->start(qMax(1, 1000 / qMax(1, sheet_.action().fps)));
     }
+    // The conversation exists from the first moment. Both of its surfaces -- the
+    // 会话 page inside the main window and the speech bubble over the head -- are
+    // created lazily, so whichever opens first has to find the same turns.
+    conversation_ = new PetConversation(this);
+    // Before any surface that carries tr() strings exists: the saved choice has to
+    // be in effect for the bubble and for the main window whenever they are built.
+    applyLanguage(appConfig::language(QStringLiteral("zh-CN")));
     ensureTray();
 }
 
@@ -553,43 +564,68 @@ HeadMenu* Pet::ensureHeadMenu()
     // event below is the only notice the pet gets. (Qt 6.9 has no QWidget::hidden signal; the
     // event filter sees Hide with isVisible() already false, unlike QMenu::aboutToHide.)
     headMenu_->installEventFilter(this);
-    // 对话 is a placeholder until the chat feature exists: the button is part
-    // of the interaction shape the user asked for, and clicking it says so
-    // instead of silently doing nothing.
+    // 对话 opens the speech bubble over the head. The button sits in a Qt::Popup, so it
+    // has to be dismissed by hand first: a popup swallows the click that lands outside
+    // it, which would eat the first click on the bubble.
     connect(headMenu_->chatButton(), &QPushButton::clicked, this, [this] {
-        const QPushButton* chat = headMenu_->chatButton();
-        const QPoint anchor = chat->mapToGlobal(QPoint(chat->width() / 2, -6));
         headMenu_->hide();
-        QToolTip::showText(anchor, QStringLiteral("聊天功能还没实装，敬请期待。"));
+        ensureChatBubble()->openComposer();
+        // Answering the user is attention: an idle bit or a trip starting while the
+        // bubble is up would drag the tail across the screen.
+        restartIdleCountdown();
+        restartWalkCountdown();
     });
-    // 设置 opens the AiGirls window -- an empty shell by user decision;
-    // the full menu lives on as the tray menu. show() on an already-created
-    // window just un-hides it, so closing the window is never destructive.
+    // 设置 opens the AiGirls window -- the full menu lives on as the tray menu.
     connect(headMenu_->settingsButton(), &QPushButton::clicked, this, [this] {
         headMenu_->hide();
-        AiGirls* window = ensureMainWindow();
-        // isVisible() is TRUE for a minimised window, so the old "not visible"
-        // guard skipped the restore entirely: raise() and activateWindow() do
-        // not undo minimisation, so clicking 设置 on a minimised window brought
-        // nothing back. showNormal() un-hides AND un-minimises in one shot.
-        const bool firstShow = !window->isVisible();
-        window->showNormal();
-        if (firstShow) {
-            // framelesshelper owns this window's geometry: a manual move()
-            // before show() gets corrected by its margin bookkeeping (measured
-            // 30 px vertical drift against the work-area centre). waitReady()
-            // is the library's own path -- it blocks until the frameless
-            // takeover finished, then centres the real window rect on the
-            // desktop work area. An already-open window is only raised, never
-            // re-centred under the user's cursor.
-            window->waitReady();
-        }
-        window->raise();
-        window->activateWindow();
+        presentMainWindow();
         restartIdleCountdown();
     });
     connect(headMenu_->quitButton(), &QPushButton::clicked, qApp, &QApplication::quit);
     return headMenu_;
+}
+
+PetChatBubble* Pet::ensureChatBubble()
+{
+    if (chatBubble_) {
+        return chatBubble_;
+    }
+    chatBubble_ = new PetChatBubble(this, conversation_);
+    // The third interactive surface of the pet and the third entry on the §10.2 exception
+    // list: a transparent bubble cannot be typed into. It is a Qt::Tool rather than a
+    // Qt::Popup, so it is dismissed by its own button, by Esc or by the dwell deadline
+    // instead of by a click outside -- which is why the Hide event below is the only
+    // notice the pet gets.
+    chatBubble_->installEventFilter(this);
+    // The expand control hands a longer conversation to the 会话 page: the same window
+    // the 设置 button opens, navigated after it is on screen.
+    connect(chatBubble_, &PetChatBubble::expandRequested, this, [this] {
+        presentMainWindow();
+        ensureMainWindow()->openChatPage();
+    });
+    return chatBubble_;
+}
+
+// The one path that brings the main window back. Both entry points need the same
+// three steps, and each of them exists because of a measured failure:
+//  - isVisible() is TRUE for a minimised window, so a "not visible" guard used to skip
+//    the restore entirely (raise/activateWindow do not undo minimisation); showNormal()
+//    un-hides AND un-minimises in one shot.
+//  - framelesshelper owns this window's geometry: a manual move() before show() gets
+//    corrected by its margin bookkeeping (measured 30 px vertical drift against the
+//    work-area centre). waitReady() is the library's own path, and it only makes sense
+//    on the first show -- an already-open window is raised, never re-centred under the
+//    user's cursor.
+void Pet::presentMainWindow()
+{
+    AiGirls* window = ensureMainWindow();
+    const bool firstShow = !window->isVisible();
+    window->showNormal();
+    if (firstShow) {
+        window->waitReady();
+    }
+    window->raise();
+    window->activateWindow();
 }
 
 AiGirls* Pet::ensureMainWindow()
@@ -746,10 +782,11 @@ void Pet::startWalk()
 {
     // The same busy rules as the idle countdown: a walk must not start behind a menu, a
     // drag, a throw or another override. `walking_` joins that list because two trips cannot
-    // share one pet, and the head buttons count as a menu -- they are a Qt::Popup.
+    // share one pet, and the head buttons count as a menu -- they are a Qt::Popup. The speech
+    // bubble counts too: a trip would carry the tail along with the crown.
     if (!playing_ || dragging_ || flinging_ || walking_ || !overrideFile_.isEmpty()
         || (menu_ && menu_->isVisible()) || (headMenu_ && headMenu_->isVisible())
-        || walkPool_.isEmpty()) {
+        || (chatBubble_ && chatBubble_->isVisible()) || walkPool_.isEmpty()) {
         restartWalkCountdown();
         return;
     }
@@ -1172,6 +1209,13 @@ void Pet::applySheet(const SpriteSheet& sheet)
     sheet_ = sheet;
     frame_ = 0;
     resize(displaySize());
+    // Every pack has its own opaque bounding box, so the crown the tail points at
+    // moves when the sheet changes -- and resize() above is a no-op for a same-sized
+    // window, which means no resizeEvent and no re-anchor. Without this the bubble
+    // keeps pointing where the previous action's head was.
+    if (chatBubble_) {
+        chatBubble_->syncWithPet();
+    }
     if (!walkPendingFile_.isEmpty()) {
         // The gait is on screen now, so this is where the trip arms -- not in
         // startWalk(). A cold decode takes over a second, and translating during it
@@ -1305,6 +1349,39 @@ QSize Pet::displaySize() const
                  std::max(1, int(std::lround(action.frameHeight * displayScale_))));
 }
 
+namespace {
+
+// The fit-and-centre transform SpriteSheet::paintFrame() draws with, in one place so
+// the edge clamp and the speech-bubble anchor cannot drift from the pixels by
+// rounding. Both readers used to spell the maths out; the second one is the reason
+// that is a bug waiting to happen.
+struct SpriteFit {
+    QPoint origin;
+    qreal sx = 1.0;
+    qreal sy = 1.0;
+    bool valid = false;
+};
+
+SpriteFit spriteFit(const QSize& window, const QRect& cell)
+{
+    SpriteFit fit;
+    if (cell.isEmpty() || window.isEmpty()) {
+        return fit;
+    }
+    QSize fitted = cell.size();
+    fitted.scale(window, Qt::KeepAspectRatio);
+    if (fitted.isEmpty()) {
+        return fit;
+    }
+    fit.origin = QPoint((window.width() - fitted.width()) / 2, (window.height() - fitted.height()) / 2);
+    fit.sx = qreal(fitted.width()) / qreal(cell.width());
+    fit.sy = qreal(fitted.height()) / qreal(cell.height());
+    fit.valid = true;
+    return fit;
+}
+
+} // namespace
+
 QRect Pet::visibleSpriteRect() const
 {
     const QSize window = size();
@@ -1315,20 +1392,13 @@ QRect Pet::visibleSpriteRect() const
         return QRect(QPoint(0, 0), window);
     }
 
-    // Reproduce the fit-and-centre transform SpriteSheet::paintFrame() draws with,
-    // so the box lines up with the pixels instead of drifting by the rounding.
-    QSize fitted = cell.size();
-    fitted.scale(window, Qt::KeepAspectRatio);
-    if (fitted.isEmpty()) {
+    const SpriteFit fit = spriteFit(window, cell);
+    if (!fit.valid) {
         return QRect(QPoint(0, 0), window);
     }
-    const QPoint origin((window.width() - fitted.width()) / 2,
-                        (window.height() - fitted.height()) / 2);
-    const qreal sx = qreal(fitted.width()) / qreal(cell.width());
-    const qreal sy = qreal(fitted.height()) / qreal(cell.height());
-    const QRect out(origin + QPoint(int(std::lround(bounds.x() * sx)), int(std::lround(bounds.y() * sy))),
-                    QSize(qMax(1, int(std::lround(bounds.width() * sx))),
-                          qMax(1, int(std::lround(bounds.height() * sy)))));
+    const QRect out(fit.origin + QPoint(int(std::lround(bounds.x() * fit.sx)), int(std::lround(bounds.y() * fit.sy))),
+                    QSize(qMax(1, int(std::lround(bounds.width() * fit.sx))),
+                          qMax(1, int(std::lround(bounds.height() * fit.sy)))));
     const QRect clipped = out.intersected(QRect(QPoint(0, 0), window));
     if (mirrored_) {
         // Mirror the box about the window's vertical centre line, so the clamp follows
@@ -1336,6 +1406,27 @@ QRect Pet::visibleSpriteRect() const
         return QRect(QPoint(window.width() - clipped.x() - clipped.width(), clipped.y()), clipped.size());
     }
     return clipped;
+}
+
+QPoint Pet::headAnchorGlobal() const
+{
+    const QSize window = size();
+    const QRect cell = sheet_.frameRect(0);
+    const SpriteFit fit = spriteFit(window, cell);
+    if (!fit.valid) {
+        return mapToGlobal(QPoint(window.width() / 2, 0));
+    }
+    // Her head in THIS frame, not the union of all frames: a sheet that steps
+    // sideways has its box centre tens of pixels away from where she is standing.
+    const QPointF head = sheet_.headAnchor(frame_);
+    const int x = fit.origin.x() + int(std::lround(head.x() * fit.sx));
+    const int y = fit.origin.y() + int(std::lround(head.y() * fit.sy));
+    if (mirrored_) {
+        // The pixmap is flipped about the window's vertical centre line, so the head
+        // is on the other side of it than the sheet says.
+        return mapToGlobal(QPoint(window.width() - x, y));
+    }
+    return mapToGlobal(QPoint(x, y));
 }
 
 void Pet::onTick()
@@ -2102,9 +2193,10 @@ void Pet::closeEvent(QCloseEvent* event)
     qApp->quit();
 }
 
-// Qt 6.9 has no QWidget::hidden signal, so the two popups (tray menu, head buttons) report
-// their dismissal through this filter instead. QEvent::Hide is dispatched after isVisible()
-// has already turned false, which is the state applyClickThrough() re-evaluates.
+// Qt 6.9 has no QWidget::hidden signal, so the surfaces that suspend click-through (tray
+// menu, head buttons, speech bubble) report their dismissal through this filter instead.
+// QEvent::Hide is dispatched after isVisible() has already turned false, which is the
+// state applyClickThrough() re-evaluates.
 bool Pet::eventFilter(QObject* watched, QEvent* event)
 {
     if (event->type() == QEvent::Hide) {
@@ -2112,6 +2204,8 @@ bool Pet::eventFilter(QObject* watched, QEvent* event)
             applyClickThrough(QStringLiteral("菜单关闭"));
         } else if (watched == headMenu_) {
             applyClickThrough(QStringLiteral("头顶按钮关闭"));
+        } else if (watched == chatBubble_) {
+            applyClickThrough(QStringLiteral("对话气泡关闭"));
         }
     }
     return QWidget::eventFilter(watched, event);
@@ -2136,6 +2230,12 @@ void Pet::rebuildWindowFlags()
     setAttribute(Qt::WA_TranslucentBackground);
     if (wasVisible) {
         show();
+        // The handle was destroyed and recreated, which re-parents the native child
+        // windows: the bubble keeps its widget geometry but its on-screen position has to
+        // be re-derived from the crown.
+        if (chatBubble_) {
+            chatBubble_->syncWithPet();
+        }
     }
 }
 
@@ -2146,6 +2246,10 @@ void Pet::setTopmost(bool topmost)
     }
     topmost_ = topmost;
     rebuildWindowFlags();
+    // The bubble shares the pet's z-band or its tail points through a window.
+    if (chatBubble_) {
+        chatBubble_->applyWindowFlags(topmost);
+    }
     // The glyph is the only state indicator this menu has.
     refreshChecks();
     saveState();
@@ -2153,12 +2257,13 @@ void Pet::setTopmost(bool topmost)
 
 // The §10.2 exception list, stated once. A transparent window cannot be operated at all, so
 // every one of the pet's own surfaces has to be able to take clicks: the tray/context menu (one
-// FluPMenu instance, shared with --menu-shot and --menu-tree), the head buttons, and a drag
-// that is still held. All of it is the pet's own state -- no global input query anywhere, which
-// is what §13.1 requires.
+// FluPMenu instance, shared with --menu-shot and --menu-tree), the head buttons, the speech
+// bubble (a transparent bubble could not be typed into) and a drag that is still held. All of
+// it is the pet's own state -- no global input query anywhere, which is what §13.1 requires.
 bool Pet::isClickThroughSuspended() const
 {
-    return dragging_ || (menu_ && menu_->isVisible()) || (headMenu_ && headMenu_->isVisible());
+    return dragging_ || (menu_ && menu_->isVisible()) || (headMenu_ && headMenu_->isVisible())
+        || (chatBubble_ && chatBubble_->isVisible());
 }
 
 // Re-derives the effective answer and rebuilds the window only when it moved. Called from the
@@ -2234,7 +2339,9 @@ void Pet::wheelEvent(QWheelEvent* event)
 bool Pet::captureHeadMenuTo(const QString& path)
 {
     HeadMenu* menu = ensureHeadMenu();
-    menu->adjustSize();
+    // No layout on this widget, so adjustSize() would leave it at 0x0 and the grab
+    // would come back empty. arrange() is the same maths popUp() uses.
+    menu->arrange();
     const QPixmap pixmap = menu->grab();
     if (pixmap.isNull() || !pixmap.save(path)) {
         qWarning().noquote() << QStringLiteral("导出头顶按钮失败：%1").arg(path);
@@ -2316,6 +2423,14 @@ void Pet::keyPressEvent(QKeyEvent* event)
 {
     restartIdleCountdown();
     if (event->key() == Qt::Key_Escape) {
+        // Esc still exits the app -- but not while a surface the user is looking at is up.
+        // Dismissing that comes first and the next press does what the documentation
+        // promises. The head buttons and the tray menu need no handling here: they are
+        // Qt::Popup and already close themselves on this click-free key.
+        if (chatBubble_ && chatBubble_->isVisible()) {
+            chatBubble_->closeBubble();
+            return;
+        }
         close();
         return;
     }
@@ -2324,4 +2439,51 @@ void Pet::keyPressEvent(QKeyEvent* event)
         return;
     }
     QWidget::keyPressEvent(event);
+}
+
+// The bubble hangs off the crown, so every geometry change of the sprite has to be
+// mirrored there. Dragging the pet, a fling settling, a walk translating, a wheel step on
+// the size ladder and bringPetToView() all end up in one of these two handlers, which is
+// why they are overridden here rather than a sync call at each move site.
+void Pet::moveEvent(QMoveEvent* event)
+{
+    QWidget::moveEvent(event);
+    if (chatBubble_) {
+        chatBubble_->syncWithPet();
+    }
+}
+
+void Pet::resizeEvent(QResizeEvent* event)
+{
+    QWidget::resizeEvent(event);
+    if (chatBubble_) {
+        chatBubble_->syncWithPet();
+    }
+}
+
+bool Pet::captureChatBubbleTo(const QString& path)
+{
+    return ensureChatBubble()->captureTo(path);
+}
+
+// The one translator in the application. Installing it here rather than in AiGirls
+// is what makes an en-US session English before the main window has ever been
+// opened -- the speech bubble is a translated surface that can appear on its own.
+// installTranslator() ignores a duplicate, so a later call from the settings page
+// with the same code is harmless.
+void Pet::applyLanguage(const QString& code)
+{
+    if (!translator_) {
+        translator_ = new QTranslator(qApp);
+    }
+    if (code == QLatin1String("en-US")) {
+        if (translator_->load(QStringLiteral(":/i18n/ai-girls_en_US.qm"))) {
+            qApp->installTranslator(translator_);
+        } else {
+            qWarning().noquote() << QStringLiteral("翻译资源加载失败，界面保持中文。");
+        }
+    } else {
+        // Removing a translator that was never installed is harmless.
+        qApp->removeTranslator(translator_);
+    }
 }

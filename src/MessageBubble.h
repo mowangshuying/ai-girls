@@ -37,6 +37,12 @@ public:
   void setContent(const QString &content, bool asMarkdown = true);
   QString content() const;
 
+  // How many lines the text actually occupies at the current width. Wrapping counts:
+  // a reply that is one source line but three visual ones needs three lines of
+  // reading time. Used by the speech bubble to decide how long to stay on screen;
+  // the page never reads it.
+  int displayLines() const;
+
   // Streaming API, mirroring lite-harness MessageBubbleWidget.  The assistant
   // bubble is created the moment the request is sent (startStreaming paints an
   // optional placeholder), each SSE delta is appended with appendText as *plain*

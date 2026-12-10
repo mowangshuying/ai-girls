@@ -102,6 +102,7 @@ bool SpriteSheet::load(const PetAction& action, qreal decodeScale, QString* erro
     // After the bounds: the motion scan samples inside that box, so the order is
     // load-bearing and not just tidiness. Both quantities feed the --gait-metrics
     // report only; no runtime decision reads them.
+    computeHeadAnchors();
     computeMotionWindow();
     return true;
 }
@@ -143,6 +144,52 @@ void SpriteSheet::computeOpaqueBounds()
         return;  // a fully transparent sheet: callers fall back to the frame rect
     }
     opaqueBounds_ = QRect(minX, minY, maxX - minX + 1, maxY - minY + 1);
+}
+
+void SpriteSheet::computeHeadAnchors()
+{
+    headAnchors_.clear();
+    if (sheet_.isNull() || opaqueBounds_.isEmpty() || action_.columns <= 0 || action_.frames <= 0) {
+        return;
+    }
+
+    // The band her head lives in: the top quarter of the union box. Averaging the
+    // whole box instead would drag the anchor toward whatever the sheet carries -- a
+    // snowman held to one side, an arm thrown up in another frame -- and the union
+    // spans every pose, so it is not where she stands in the frame on screen.
+    const int bandHeight = qMax(1, opaqueBounds_.height() / 4);
+    headAnchors_.reserve(action_.frames);
+    for (int index = 0; index < action_.frames; ++index) {
+        const QRect cell = frameRect(index);
+        if (cell.isEmpty()) {
+            headAnchors_.append(QPointF(-1.0, -1.0));
+            continue;
+        }
+        const int top = cell.top() + opaqueBounds_.y();
+        const int bottom = qMin(cell.bottom(), top + bandHeight - 1);
+        const int left = cell.left() + opaqueBounds_.x();
+        const int right = qMin(cell.right(), left + opaqueBounds_.width() - 1);
+        double sumX = 0.0;
+        double count = 0.0;
+        int crownY = -1;
+        for (int y = top; y <= bottom; ++y) {
+            // Format_ARGB32_Premultiplied is B,G,R,A in memory on little-endian.
+            const uchar* line = sheet_.constScanLine(y);
+            for (int x = left; x <= right; ++x) {
+                if (line[x * 4 + 3] >= kOpaqueAlphaThreshold) {
+                    sumX += double(x - cell.left());
+                    ++count;
+                    if (crownY < 0) {
+                        crownY = y - cell.top();
+                    }
+                }
+            }
+        }
+        // Negative x marks "nothing in the band", which headAnchor() answers with the
+        // union box instead of inventing a position at the origin.
+        headAnchors_.append(count > 0.0 ? QPointF(sumX / count, qreal(crownY))
+                                       : QPointF(-1.0, -1.0));
+    }
 }
 
 qreal SpriteSheet::frameDelta(int from, int to) const

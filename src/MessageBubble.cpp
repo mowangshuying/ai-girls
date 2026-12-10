@@ -258,6 +258,19 @@ QString MessageBubble::content() const
   return browser_->toPlainText();
 }
 
+int MessageBubble::displayLines() const
+{
+  // The rendered height divided by the line spacing, not a count of '\n': the
+  // document already wrapped the text at the fixed width, and its size includes the
+  // document margin (see updateHeight), so the margin comes back out before the
+  // division. Never below one -- an empty or single-word bubble still gets a beat.
+  const int lineSpacing = browser_->fontMetrics().lineSpacing();
+  if (lineSpacing <= 0)
+    return 1;
+  const qreal content = browser_->document()->size().height() - 2 * documentMargin_;
+  return qMax(1, int(std::ceil(content / qreal(lineSpacing))));
+}
+
 void MessageBubble::setMaxBubbleWidth(int width)
 {
   if (width == maxBubbleWidth_)

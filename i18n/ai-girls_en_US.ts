@@ -17,40 +17,40 @@
 <context>
     <name>AiGirls</name>
     <message>
-        <location filename="../src/AiGirls.cpp" line="70"/>
-        <location filename="../src/AiGirls.cpp" line="241"/>
+        <location filename="../src/AiGirls.cpp" line="67"/>
+        <location filename="../src/AiGirls.cpp" line="226"/>
         <source>ai娘</source>
         <translation>ai娘</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="110"/>
-        <location filename="../src/AiGirls.cpp" line="139"/>
-        <location filename="../src/AiGirls.cpp" line="242"/>
-        <location filename="../src/AiGirls.cpp" line="246"/>
+        <location filename="../src/AiGirls.cpp" line="107"/>
+        <location filename="../src/AiGirls.cpp" line="136"/>
+        <location filename="../src/AiGirls.cpp" line="227"/>
+        <location filename="../src/AiGirls.cpp" line="231"/>
         <source>首页</source>
         <translation>Home</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="111"/>
-        <location filename="../src/AiGirls.cpp" line="243"/>
+        <location filename="../src/AiGirls.cpp" line="108"/>
+        <location filename="../src/AiGirls.cpp" line="228"/>
         <source>动作</source>
         <translation>Actions</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="116"/>
-        <location filename="../src/AiGirls.cpp" line="244"/>
+        <location filename="../src/AiGirls.cpp" line="113"/>
+        <location filename="../src/AiGirls.cpp" line="229"/>
         <source>会话</source>
         <translation>Chat</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="117"/>
-        <location filename="../src/AiGirls.cpp" line="245"/>
+        <location filename="../src/AiGirls.cpp" line="114"/>
+        <location filename="../src/AiGirls.cpp" line="230"/>
         <source>设置</source>
         <translation>Settings</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="139"/>
-        <location filename="../src/AiGirls.cpp" line="247"/>
+        <location filename="../src/AiGirls.cpp" line="136"/>
+        <location filename="../src/AiGirls.cpp" line="232"/>
         <source>桌宠状态概览（占位页）。</source>
         <translation>Desktop pet status overview (placeholder page).</translation>
     </message>
@@ -96,34 +96,14 @@
 <context>
     <name>ChatPage</name>
     <message>
-        <location filename="../src/ChatPage.cpp" line="140"/>
-        <source>已停止。</source>
-        <translation>Stopped.</translation>
-    </message>
-    <message>
-        <location filename="../src/ChatPage.cpp" line="148"/>
+        <location filename="../src/ChatPage.cpp" line="152"/>
         <source>还没有聊天。配置好「设置 → 模型」后，就能在这里和 ai娘 说话。</source>
         <translation>No chat yet. Configure &quot;Settings → Model&quot; and you can talk to ai娘 here.</translation>
     </message>
     <message>
-        <location filename="../src/ChatPage.cpp" line="250"/>
-        <source>还没有配置模型地址：请先在「设置 → 模型」填写地址、密钥与模型名称。</source>
-        <translation>No model URL configured yet: fill in the URL, API key and model name under &quot;Settings → Model&quot; first.</translation>
-    </message>
-    <message>
-        <location filename="../src/ChatPage.cpp" line="283"/>
+        <location filename="../src/ChatPage.cpp" line="79"/>
         <source>处理中…</source>
         <translation>Processing…</translation>
-    </message>
-    <message>
-        <location filename="../src/ChatPage.cpp" line="307"/>
-        <source>模型没有返回内容。</source>
-        <translation>The model returned no content.</translation>
-    </message>
-    <message>
-        <location filename="../src/ChatPage.cpp" line="330"/>
-        <source>发送失败：%1</source>
-        <translation>Send failed: %1</translation>
     </message>
 </context>
 <context>
@@ -150,6 +130,64 @@
         <location filename="../src/ModelEditDialog.cpp" line="18"/>
         <source>取消</source>
         <translation>Cancel</translation>
+    </message>
+</context>
+<context>
+    <name>PetChatBubble</name>
+    <message>
+        <location filename="../src/PetChatBubble.cpp" line="180"/>
+        <source>处理中…</source>
+        <translation>Processing…</translation>
+    </message>
+    <message>
+        <location filename="../src/PetChatBubble.cpp" line="232"/>
+        <source>输入想说的话…</source>
+        <translation>Say something…</translation>
+    </message>
+    <message>
+        <location filename="../src/PetChatBubble.cpp" line="233"/>
+        <source>在会话页继续</source>
+        <translation>Continue in the chat page</translation>
+    </message>
+    <message>
+        <location filename="../src/PetChatBubble.cpp" line="234"/>
+        <source>关闭</source>
+        <translation>Close</translation>
+    </message>
+    <message>
+        <location filename="../src/PetChatBubble.cpp" line="264"/>
+        <location filename="../src/PetChatBubble.cpp" line="265"/>
+        <source>停止</source>
+        <translation>Stop</translation>
+    </message>
+    <message>
+        <location filename="../src/PetChatBubble.cpp" line="264"/>
+        <location filename="../src/PetChatBubble.cpp" line="265"/>
+        <source>发送</source>
+        <translation>Send</translation>
+    </message>
+</context>
+<context>
+    <name>PetConversation</name>
+    <message>
+        <location filename="../src/PetConversation.cpp" line="48"/>
+        <source>模型没有返回内容。</source>
+        <translation>The model returned no content.</translation>
+    </message>
+    <message>
+        <location filename="../src/PetConversation.cpp" line="67"/>
+        <source>发送失败：%1</source>
+        <translation>Send failed: %1</translation>
+    </message>
+    <message>
+        <location filename="../src/PetConversation.cpp" line="86"/>
+        <source>还没有配置模型地址：请先在「设置 → 模型」填写地址、密钥与模型名称。</source>
+        <translation>No model URL configured yet: fill in the URL, API key and model name under &quot;Settings → Model&quot; first.</translation>
+    </message>
+    <message>
+        <location filename="../src/PetConversation.cpp" line="130"/>
+        <source>已停止。</source>
+        <translation>Stopped.</translation>
     </message>
 </context>
 <context>
