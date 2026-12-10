@@ -1,12 +1,13 @@
 /* Head menu discs (src/HeadMenu.cpp). The three round buttons are plain
    QPushButton discs; their surface follows the same neutral button palette
-   FluentUI's own FluPushButton uses in this theme, only the radius is pushed
-   to half the 35px diameter so the disc stays a circle (18 is rounded up from 17.5 and Qt clamps a radius larger than half) (FluPushButton gets
-   its round shape from the [pill=true] variant). */
+   FluentUI's own FluPushButton uses in this theme. The radius must stay at
+   or below HALF the 35px diameter: 18px (> 17.5) renders as a plain square
+   on Qt 6.9 -- no clamping happens (measured with the --head-menu alpha
+   scan, corner pixels opaque) -- while 17px renders a true circle. */
 QPushButton#headMenuButton {
     background-color: rgb(44, 48, 54);
     border: 1px solid rgb(71, 74, 79);
-    border-radius: 18px;
+    border-radius: 17px;
 }
 
 QPushButton#headMenuButton:hover {

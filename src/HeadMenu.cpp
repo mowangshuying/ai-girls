@@ -88,13 +88,15 @@ void HeadMenu::arrange()
     const int d = kButtonDiameter;
     const int half = d / 2;
 
-    // 对话 and 设置 flank her at the body's vertical midline, 退出 sits centred under
-    // her feet. The triangle is defined by HER box rather than by a fixed grid: the
-    // base spans body width + 2 gaps, the height is body half-height + gap, so the
-    // shape stays even as she is scaled or switches action -- and the destructive
-    // control keeps the isolated downward apex.
-    const QRect left(QPoint(body.left() - kBodyGap - d, body.center().y() - half), QSize(d, d));
-    const QRect right(QPoint(body.right() + kBodyGap, body.center().y() - half), QSize(d, d));
+    // 对话 and 设置 flank her at the body's lower quarter -- moved down from the
+    // vertical midline per user feedback (they used to hover beside her head),
+    // 退出 sits centred under her feet. The triangle is defined by HER box rather
+    // than by a fixed grid: the base spans body width + 2 gaps, so the shape stays
+    // even as she is scaled or switches action -- and the destructive control keeps
+    // the isolated downward apex.
+    const int flankY = body.top() + body.height() * 3 / 4 - half;
+    const QRect left(QPoint(body.left() - kBodyGap - d, flankY), QSize(d, d));
+    const QRect right(QPoint(body.right() + kBodyGap, flankY), QSize(d, d));
     const QRect below(QPoint(body.center().x() - half, body.bottom() + kBodyGap), QSize(d, d));
 
     const QRect bound = left.united(right).united(below);
