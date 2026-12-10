@@ -3,6 +3,7 @@
 #include <QVector>
 #include <QWidget>
 
+class FluCheckBox;
 class FluRadioButton;
 class QLabel;
 class Pet;
@@ -42,4 +43,7 @@ private:
     // values clicked() hands back (the ladder is a constant table).
     QVector<qreal> scales_;
     QVector<FluRadioButton*> scaleButtons_;
+    // Mirrors the user's click-through preference (Pet::isClickThroughRequested());
+    // the applied state still follows the grace window inside Pet.
+    FluCheckBox* clickThroughCheck_ = nullptr;
 };

@@ -110,6 +110,10 @@ public:
     // table stays here as the single source of truth.
     qreal displayScale() const { return displayScale_; }
     QVector<qreal> sizeValues() const { return sizeValues_; }
+    // The user's click-through preference (the applied state follows the grace
+    // window and exception suspensions inside Pet), mirrored by the 角色 page's
+    // checkbox via clickThroughChanged().
+    bool isClickThroughRequested() const { return clickThrough_.isRequested(); }
     QSize displaySize() const;
 
     // The walk semantic table, exposed read-only for the --gait-metrics cross-check so the
@@ -209,6 +213,11 @@ signals:
     // page's radio buttons) and other listeners re-read the applied scale. The
     // value is the clamped scale, not the ladder rung.
     void displayScaleChanged(qreal scale);
+    // Emitted from setClickThrough() only when the preference really flips
+    // (an equal-value call returns early). Grace-window expiry and exception
+    // suspends re-apply the flags without touching the preference, so they
+    // deliberately do not emit.
+    void clickThroughChanged(bool enabled);
 
 protected:
     void paintEvent(QPaintEvent* event) override;

@@ -3,6 +3,7 @@
 #include "Pet.h"
 #include "behaviour/ScrollScale.h"
 
+#include <FluCheckBox.h>
 #include <FluRadioButton.h>
 
 #include <QHBoxLayout>
@@ -44,11 +45,21 @@ RolePage::RolePage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
         scaleButtons_.append(button);
     }
     root->addLayout(row);
+    root->addSpacing(6);
+    // Click-through toggle: the same preference as the tray toggle
+    // (isClickThroughRequested()), the same setClickThrough() path -- the
+    // grace window and the exception suspensions live in Pet, this page
+    // only mirrors the preference.
+    clickThroughCheck_ = new FluCheckBox(tr("点击穿透"), this);
+    root->addWidget(clickThroughCheck_);
     root->addStretch();
 
     if (pet_) {
         reflectScale(pet_->displayScale());
         connect(pet_, &Pet::displayScaleChanged, this, &RolePage::reflectScale);
+        clickThroughCheck_->setChecked(pet_->isClickThroughRequested());
+        connect(pet_, &Pet::clickThroughChanged, this,
+                [this](bool on) { clickThroughCheck_->setChecked(on); });
     }
 
     retranslateUi();
@@ -58,6 +69,7 @@ void RolePage::retranslateUi()
 {
     titleLabel_->setText(tr("角色"));
     hintLabel_->setText(tr("选择桌宠的显示大小。"));
+    clickThroughCheck_->setText(tr("点击穿透"));
 }
 
 void RolePage::reflectScale(qreal scale)

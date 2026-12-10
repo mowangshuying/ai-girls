@@ -2308,6 +2308,7 @@ void Pet::setClickThrough(bool enabled)
     applyClickThrough(QStringLiteral("切换开关"));
     refreshChecks();
     saveState();
+    emit clickThroughChanged(clickThrough_.isRequested());
 }
 
 // §10.3: the wheel had no binding at all before this. Up zooms in, down zooms out, one rung of
