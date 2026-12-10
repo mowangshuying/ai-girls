@@ -2254,6 +2254,7 @@ void Pet::setTopmost(bool topmost)
     // The glyph is the only state indicator this menu has.
     refreshChecks();
     saveState();
+    emit topmostChanged(topmost_);
 }
 
 // The §10.2 exception list, stated once. A transparent window cannot be operated at all, so

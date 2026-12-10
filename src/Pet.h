@@ -218,6 +218,10 @@ signals:
     // suspends re-apply the flags without touching the preference, so they
     // deliberately do not emit.
     void clickThroughChanged(bool enabled);
+    // Emitted from setTopmost() after rebuildWindowFlags() and the bubble
+    // z-band sync; the 角色 page's checkbox follows it (the tray glyph is
+    // refreshed by refreshChecks() on the same path).
+    void topmostChanged(bool enabled);
 
 protected:
     void paintEvent(QPaintEvent* event) override;

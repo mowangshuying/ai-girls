@@ -186,17 +186,23 @@
     <name>RolePage</name>
     <message>
         <location filename="../src/RolePage.cpp" line="53"/>
-        <location filename="../src/RolePage.cpp" line="72"/>
+        <location filename="../src/RolePage.cpp" line="80"/>
         <source>点击穿透</source>
         <translation>Click-through</translation>
     </message>
     <message>
-        <location filename="../src/RolePage.cpp" line="70"/>
+        <location filename="../src/RolePage.cpp" line="58"/>
+        <location filename="../src/RolePage.cpp" line="81"/>
+        <source>始终置顶</source>
+        <translation>Always on top</translation>
+    </message>
+    <message>
+        <location filename="../src/RolePage.cpp" line="78"/>
         <source>角色</source>
         <translation>Role</translation>
     </message>
     <message>
-        <location filename="../src/RolePage.cpp" line="71"/>
+        <location filename="../src/RolePage.cpp" line="79"/>
         <source>选择桌宠的显示大小。</source>
         <translation>Choose how large the pet shows up.</translation>
     </message>

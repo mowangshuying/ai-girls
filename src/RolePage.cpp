@@ -52,6 +52,11 @@ RolePage::RolePage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
     // only mirrors the preference.
     clickThroughCheck_ = new FluCheckBox(tr("点击穿透"), this);
     root->addWidget(clickThroughCheck_);
+    // Always-on-top: the same preference as the tray toggle (isTopmost());
+    // rebuildWindowFlags()'s native-handle recreation and the bubble z-band
+    // sync live in Pet, this page only mirrors the preference.
+    topmostCheck_ = new FluCheckBox(tr("始终置顶"), this);
+    root->addWidget(topmostCheck_);
     root->addStretch();
 
     if (pet_) {
@@ -60,6 +65,9 @@ RolePage::RolePage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
         clickThroughCheck_->setChecked(pet_->isClickThroughRequested());
         connect(pet_, &Pet::clickThroughChanged, this,
                 [this](bool on) { clickThroughCheck_->setChecked(on); });
+        topmostCheck_->setChecked(pet_->isTopmost());
+        connect(pet_, &Pet::topmostChanged, this,
+                [this](bool on) { topmostCheck_->setChecked(on); });
     }
 
     retranslateUi();
@@ -70,6 +78,7 @@ void RolePage::retranslateUi()
     titleLabel_->setText(tr("角色"));
     hintLabel_->setText(tr("选择桌宠的显示大小。"));
     clickThroughCheck_->setText(tr("点击穿透"));
+    topmostCheck_->setText(tr("始终置顶"));
 }
 
 void RolePage::reflectScale(qreal scale)
