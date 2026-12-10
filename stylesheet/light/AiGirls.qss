@@ -8,7 +8,7 @@ AiGirls {
 
 /* Navigation pages: one step lighter than the window, like the FluentUI
    gallery's own page tiles (FluHomePage.qss). */
-#placeholderPage {
+#rolePage {
     background-color: rgb(249, 249, 249);
     border-width: 1px;
     border-style: solid;
@@ -87,6 +87,14 @@ AiGirls {
 }
 
 #actionsHint {
+    color: rgb(96, 96, 96);
+}
+
+#roleTitle {
+    color: rgb(0, 0, 0);
+}
+
+#roleHint {
     color: rgb(96, 96, 96);
 }
 

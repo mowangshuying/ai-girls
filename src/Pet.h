@@ -105,6 +105,11 @@ public:
     // Frame rate and geometry always come from the manifest, never from here.
     void setSheet(const SpriteSheet& sheet);
     void setDisplayScale(qreal displayScale);
+    // Current scale and the ladder behind it, read-only for pages: the 角色 page's
+    // radio buttons mirror the ladder and the tray submenu builds from it, so the
+    // table stays here as the single source of truth.
+    qreal displayScale() const { return displayScale_; }
+    QVector<qreal> sizeValues() const { return sizeValues_; }
     QSize displaySize() const;
 
     // The walk semantic table, exposed read-only for the --gait-metrics cross-check so the
@@ -200,6 +205,10 @@ signals:
     // deliberately not announced: it borrows the stage and hands it back, so the base the
     // page marks never changed and a highlight flicker would be a lie.
     void baseActionChanged(const QString& file);
+    // Emitted from setDisplayScale() after the resize+save, so pages (the 角色
+    // page's radio buttons) and other listeners re-read the applied scale. The
+    // value is the clamped scale, not the ladder rung.
+    void displayScaleChanged(qreal scale);
 
 protected:
     void paintEvent(QPaintEvent* event) override;

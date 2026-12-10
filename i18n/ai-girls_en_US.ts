@@ -17,42 +17,34 @@
 <context>
     <name>AiGirls</name>
     <message>
-        <location filename="../src/AiGirls.cpp" line="67"/>
-        <location filename="../src/AiGirls.cpp" line="226"/>
+        <location filename="../src/AiGirls.cpp" line="37"/>
+        <location filename="../src/AiGirls.cpp" line="198"/>
         <source>ai娘</source>
         <translation>ai娘</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="107"/>
-        <location filename="../src/AiGirls.cpp" line="136"/>
-        <location filename="../src/AiGirls.cpp" line="227"/>
-        <location filename="../src/AiGirls.cpp" line="231"/>
+        <location filename="../src/AiGirls.cpp" line="77"/>
+        <location filename="../src/AiGirls.cpp" line="199"/>
         <source>角色</source>
         <translation>Role</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="108"/>
-        <location filename="../src/AiGirls.cpp" line="228"/>
+        <location filename="../src/AiGirls.cpp" line="78"/>
+        <location filename="../src/AiGirls.cpp" line="200"/>
         <source>动作</source>
         <translation>Actions</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="113"/>
-        <location filename="../src/AiGirls.cpp" line="229"/>
+        <location filename="../src/AiGirls.cpp" line="83"/>
+        <location filename="../src/AiGirls.cpp" line="201"/>
         <source>会话</source>
         <translation>Chat</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="114"/>
-        <location filename="../src/AiGirls.cpp" line="230"/>
+        <location filename="../src/AiGirls.cpp" line="84"/>
+        <location filename="../src/AiGirls.cpp" line="202"/>
         <source>设置</source>
         <translation>Settings</translation>
-    </message>
-    <message>
-        <location filename="../src/AiGirls.cpp" line="136"/>
-        <location filename="../src/AiGirls.cpp" line="232"/>
-        <source>角色信息（占位页）。</source>
-        <translation>Role info (placeholder).</translation>
     </message>
 </context>
 <context>
@@ -188,6 +180,19 @@
         <location filename="../src/PetConversation.cpp" line="130"/>
         <source>已停止。</source>
         <translation>Stopped.</translation>
+    </message>
+</context>
+<context>
+    <name>RolePage</name>
+    <message>
+        <location filename="../src/RolePage.cpp" line="53"/>
+        <source>角色</source>
+        <translation>Role</translation>
+    </message>
+    <message>
+        <location filename="../src/RolePage.cpp" line="54"/>
+        <source>选择桌宠的显示大小。</source>
+        <translation>Choose how large the pet shows up.</translation>
     </message>
 </context>
 <context>

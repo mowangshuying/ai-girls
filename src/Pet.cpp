@@ -1340,6 +1340,7 @@ void Pet::setDisplayScale(qreal displayScale)
     refreshChecks();
     update();
     saveState();
+    emit displayScaleChanged(displayScale_);
 }
 
 QSize Pet::displaySize() const

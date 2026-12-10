@@ -1,0 +1,72 @@
+#include "RolePage.h"
+
+#include "Pet.h"
+#include "behaviour/ScrollScale.h"
+
+#include <FluRadioButton.h>
+
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QVBoxLayout>
+
+RolePage::RolePage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
+{
+    // Same card treatment as the other content pages (AiGirls.qss #rolePage);
+    // without WA_StyledBackground a plain QWidget silently ignores the qss.
+    setObjectName(QStringLiteral("rolePage"));
+    setAttribute(Qt::WA_StyledBackground, true);
+
+    auto* root = new QVBoxLayout(this);
+    root->setContentsMargins(35, 35, 35, 35);
+    root->setSpacing(8);
+
+    titleLabel_ = new QLabel(this);
+    titleLabel_->setObjectName(QStringLiteral("roleTitle"));
+    hintLabel_ = new QLabel(this);
+    hintLabel_->setObjectName(QStringLiteral("roleHint"));
+    root->addWidget(titleLabel_);
+    root->addWidget(hintLabel_);
+
+    // The ladder is Pet's constant table (also behind the tray size submenu and
+    // the wheel); mirroring it here costs nothing and keeps one source of truth.
+    // Buttons sit in one horizontal row (user feedback): same parent widget, so
+    // Qt's default radio exclusivity still applies without a QButtonGroup.
+    scales_ = pet_ ? pet_->sizeValues() : QVector<qreal>();
+    auto* row = new QHBoxLayout;
+    row->setSpacing(18);
+    for (int i = 0; i < scales_.size(); ++i) {
+        auto* button = new FluRadioButton(QStringLiteral("%1%").arg(int(qRound(scales_.at(i) * 100.0))), this);
+        // clicked(), not toggled(): setChecked() from the change signal must not
+        // feed back into setDisplayScale(). Same-parent radio buttons are
+        // exclusive by Qt's default, one per ladder rung.
+        connect(button, &QRadioButton::clicked, this, [this, i] { pet_->setDisplayScale(scales_.at(i)); });
+        row->addWidget(button);
+        scaleButtons_.append(button);
+    }
+    root->addLayout(row);
+    root->addStretch();
+
+    if (pet_) {
+        reflectScale(pet_->displayScale());
+        connect(pet_, &Pet::displayScaleChanged, this, &RolePage::reflectScale);
+    }
+
+    retranslateUi();
+}
+
+void RolePage::retranslateUi()
+{
+    titleLabel_->setText(tr("角色"));
+    hintLabel_->setText(tr("选择桌宠的显示大小。"));
+}
+
+void RolePage::reflectScale(qreal scale)
+{
+    if (!pet_) {
+        return;
+    }
+    const int rung = scrollscale::nearestRung(pet_->sizeValues(), scale);
+    for (int i = 0; i < scaleButtons_.size(); ++i) {
+        scaleButtons_.at(i)->setChecked(i == rung);
+    }
+}

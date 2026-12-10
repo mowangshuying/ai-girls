@@ -2,13 +2,13 @@
 
 #include <FluFrameLessWidget.h>
 
-class FluLabel;
 class FluStackedLayout;
 class FluVNavigationIconTextItem;
 class FluVNavigationSettingsItem;
 class FluVNavigationView;
 class ChatPage;
 class ActionsPage;
+class RolePage;
 class Pet;
 class SettingsPage;
 
@@ -56,11 +56,12 @@ private:
     FluVNavigationIconTextItem* actionsItem_ = nullptr;
     FluVNavigationIconTextItem* chatItem_ = nullptr;
     FluVNavigationSettingsItem* settingsItem_ = nullptr;
-    FluLabel* homeTitle_ = nullptr;
-    FluLabel* homeBody_ = nullptr;
+
+
     // Real page (not a placeholder): its own retranslateUi() owns the strings,
     // so nothing is stored here beyond the pointer. The action page is the same
     // shape and additionally needs the pet to send playback requests to.
+    RolePage* rolePage_ = nullptr;
     ActionsPage* actionsPage_ = nullptr;
     ChatPage* chatPage_ = nullptr;
     SettingsPage* settingsPage_ = nullptr;
