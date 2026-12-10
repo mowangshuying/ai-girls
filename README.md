@@ -58,7 +58,7 @@ add_subdirectory(3rdparty/FluentUI EXCLUDE_FROM_ALL)
 ├── i18n/                  # 国际化翻译 .ts / .qm（en-US 目录；zh-CN 是源语言，无目录）
 ├── stylesheet/            # 应用 QSS 样式表（light / dark / atomOneDark 三套，构建时嵌入 :/stylesheet/）
 ├── res/                   # 资源目录：运行期素材 + 构建期 Windows 资源
-│   ├── app.ico            # exe 图标（原创徽标，由 scripts/design_icon.ps1 生成）
+│   ├── app.ico            # exe 图标（qianwen 娘角色帧，由 scripts/make_icon.ps1 从精灵帧生成）
 │   ├── app-icon.png       # 窗口/任务栏图标源图（构建时嵌入 :/app/app-icon.png）
 │   ├── versioninfo.rc.in  # PE 版本元信息模板（版本号单一来源是 CMake）
 │   └── pets/qwen/         # 通义千问娘动作包（106 个 WebP 精灵图）
@@ -66,9 +66,9 @@ add_subdirectory(3rdparty/FluentUI EXCLUDE_FROM_ALL)
 │       ├── name-map.json  # 中文动作 id → 英文文件名 slug
 │       └── ATTRIBUTION.md # 素材署名
 ├── scripts/
-│   ├── design_icon.ps1    # 程序图标生成器：原创矢量徽标（紫渐变圆角方块 + 六蓗白花 + 笑脸）绘制为 app.ico + app-icon.png
+│   ├── design_icon.ps1    # 备选：原创矢量徽标生成器（紫渐变圆角方块 + 六蓗白花 + 笑脸），当前未作为程序图标
 │   ├── fetch_pet_anims.py # 动作包抓取脚本（Python 3 标准库）
-│   ├── make_icon.ps1      # 旧管线：从精灵帧生成 app.ico（角色包围盒 → 多尺寸 PNG → ICO）
+│   ├── make_icon.ps1      # 程序图标生成器：从 qianwen 精灵帧裁剪生成 app.ico（角色包围盒 → 多尺寸 PNG → ICO）
 │   └── package.ps1        # Windows 发布打包（windeployqt + MSVC 运行库 + 自包含校验）
 ├── RELEASE-NOTES.txt      # 随产物分发的发布与许可说明（必须留在仓库根目录）
 └── .gitattributes         # *.webp binary

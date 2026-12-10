@@ -1,13 +1,15 @@
 <#
 .SYNOPSIS
-    Draw the original app icon (flower + smiley on a Qwen-purple tile) and
+    Draw the original vector mark (flower + smiley on a Qwen-purple tile) and
     pack it into res/app.ico plus a 256px PNG for the Qt window icon.
 
 .DESCRIPTION
-    The exe icon is an original vector-style mark -- a six-petal white flower
-    with a yellow smiley centre, two leaves and sparkles on a rounded purple
-    gradient tile. It is NOT derived from the character sprites (those carry
-    the non-commercial/attribution licence; the icon does not need to).
+    Fallback generator, currently NOT the shipped icon: res/app.ico and
+    res/app-icon.png are sprite-derived via scripts/make_icon.ps1. Running
+    this overwrites both with an original vector-style mark -- a six-petal
+    white flower with a yellow smiley centre, two leaves and sparkles on a
+    rounded purple gradient tile, not derived from the character sprites
+    (those carry the non-commercial/attribution licence).
     Everything is drawn with GDI+ at 1024 and downsampled with bicubic, so
     regeneration is deterministic:
 
