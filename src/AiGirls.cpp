@@ -104,7 +104,7 @@ AiGirls::AiGirls(Pet *pet, QWidget *parent) : FluFrameLessWidget(parent), pet_(p
     m_contentLayout->addWidget(navView_);
     m_contentLayout->addLayout(pages_, 1);
 
-    homeItem_ = navView_->insertIconTextItem(FluAwesomeType::Home, tr("首页"), QStringLiteral("HomePage"));
+    homeItem_ = navView_->insertIconTextItem(FluAwesomeType::Contact, tr("角色"), QStringLiteral("HomePage"));
     actionsItem_ = navView_->insertIconTextItem(FluAwesomeType::Game, tr("动作"), QStringLiteral("ActionsPage"));
     // Chat is deliberately a SINGLE conversation for the pet (user decision
     // 2026-12-08): no session list, no session management -- that shape
@@ -133,7 +133,7 @@ AiGirls::AiGirls(Pet *pet, QWidget *parent) : FluFrameLessWidget(parent), pet_(p
     navView_->setViewWidth(226);
 
     pages_->addWidget(QStringLiteral("HomePage"),
-                      makePlaceholderPage(tr("首页"), tr("桌宠状态概览（占位页）。"), &homeTitle_, &homeBody_));
+                      makePlaceholderPage(tr("角色"), tr("角色信息（占位页）。"), &homeTitle_, &homeBody_));
     // The 动作 page is real now: the whole pack as a grid of squares, click to play
     // (see ActionsPage). It needs the pet in both directions -- playback on click and the
     // current base action to highlight -- so it is built with that pointer. Its strings
@@ -224,12 +224,12 @@ void AiGirls::openChatPage()
 void AiGirls::retranslateUi()
 {
     setWindowTitle(tr("ai娘"));
-    homeItem_->getLabel()->setText(tr("首页"));
+    homeItem_->getLabel()->setText(tr("角色"));
     actionsItem_->getLabel()->setText(tr("动作"));
     chatItem_->getLabel()->setText(tr("会话"));
     settingsItem_->getLabel()->setText(tr("设置"));
-    homeTitle_->setText(tr("首页"));
-    homeBody_->setText(tr("桌宠状态概览（占位页）。"));
+    homeTitle_->setText(tr("角色"));
+    homeBody_->setText(tr("角色信息（占位页）。"));
     actionsPage_->retranslateUi();
     chatPage_->retranslateUi();
     settingsPage_->retranslateUi();

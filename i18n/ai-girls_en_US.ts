@@ -27,8 +27,8 @@
         <location filename="../src/AiGirls.cpp" line="136"/>
         <location filename="../src/AiGirls.cpp" line="227"/>
         <location filename="../src/AiGirls.cpp" line="231"/>
-        <source>首页</source>
-        <translation>Home</translation>
+        <source>角色</source>
+        <translation>Role</translation>
     </message>
     <message>
         <location filename="../src/AiGirls.cpp" line="108"/>
@@ -51,8 +51,8 @@
     <message>
         <location filename="../src/AiGirls.cpp" line="136"/>
         <location filename="../src/AiGirls.cpp" line="232"/>
-        <source>桌宠状态概览（占位页）。</source>
-        <translation>Desktop pet status overview (placeholder page).</translation>
+        <source>角色信息（占位页）。</source>
+        <translation>Role info (placeholder).</translation>
     </message>
 </context>
 <context>
@@ -135,34 +135,34 @@
 <context>
     <name>PetChatBubble</name>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="180"/>
+        <location filename="../src/PetChatBubble.cpp" line="176"/>
         <source>处理中…</source>
         <translation>Processing…</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="232"/>
+        <location filename="../src/PetChatBubble.cpp" line="234"/>
         <source>输入想说的话…</source>
         <translation>Say something…</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="233"/>
+        <location filename="../src/PetChatBubble.cpp" line="235"/>
         <source>在会话页继续</source>
         <translation>Continue in the chat page</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="234"/>
+        <location filename="../src/PetChatBubble.cpp" line="236"/>
         <source>关闭</source>
         <translation>Close</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="264"/>
-        <location filename="../src/PetChatBubble.cpp" line="265"/>
+        <location filename="../src/PetChatBubble.cpp" line="266"/>
+        <location filename="../src/PetChatBubble.cpp" line="267"/>
         <source>停止</source>
         <translation>Stop</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="264"/>
-        <location filename="../src/PetChatBubble.cpp" line="265"/>
+        <location filename="../src/PetChatBubble.cpp" line="266"/>
+        <location filename="../src/PetChatBubble.cpp" line="267"/>
         <source>发送</source>
         <translation>Send</translation>
     </message>
