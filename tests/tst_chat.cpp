@@ -13,6 +13,7 @@
 
 #include "TestHarness.h"
 
+#include "behaviour/ActionTool.h"
 #include "behaviour/ChatHistory.h"
 #include "behaviour/ChatParse.h"
 #include "behaviour/SseParser.h"
@@ -695,6 +696,84 @@ void testStreamErrorBody()
   CHECK(!cut.contains(QChar(0xFFFD)));
 }
 
+// ------------------------------------------------------- display tool parse
+//
+// The one tool the model can call (docs §13.2-D, user decision 2026-12-10): a
+// literal {{display:...}} block inside the reply. Pure parsing rules here --
+// the catalogue lookup lives in Pet, the loop lives nowhere.
+
+void testDisplayPassthroughWithoutCalls()
+{
+    const action_tool::Parsed none = action_tool::parse(QStringLiteral("just talking"));
+    CHECK(none.action.isEmpty());
+    CHECK(none.displayText == QStringLiteral("just talking"));
+    CHECK(action_tool::displayText(QStringLiteral("")).isEmpty());
+}
+
+void testDisplayExtractsTheAction()
+{
+    const action_tool::Parsed one = action_tool::parse(
+        QStringLiteral("{{display: wave}} hello"));
+    CHECK(one.action == QStringLiteral("wave"));
+    CHECK(one.displayText == QStringLiteral(" hello"));
+}
+
+void testDisplayMatchingIsLooseWhereItShouldBe()
+{
+    // any casing of the fixed tool name
+    const action_tool::Parsed cased = action_tool::parse(QStringLiteral("{{Display:wave}}"));
+    CHECK(cased.action == QStringLiteral("wave"));
+    // full-width colon (U+FF1A), which a Chinese-trained model types too
+    const action_tool::Parsed full = action_tool::parse(
+        QStringLiteral("{{display\xEF\xBC\x9Awave}}"));
+    CHECK(full.action == QStringLiteral("wave"));
+    CHECK(full.displayText.isEmpty());
+}
+
+void testDisplayStripsEveryCallKeepsFirstAction()
+{
+    const action_tool::Parsed two = action_tool::parse(
+        QStringLiteral("a {{display:one}} b {{display:two}} c"));
+    CHECK(two.action == QStringLiteral("one"));
+    CHECK(two.displayText == QStringLiteral("a b c"));
+}
+
+void testDisplayIgnoresEmptyArgumentsAndForeignBraces()
+{
+    // an empty call strips but resolves to nothing; a later call still wins.
+    // The second block sits at the very end, so its leading space is NOT
+    // squeezed (the absorber needs a space on both sides) -- one space remains.
+    const action_tool::Parsed mixed = action_tool::parse(
+        QStringLiteral("{{display:}} {{display:real}}"));
+    CHECK(mixed.action == QStringLiteral("real"));
+    CHECK(mixed.displayText == QStringLiteral(" "));
+    // foreign braces are prose, untouched
+    const action_tool::Parsed p = action_tool::parse(QStringLiteral("{{keep}} {{display:x}}"));
+    CHECK(p.action == QStringLiteral("x"));
+    CHECK(p.displayText == QStringLiteral("{{keep}} "));
+}
+
+void testDisplayFailsClosedOnUnclosedBlock()
+{
+    const QString cut = QStringLiteral("hello {{display:wa");
+    const action_tool::Parsed p = action_tool::parse(cut);
+    CHECK(p.action.isEmpty());
+    CHECK(p.displayText == cut);
+    // a nested `{{` before the closing braces makes the whole span one argument:
+    // the rule is "first }} closes", kept simple on purpose
+    const QString nested = QStringLiteral("{{display:x {{display:real}}");
+    const action_tool::Parsed q = action_tool::parse(nested);
+    CHECK(q.action == QStringLiteral("x {{display:real"));
+    CHECK(q.displayText.isEmpty());
+}
+
+void testDisplayTrimsTheArgument()
+{
+    const action_tool::Parsed spaced = action_tool::parse(QStringLiteral("{{display:   }}"));
+    CHECK(spaced.action.isEmpty());
+    CHECK(spaced.displayText.isEmpty());
+}
+
 } // namespace
 
 int tst_chat()
@@ -736,6 +815,14 @@ int tst_chat()
   testParseFrameProtocolError();
   testSseHalfMultibyte();
   testStreamErrorBody();
+
+  testDisplayPassthroughWithoutCalls();
+  testDisplayExtractsTheAction();
+  testDisplayMatchingIsLooseWhereItShouldBe();
+  testDisplayStripsEveryCallKeepsFirstAction();
+  testDisplayIgnoresEmptyArgumentsAndForeignBraces();
+  testDisplayFailsClosedOnUnclosedBlock();
+  testDisplayTrimsTheArgument();
 
   return tst::failCount() - before;
 }

@@ -2,6 +2,9 @@
 
 #include "AppConfig.h"
 #include "ChatClient.h"
+#include "behaviour/ActionTool.h"
+
+#include <QStringList>
 
 namespace {
 
@@ -49,6 +52,7 @@ PetConversation::PetConversation(QObject *parent) : QObject(parent)
     } else {
       commitAssistant(fullText);
     }
+    emitDisplayCall(fullText);
     setBusy(false);
     emit replySettled();
   });
@@ -62,6 +66,7 @@ PetConversation::PetConversation(QObject *parent) : QObject(parent)
     // pet managed to say before the failure (user decision): a half-spoken
     // sentence is remembered rather than erased.
     commitAssistant(client_->partialText());
+    emitDisplayCall(client_->partialText());
     setBusy(false);
     emit replySettled();
     emit statusNotice(tr("发送失败：%1").arg(reason));
@@ -92,7 +97,7 @@ void PetConversation::send(const QString &text)
 
   chathistory::Msg persona;
   persona.role = QStringLiteral("system");
-  persona.text = QString::fromUtf8(kSystemPersona);
+  persona.text = personaText();
 
   QVector<chathistory::Msg> withSystem;
   withSystem.reserve(history_.size() + 1);
@@ -125,6 +130,7 @@ void PetConversation::abort()
   const QString spoken = client_->partialText();
   client_->abort();
   commitAssistant(spoken);
+  emitDisplayCall(spoken);
   setBusy(false);
   emit replySettled();
   emit statusNotice(tr("已停止。"));
@@ -143,5 +149,36 @@ void PetConversation::commitAssistant(const QString &text)
 {
   if (!text.isEmpty()) {
     history_.append({assistantRole(), text});
+  }
+}
+
+void PetConversation::setDisplayActions(const QStringList &names)
+{
+  displayActions_ = names;
+}
+
+QString PetConversation::personaText() const
+{
+  QString text = QString::fromUtf8(kSystemPersona);
+  if (!displayActions_.isEmpty()) {
+    // The display tool (docs §13.2-D, user decision 2026-12-10): ONE fixed tool
+    // with its catalogue spelled out, so the model can only pick names that
+    // exist. Byte-stable across turns like the rest of the persona -- the names
+    // come from the manifest, never from the model or from a menu click.
+    text += QStringLiteral("\n\n你可以用 {{display:动作名}} 让自己当场做出一个动作。"
+                           "动作名必须从这个清单里选：");
+    text += displayActions_.join(QStringLiteral("、"));
+    text += QStringLiteral("。每次回复最多写一个调用，调用写在回复文字里。");
+  }
+  return text;
+}
+
+void PetConversation::emitDisplayCall(const QString &reply)
+{
+  // One parse per finished reply, on the full text only. A half-streamed block
+  // is unresolvable by design, and the tool has no mid-flight state.
+  const QString action = action_tool::parse(reply).action;
+  if (!action.isEmpty()) {
+    emit displayRequested(action);
   }
 }

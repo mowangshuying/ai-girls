@@ -55,6 +55,12 @@ private:
   // startStreaming/appendText/finishStreaming instead.
   MessageBubble *addBubble(MessageBubble::Role role);
   void appendBubble(MessageBubble::Role role, const QString &text);
+  // The display tool's call block (docs §13.2-D, user decision 2026-12-10): a
+  // reply that called the tool shows a chip below its bubble, so the model's
+  // reach into the pet's own action surface is visible rather than silent.
+  void appendToolChip(const QString &argument);
+  // Parses a finished reply and appends the chip when it contains a call.
+  void appendChipFor(const QString &reply);
   void scrollToBottom();
   void updateBubbleWidths();
   // Takes the text the composer already trimmed and cleared and asks the

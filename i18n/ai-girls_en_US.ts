@@ -88,12 +88,12 @@
 <context>
     <name>ChatPage</name>
     <message>
-        <location filename="../src/ChatPage.cpp" line="152"/>
+        <location filename="../src/ChatPage.cpp" line="161"/>
         <source>还没有聊天。配置好「设置 → 模型」后，就能在这里和 ai娘 说话。</source>
         <translation>No chat yet. Configure &quot;Settings → Model&quot; and you can talk to ai娘 here.</translation>
     </message>
     <message>
-        <location filename="../src/ChatPage.cpp" line="79"/>
+        <location filename="../src/ChatPage.cpp" line="81"/>
         <source>处理中…</source>
         <translation>Processing…</translation>
     </message>
@@ -127,34 +127,34 @@
 <context>
     <name>PetChatBubble</name>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="176"/>
+        <location filename="../src/PetChatBubble.cpp" line="177"/>
         <source>处理中…</source>
         <translation>Processing…</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="234"/>
+        <location filename="../src/PetChatBubble.cpp" line="240"/>
         <source>输入想说的话…</source>
         <translation>Say something…</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="235"/>
+        <location filename="../src/PetChatBubble.cpp" line="241"/>
         <source>在会话页继续</source>
         <translation>Continue in the chat page</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="236"/>
+        <location filename="../src/PetChatBubble.cpp" line="242"/>
         <source>关闭</source>
         <translation>Close</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="266"/>
-        <location filename="../src/PetChatBubble.cpp" line="267"/>
+        <location filename="../src/PetChatBubble.cpp" line="272"/>
+        <location filename="../src/PetChatBubble.cpp" line="273"/>
         <source>停止</source>
         <translation>Stop</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="266"/>
-        <location filename="../src/PetChatBubble.cpp" line="267"/>
+        <location filename="../src/PetChatBubble.cpp" line="272"/>
+        <location filename="../src/PetChatBubble.cpp" line="273"/>
         <source>发送</source>
         <translation>Send</translation>
     </message>
@@ -162,22 +162,22 @@
 <context>
     <name>PetConversation</name>
     <message>
-        <location filename="../src/PetConversation.cpp" line="48"/>
+        <location filename="../src/PetConversation.cpp" line="51"/>
         <source>模型没有返回内容。</source>
         <translation>The model returned no content.</translation>
     </message>
     <message>
-        <location filename="../src/PetConversation.cpp" line="67"/>
+        <location filename="../src/PetConversation.cpp" line="72"/>
         <source>发送失败：%1</source>
         <translation>Send failed: %1</translation>
     </message>
     <message>
-        <location filename="../src/PetConversation.cpp" line="86"/>
+        <location filename="../src/PetConversation.cpp" line="91"/>
         <source>还没有配置模型地址：请先在「设置 → 模型」填写地址、密钥与模型名称。</source>
         <translation>No model URL configured yet: fill in the URL, API key and model name under &quot;Settings → Model&quot; first.</translation>
     </message>
     <message>
-        <location filename="../src/PetConversation.cpp" line="130"/>
+        <location filename="../src/PetConversation.cpp" line="136"/>
         <source>已停止。</source>
         <translation>Stopped.</translation>
     </message>
@@ -387,6 +387,14 @@
         <location filename="../src/SettingsPage.cpp" line="295"/>
         <source>UI 组件：FluentUI</source>
         <translation>UI components: FluentUI</translation>
+    </message>
+</context>
+<context>
+    <name>ToolCallChip</name>
+    <message>
+        <location filename="../src/ToolCallChip.cpp" line="20"/>
+        <source>已表演</source>
+        <translation>Performed</translation>
     </message>
 </context>
 </TS>

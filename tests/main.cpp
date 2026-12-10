@@ -138,7 +138,7 @@ bool everyCompiledSuiteIsRegistered(QStringList* complaints)
 // 308 + 4203. Measured 2026-12-10: total ASSERTS=7880 with bubble at 871. The floor is
 // set two below that on purpose: bubble's count is a run-time number (869 that day,
 // 871 today), and the floor must only catch lost assertions, never a smaller screen.
-constexpr int kMinAssertsFloor = 7878;
+constexpr int kMinAssertsFloor = 7910;
 
 } // namespace
 

@@ -3,6 +3,7 @@
 #include "MessageBubble.h"
 #include "Pet.h"
 #include "PetConversation.h"
+#include "behaviour/ActionTool.h"
 #include "behaviour/BubbleLayout.h"
 
 #include <FluDef.h>
@@ -190,6 +191,11 @@ void PetChatBubble::bindConversation()
     }
     streaming_ = false;
     replyBubble_->finishStreaming();
+    // The display tool's call block is protocol, not prose: strip it before the
+    // dwell is measured against the rendered lines. During streaming the raw
+    // text shows as it arrives (half a block is unparseable and honestly shown);
+    // the settled pass is where it comes off.
+    replyBubble_->setContent(action_tool::displayText(replyBubble_->streamedText()), true);
     // Reading time, not a fixed timeout: how long the bubble stays is what the
     // rendered reply costs (see bubble::dismissHoldMs).
     dismissHoldMs_ = bubble::dismissHoldMs(replyBubble_->displayLines());

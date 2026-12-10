@@ -3,6 +3,7 @@
 #include "behaviour/ChatHistory.h"
 
 #include <QObject>
+#include <QStringList>
 #include <QVector>
 
 class ChatClient;
@@ -38,6 +39,15 @@ public:
   const QVector<chathistory::Msg> &history() const { return history_; }
   bool isBusy() const { return busy_; }
 
+  // The display tool's catalogue (docs/ai娘设计.md §13.2-D, user decision
+  // 2026-12-10): the CJK action names the model may call with
+  // `{{display:动作名}}`. Set once by Pet from its ActionLibrary, before the
+  // first send; the persona is rebuilt per request, so the very first turn
+  // already carries it. An empty catalogue (no library loaded) means the
+  // persona advertises no tool, while the parser still runs fail-closed: a
+  // call nobody can resolve simply never emits.
+  void setDisplayActions(const QStringList &names);
+
 public slots:
   // Sends one turn. Silently drops an empty text or a send while a reply is in
   // flight; otherwise emits, in order, either sendRejected+statusNotice (no
@@ -54,6 +64,13 @@ signals:
   void userTurn(const QString &text);
   void replyStarted();
   void replyDelta(const QString &delta);
+  // The model asked -- through the one fixed `{{display:...}}` block in its
+  // reply -- to perform one of her own actions. The argument is the RAW name as
+  // written; resolving it against the action catalogue (and deciding to play)
+  // is Pet's job. Emitted at most once per settled reply, after
+  // commitAssistant: the transcript keeps the block verbatim, so the model sees
+  // next turn what it called this turn.
+  void displayRequested(const QString &action);
   // The assistant turn is over, however it ended: finished, failed or stopped.
   // Views finalise whatever they have on screen; the text that belongs in history
   // was already committed here.
@@ -70,10 +87,16 @@ signals:
 private:
   void setBusy(bool busy);
   void commitAssistant(const QString &text);
+  // The persona is prompt text (never tr()): the fixed boundary wording plus,
+  // once a catalogue is set, the display-tool advertisement with its names.
+  QString personaText() const;
+  // One parse per finished reply, on the full text only.
+  void emitDisplayCall(const QString &reply);
 
   QVector<chathistory::Msg> history_;
   ChatClient *client_ = nullptr;
   bool busy_ = false;
+  QStringList displayActions_;
   // True between replyStarted and the terminal outcome. Guards every client
   // signal: a late delta or a stray terminal from a turn that was already
   // settled (or aborted) must not open a second assistant turn.

@@ -48,6 +48,7 @@ qt_add_executable(ai-girls
     src/SendMsgButton.cpp
     src/ActionsPage.cpp
     src/RolePage.cpp
+    src/ToolCallChip.cpp
 )
 
 set_target_properties(ai-girls PROPERTIES WIN32_EXECUTABLE TRUE)

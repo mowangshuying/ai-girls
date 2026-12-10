@@ -486,6 +486,35 @@ Pet::Pet(const SpriteSheet& sheet, const ActionLibrary* library, qreal displaySc
     // 会话 page inside the main window and the speech bubble over the head -- are
     // created lazily, so whichever opens first has to find the same turns.
     conversation_ = new PetConversation(this);
+    // The display tool (docs/ai娘设计.md §13.2-D, user decision 2026-12-10): the
+    // catalogue is the manifest's own CJK names, advertised once in the persona;
+    // a call resolves through the same find() the menu uses and plays exactly one
+    // ambient round -- armWalk() is never armed from here, so a Translate gait
+    // performs in place and the window does not move. An unknown name is
+    // ignored: the model cannot make her do anything the pack does not contain.
+    if (library_) {
+        QStringList displayNames;
+        displayNames.reserve(library_->actions().size());
+        for (const PetAction& action : library_->actions()) {
+            displayNames.append(action.id);
+        }
+        conversation_->setDisplayActions(displayNames);
+        connect(conversation_, &PetConversation::displayRequested, this, [this](const QString& name) {
+            if (!playing_) {
+                return; // paused means quiet, also for a model-called performance
+            }
+            const PetAction* action = library_->find(name);
+            if (!action) {
+                qInfo().noquote() << QStringLiteral("display 动作不在清单中，忽略：%1").arg(name);
+                return;
+            }
+            playOverride(action->file, false, override_policy::OverridePolicy::ambient());
+            // A model-called performance is attention, same as a gesture: the idle
+            // and walk beats must not land on top of it.
+            restartIdleCountdown();
+            restartWalkCountdown();
+        });
+    }
     // Before any surface that carries tr() strings exists: the saved choice has to
     // be in effect for the bubble and for the main window whenever they are built.
     applyLanguage(appConfig::language(QStringLiteral("zh-CN")));

@@ -2,6 +2,8 @@
 
 #include "ChatMsgEdit.h"
 #include "PetConversation.h"
+#include "ToolCallChip.h"
+#include "behaviour/ActionTool.h"
 
 #include <FluVScrollView.h>
 
@@ -142,8 +144,15 @@ ChatPage::ChatPage(PetConversation *conversation, QWidget *parent)
   // "two unrelated brains" the shared PetConversation exists to prevent.
   for (const chathistory::Msg &msg : conversation_->history())
   {
-    appendBubble(msg.role == QLatin1String("user") ? MessageBubble::User : MessageBubble::Assistant,
-                 msg.text);
+    const bool user = msg.role == QLatin1String("user");
+    appendBubble(user ? MessageBubble::User : MessageBubble::Assistant, msg.text);
+    // The call block travels with the reply it was written into: history keeps
+    // the original text, so re-parsing it here rebuilds the same chip the live
+    // turn showed.
+    if (!user)
+    {
+      appendChipFor(msg.text);
+    }
   }
 }
 
@@ -187,8 +196,39 @@ void ChatPage::appendBubble(MessageBubble::Role role, const QString &text)
 {
   MessageBubble *bubble = addBubble(role);
   // Markdown rendering only for replies (lite-harness rule: the user's own text
-  // is never reinterpreted as markup), see MessageBubble::setContent.
-  bubble->setContent(text, role == MessageBubble::Assistant);
+  // is never reinterpreted as markup), see MessageBubble::setContent.  The
+  // display tool's call block is protocol, not prose (docs §13.2-D): the
+  // transcript keeps it, the rendered bubble does not; user lines pass as-is.
+  bubble->setContent(role == MessageBubble::Assistant ? action_tool::displayText(text) : text,
+                     role == MessageBubble::Assistant);
+}
+
+void ChatPage::appendChipFor(const QString &reply)
+{
+  const QString action = action_tool::parse(reply).action;
+  if (!action.isEmpty())
+  {
+    appendToolChip(action);
+  }
+}
+
+void ChatPage::appendToolChip(const QString &argument)
+{
+  // The tool-execution block (lite-harness pattern): one visible row per call,
+  // so the model's reach into the pet's own action surface is inspectable
+  // rather than silent. Single-round protocol means no spinner and no result
+  // row -- the performance itself is the result, playing on screen right now.
+  auto *chip = new ToolCallChip(QStringLiteral("display"), argument, list_);
+  column_->insertWidget(column_->count() - 1, chip);
+  // No maximum width on purpose: the viewport width is meaningless before the
+  // page is laid out (the history catch-up path runs in the constructor), and
+  // updateBubbleWidths() only revisits MessageBubbles -- a capped chip from
+  // that path would stay a vertical sliver for ever. The chip sizes itself to
+  // its one-line content instead.
+  chip->show();
+  // Like addBubble: this turn is the user's own, chase it to the bottom.
+  followBottom_ = true;
+  requestScrollToBottom();
 }
 
 void ChatPage::doScrollToBottom()
@@ -273,10 +313,12 @@ void ChatPage::onReplySettled()
     if (!history.isEmpty() && history.last().role == QLatin1String("assistant"))
     {
       appendBubble(MessageBubble::Assistant, history.last().text);
+      appendChipFor(history.last().text);
     }
     return;
   }
   current_->finishStreaming();
+  appendChipFor(current_->streamedText());
   current_ = nullptr;
   flushPendingScroll();
 }
