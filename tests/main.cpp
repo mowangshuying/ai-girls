@@ -27,6 +27,8 @@ int tst_gestures();
 int tst_override();
 int tst_chat();
 int tst_bubble();
+int tst_affinity();
+int tst_schedule();
 
 namespace {
 
@@ -55,6 +57,11 @@ const Suite kSuites[] = {
     // The speech bubble over the head: where it goes, where its tail points and
     // when it may fade. Pure geometry and dwell maths, no window.
     {"bubble", &tst_bubble},
+    // Stage 7, the part borrowed from insoulforge: the long-term relationship
+    // score (§10.7) and one beat of the idle scheduler -- weighted draw, confidence
+    // floor, run-length cap and the parking slot (§5.2 / §10.6 / §10.8).
+    {"affinity", &tst_affinity},
+    {"schedule", &tst_schedule},
 };
 
 // CMake injects the list of suite translation units it actually compiled
@@ -127,7 +134,11 @@ bool everyCompiledSuiteIsRegistered(QStringList* complaints)
 // line, six-second ceiling) with one extra pinned line count, and the stale
 // expectations that the retune exposed were fixed rather than deleted --
 // Measured 2026-12-09: total ASSERTS=3369.
-constexpr int kMinAssertsFloor = 3369;
+// The two stage-7 suites (affinity: the long-term score; schedule: one idle beat) add
+// 308 + 4203. Measured 2026-12-10: total ASSERTS=7880 with bubble at 871. The floor is
+// set two below that on purpose: bubble's count is a run-time number (869 that day,
+// 871 today), and the floor must only catch lost assertions, never a smaller screen.
+constexpr int kMinAssertsFloor = 7878;
 
 } // namespace
 
