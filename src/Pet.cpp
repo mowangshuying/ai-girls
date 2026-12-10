@@ -34,6 +34,8 @@
 #include "AiGirls.h"
 #include "PetChatBubble.h"
 #include "PetConversation.h"
+#include "behaviour/Affinity.h"
+#include "behaviour/IdleSchedule.h"
 #include "behaviour/ScrollScale.h"
 
 namespace {
@@ -177,6 +179,48 @@ constexpr int kGesturePatSheetCount = 2;
 // §4.2: one step of the attention ledger decays per this interval. It is a seconds-scale mood, so
 // it has to settle by itself instead of keeping the pet annoyed until the process restarts.
 constexpr qint64 kAttentionDecayMs = 8000;
+
+// §4.2's upper tiers, wired by §10.7: the impatient tap and the tsundere sulk. Both
+// are manifest slugs, like the four sheets above.
+constexpr char kGestureImpatientSheet[] = "emotion-impatient-tap.webp";
+constexpr char kGestureAnnoyedSheet[] = "emotion-tsundere-angry.webp";
+
+// Which sheet a tap gets, by the three tiers of the attention ledger. A pet that was
+// just tapped five times in a row does not wave again; by six it is cross.
+static QString tapReactionFor(int attentionDebt, bool waveOnStage)
+{
+    switch (affinity::temperFor(attentionDebt)) {
+    case affinity::Temper::Annoyed:
+        return QString::fromLatin1(kGestureAnnoyedSheet);
+    case affinity::Temper::Impatient:
+        return QString::fromLatin1(kGestureImpatientSheet);
+    case affinity::Temper::Friendly:
+        break;
+    }
+    return QString::fromLatin1(waveOnStage ? kGestureTapAltSheet : kGestureTapSheet);
+}
+
+// Log names for the §10.7 events: a score line says both what happened and its cost.
+static QString affinityEventName(affinity::Event event)
+{
+    switch (event) {
+    case affinity::Event::Tap:
+        return QStringLiteral("轻点 +1");
+    case affinity::Event::Pat:
+        return QStringLiteral("摸头 +3");
+    case affinity::Event::HoldRelease:
+        return QStringLiteral("长按 +2");
+    case affinity::Event::DragGentle:
+        return QStringLiteral("轻放 +1");
+    case affinity::Event::FlingIntoEdge:
+        return QStringLiteral("甩到屏幕边 -2");
+    case affinity::Event::FatigueTier:
+        return QStringLiteral("连点太多，烦了 -1");
+    case affinity::Event::MissedDay:
+        return QStringLiteral("无互动的一天 -1");
+    }
+    return QString();
+}
 
 // The classifier carries its own integer point so the state machine stays free of Qt's geometry
 // types. Rounding to whole pixels is deliberate: its thresholds (6 px, 20 px) are pixel counts,
@@ -386,6 +430,9 @@ Pet::Pet(const SpriteSheet& sheet, const ActionLibrary* library, qreal displaySc
     // transient peak for no gain, since only the newest intent is ever applied.
     decodePool_.setMaxThreadCount(1);
     collectBehaviourActions();
+    // The long-term score is restored and its missed days settled before the first
+    // beat, so the first draw already sees the right lean (§10.7).
+    restoreAffinity();
     // The drag reaction is the one override a person is actually waiting on, so
     // it is decoded in the background while the pet is still settling in.
     prefetch(dragFile_);
@@ -405,32 +452,15 @@ Pet::Pet(const SpriteSheet& sheet, const ActionLibrary* library, qreal displaySc
         // here or an idle bit starts behind them. So does the speech bubble: it is a Qt::Tool
         // window anchored to the crown, and an idle bit that walks off while the pet is
         // mid-sentence drags the tail across the screen.
-        if (!playing_ || dragging_ || flinging_ || walking_ || !walkPendingFile_.isEmpty()
-            || !overrideFile_.isEmpty() || (menu_ && menu_->isVisible())
-            || (headMenu_ && headMenu_->isVisible()) || (chatBubble_ && chatBubble_->isVisible())) {
+        // §5.2 / §10.6 / §10.8: the beat belongs to the scheduler. Being busy is no longer a
+        // reason to throw the beat away -- the scheduler parks it in its one slot and
+        // serves it on the first free beat. A PAUSED pet is different: paused means
+        // quiet, not "keep them for later", so its beats are simply not scheduled.
+        if (!playing_) {
             restartIdleCountdown();
             return;
         }
-        // Two independent exclusions: the sheet already on stage, and anything that
-        // recently failed to decode (design doc §10.9). Neither is logged — the draw
-        // itself must stay silent (§12.9), and the blacklisting already spoke once.
-        // An empty pool means "stay as you are": re-drawing a sheet that is known to
-        // be broken would freeze the pet on a 1.3 s decode for no picture at all.
-        const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
-        QStringList pool;
-        for (const QString& file : idlePool_) {
-            if (file != baseFile_ && !decodeFailures_.isBlocked(file, nowMs)) {
-                pool.append(file);
-            }
-        }
-        if (!pool.isEmpty()) {
-            const int index = int(QRandomGenerator::global()->bounded(int(pool.size())));
-            // §4.5: an idle bit is ambient (P1). It may be cut once it is past its minimum hold so a
-            // real interaction is never made to wait for a 10 s solo, but with nothing waiting it
-            // plays its whole round -- that is the point of §4.4.
-            playOverride(pool.at(index), false, override_policy::OverridePolicy::ambient());
-        }
-        restartIdleCountdown();
+        scheduleIdleBeat();
     });
     restartIdleCountdown();
 
@@ -746,6 +776,10 @@ void Pet::collectBehaviourActions()
             dragFile_ = action.file;
         } else if (action.file.startsWith(QLatin1String("idle-"))) {
             idlePool_.append(action.file);
+        } else if (idle_schedule::isWarmSheet(action.file)) {
+            warmPool_.append(action.file);
+        } else if (idle_schedule::isAloofSheet(action.file)) {
+            aloofPool_.append(action.file);
         } else if (const WalkProfile* profile = walkProfileFor(action.file)) {
             // The walk pool is the table's Translate rows -- nothing else may move the
             // window (docs/ai娘设计.md:131). An unannotated sheet is InPlace by
@@ -1711,21 +1745,30 @@ void Pet::mouseReleaseEvent(QMouseEvent* event)
             // Past 6 px but under the fling threshold: an ordinary drag handed back, and
             // explicitly not a tap (§4.1). The spot is written by the tail below.
             qInfo().noquote() << QStringLiteral("手势：拖拽（松手）");
+            // Put down without a throw (§10.7 "拖拽轻放"): a gentle hand.
+            noteAffinity(affinity::Event::DragGentle);
             break;
         case gesture::Gesture::Hold:
             // A still hand held past 500 ms means "pick me up". It is never speed measured --
             // that would fling the pet the user was just holding -- and it is rewarded with a
             // bounce instead of a silent hand-back (§4.1).
             qInfo().noquote() << QStringLiteral("手势：长按");
+            noteAffinity(affinity::Event::HoldRelease);
             reactionFile = QString::fromLatin1(kGestureHoldSheet);
             break;
         case gesture::Gesture::Tap:
             noteAttentionTap();
             qInfo().noquote()
                 << QStringLiteral("手势：轻点（好感计数 %1）").arg(attentionDebt_);
-            // §4.2: a light tap waves back. The curtsy is the anti-repeat alternative for the
-            // case where the wave is what is already on stage (waveOnStage read above).
-            reactionFile = QString::fromLatin1(waveOnStage ? kGestureTapAltSheet : kGestureTapSheet);
+            // §10.7: the tap is worth one point of the long-term score as well, and
+            // reaching the top tier of the ledger costs one back -- once, on the edge,
+            // not on every tap inside it.
+            noteAffinity(affinity::Event::Tap);
+            if (affinity::crossesAnnoyedTier(attentionDebt_ - 1, attentionDebt_)) {
+                noteAffinity(affinity::Event::FatigueTier);
+            }
+            // §4.2's three tiers: friendly waves, impatient taps a foot, annoyed sulks.
+            reactionFile = tapReactionFor(attentionDebt_, waveOnStage);
             break;
         case gesture::Gesture::DoubleTap:
             // §4.1 calls the second tap an upgrade rather than a wait, so whatever the first
@@ -1800,9 +1843,9 @@ void Pet::setHoverTrackingEnabled(bool enabled)
 }
 
 // §4.2 attention ledger, recorded on this side of the seam: a tap is one unit of "I am asking
-// you for something" and it decays one unit per interval on a self-rearming single-shot. Only
-// the count and the friendly tier live here -- the impatient and angry tiers and their cooldown
-// are the emotion work of stage 7 (§10.7), so the ledger is honest now without gating anything.
+// you for something" and it decays one unit per interval on a self-rearming single-shot.
+// All three tiers are read from it (§10.7): friendly, impatient and annoyed pick different
+// sheets through tapReactionFor(). The 20 s cooldown of the upper tiers is not built.
 void Pet::noteAttentionTap()
 {
     ++attentionDebt_;
@@ -1816,6 +1859,163 @@ void Pet::restartAttentionDecay()
         attentionDecayTimer_->start(int(kAttentionDecayMs));
     }
 }
+
+// ---- §10.7 long-term affinity ---------------------------------------------------
+//
+// The rules are behaviour/Affinity.h; this side only hands them the calendar day and
+// persists what comes back. Every write to pet/affinity and pet/affinityDays goes through
+// persistAffinity(), and nothing else in the app touches those two keys.
+
+int Pet::todayDay() const
+{
+    return QDate::currentDate().toJulianDay();
+}
+
+void Pet::restoreAffinity()
+{
+    affinity_.score = appConfig::affinity(affinity::kInitial);
+    // The switch is the user's and is only ever read here.
+    affinity_.enabled = appConfig::affinityEnabled(true);
+    affinity_.settledDay = appConfig::affinitySettledDay(affinity::kNoDay);
+    affinity_.touchDay = appConfig::affinityTouchDay(affinity::kNoDay);
+    // Days missed while the app was not running are settled once, right here. The first
+    // launch ever only plants the ledger: a new pet has missed nothing.
+    const int before = affinity_.score;
+    settleAffinity();
+    if (affinity_.score != before) {
+        qInfo().noquote() << QStringLiteral("好感度：不在的这些天（分数 %1 -> %2）").arg(before).arg(affinity_.score);
+    }
+    qInfo().noquote() << QStringLiteral("好感度：%1（开关%2）")
+                             .arg(affinity_.score)
+                             .arg(affinity_.enabled ? QStringLiteral("开") : QStringLiteral("关"));
+    armDayTimer();
+}
+
+void Pet::syncAffinitySwitch()
+{
+    // Read on every entry: appConfig goes to the store each time, so a key flipped while the
+    // pet runs takes effect at the next interaction or beat. That is the whole "hot" part.
+    const bool wanted = appConfig::affinityEnabled(true);
+    if (wanted == affinity_.enabled) {
+        return;
+    }
+    affinity_ = affinity::withEnabled(affinity_, wanted, todayDay());
+    // Coming back on moves the ledger; the score itself did not move and is not made up.
+    if (affinity_.enabled) {
+        persistAffinity();
+    }
+    qInfo().noquote() << QStringLiteral("好感度开关改为%1（分数 %2）")
+                             .arg(affinity_.enabled ? QStringLiteral("开") : QStringLiteral("关"))
+                             .arg(affinity_.score);
+}
+
+void Pet::persistAffinity() const
+{
+    appConfig::setAffinity(affinity_.score);
+    appConfig::setAffinityDays(affinity_.settledDay, affinity_.touchDay);
+}
+
+void Pet::settleAffinity()
+{
+    syncAffinitySwitch();
+    const affinity::State next = affinity::settle(affinity_, todayDay());
+    const bool decayed = next.score < affinity_.score;
+    const bool ledgerMoved = next.settledDay != affinity_.settledDay;
+    affinity_ = next;
+    if (decayed) {
+        qInfo().noquote() << QStringLiteral("好感度：无互动的日子过去了（分数 %1）").arg(affinity_.score);
+    }
+    if (decayed || ledgerMoved) {
+        persistAffinity();
+    }
+}
+
+void Pet::noteAffinity(affinity::Event event)
+{
+    // An interaction may be the first one after a stretch of days away: settle first, so the
+    // missed days are charged before today's point is added, never after it.
+    settleAffinity();
+    const affinity::State next = affinity::touch(affinity_, event, todayDay());
+    const bool changed = next.score != affinity_.score || next.touchDay != affinity_.touchDay;
+    // While the switch is off touch() is the identity: nothing is logged and nothing is
+    // written ("关闭后停止评分及写入").
+    if (changed) {
+        qInfo().noquote() << QStringLiteral("好感度：%1 -> %2").arg(affinityEventName(event)).arg(next.score);
+    }
+    affinity_ = next;
+    if (changed) {
+        persistAffinity();
+    }
+}
+
+void Pet::armDayTimer()
+{
+    if (!dayTimer_) {
+        dayTimer_ = new QTimer(this);
+        dayTimer_->setSingleShot(true);
+        connect(dayTimer_, &QTimer::timeout, this, [this] {
+            settleAffinity();
+            armDayTimer();
+        });
+    }
+    const QDateTime now = QDateTime::currentDateTime();
+    const QDateTime midnight = QDateTime(now.date().addDays(1), QTime(0, 0));
+    // A second past the boundary, so a timer that fires a little early still sees the new day.
+    dayTimer_->start(int(std::max<qint64>(now.msecsTo(midnight) + 1000, 1000)));
+}
+
+void Pet::noteFlingBounce()
+{
+    if (flingBounceNoted_) {
+        return;
+    }
+    flingBounceNoted_ = true;
+    noteAffinity(affinity::Event::FlingIntoEdge);
+}
+
+void Pet::scheduleIdleBeat()
+{
+    const bool busy = dragging_ || flinging_ || walking_ || !walkPendingFile_.isEmpty()
+        || !overrideFile_.isEmpty() || (menu_ && menu_->isVisible())
+        || (headMenu_ && headMenu_->isVisible()) || (chatBubble_ && chatBubble_->isVisible());
+    // Two exclusions, neither logged (§12.9): the sheet already on stage, and anything that
+    // recently failed to decode (§10.9). Both leave the pool, so the scheduler can neither
+    // draw them nor serve a parked beat that named one.
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    idle_schedule::Pool pool;
+    const auto take = [&pool, this, nowMs](const QStringList& from, QStringList& to) {
+        for (const QString& file : from) {
+            if (file != baseFile_ && !decodeFailures_.isBlocked(file, nowMs)) {
+                to.append(file);
+            }
+        }
+    };
+    take(idlePool_, pool.neutral);
+    take(warmPool_, pool.warm);
+    take(aloofPool_, pool.aloof);
+
+    const std::vector<idle_schedule::Candidate> candidates =
+        idle_schedule::buildCandidates(pool, affinity::orchestratorScore(affinity_));
+    const idle_schedule::Decision decision = idle_schedule::step(
+        idleSchedule_, candidates, QRandomGenerator::global()->generateDouble(), busy);
+    // Only a performance speaks. A rest -- drawn, forced by the cap, or kept for want of
+    // confidence -- is silence (§12.9).
+    if (decision.kind == idle_schedule::Decision::Kind::Act) {
+        const QString file = idle_schedule::fileNameFor(decision.id, pool);
+        qInfo().noquote() << QStringLiteral("自主行为：%1（置信度 %2，连续第 %3 拍%4）")
+                                 .arg(file)
+                                 .arg(decision.confidence, 0, 'f', 2)
+                                 .arg(decision.runLength)
+                                 .arg(decision.servedPending ? QStringLiteral("，忙碌时挂起的意图补播")
+                                                             : QString());
+        // §4.5: an idle bit is ambient (P1). It may be cut once it is past its minimum hold
+        // so a real interaction is never made to wait for a 10 s solo, but with nothing
+        // waiting it plays its whole round -- that is the point of §4.4.
+        playOverride(file, false, override_policy::OverridePolicy::ambient());
+    }
+    restartIdleCountdown();
+}
+
 
 // The reaction a gesture asked for still has to get past whoever holds the stage. §4.5 is
 // explicit that a lower-priority request is not dropped when it cannot interrupt -- it is
@@ -1852,6 +2052,7 @@ void Pet::onPat()
         index = (index + 1) % kGesturePatSheetCount;
     }
     qInfo().noquote() << QStringLiteral("手势：摸头");
+    noteAffinity(affinity::Event::Pat);
     serveGestureFile(QString::fromLatin1(kGesturePatSheets[index]));
 }
 
@@ -1889,6 +2090,7 @@ void Pet::beginFling()
     }
     flingVelocity_ = velocity;
     flinging_ = true;
+    flingBounceNoted_ = false;
     // Same reason as armWalk(): the pet is the thing moving across the cursor now, and a
     // bounce off a screen edge would look like a reversal to the Pat detector. stopFling()
     // hands hover back once it is parked again.
@@ -1959,22 +2161,26 @@ void Pet::onFlingTick()
             next.setX(bounds.left());
             if (flingVelocity_.x() < 0.0) {
                 flingVelocity_.setX(-flingVelocity_.x() * kFlingRestitution);
+                noteFlingBounce();
             }
         } else if (next.x() > bounds.right()) {
             next.setX(bounds.right());
             if (flingVelocity_.x() > 0.0) {
                 flingVelocity_.setX(-flingVelocity_.x() * kFlingRestitution);
+                noteFlingBounce();
             }
         }
         if (next.y() < bounds.top()) {
             next.setY(bounds.top());
             if (flingVelocity_.y() < 0.0) {
                 flingVelocity_.setY(-flingVelocity_.y() * kFlingRestitution);
+                noteFlingBounce();
             }
         } else if (next.y() > bounds.bottom()) {
             next.setY(bounds.bottom());
             if (flingVelocity_.y() > 0.0) {
                 flingVelocity_.setY(-flingVelocity_.y() * kFlingRestitution);
+                noteFlingBounce();
             }
         }
     }

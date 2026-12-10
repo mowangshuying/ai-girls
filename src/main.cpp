@@ -1,6 +1,7 @@
 #include <QApplication>
 #include <QCommandLineOption>
 #include <QCommandLineParser>
+#include <QRandomGenerator>
 #include <QDate>
 #include <QDebug>
 #include <QDir>
@@ -21,6 +22,8 @@
 #include "ActionLibrary.h"
 #include "AppConfig.h"
 #include "behaviour/ActionSemantics.h"
+#include "behaviour/Affinity.h"
+#include "behaviour/IdleSchedule.h"
 #include "Behavior.h"
 #include "FluStyleSheetUtils.h"
 #include "Pet.h"
@@ -172,6 +175,118 @@ void prepareFluentUiResources()
     qWarning().noquote() << QStringLiteral("未找到 FluentUI 样式表资源前缀，菜单将没有样式。");
 }
 
+// --schedule-trace: the idle scheduler run offline for N beats, so §10.6's "no four
+// self-initiated acts in a row" is a command-line check rather than something to watch the
+// desktop for. No window is created. The pool is built from the manifest with the same
+// three groups Pet::scheduleIdleBeat() uses, every seventh beat is busy so the parking slot
+// is exercised, and the random stream is seeded, so a run is reproducible. This checks the
+// scheduler and the pool -- NOT the window stack, which stays on the real-window channel.
+int runScheduleTrace(ActionLibrary& library, const QString& baseAction, int beats, int affinityArg,
+                     quint32 seed, const QString& outPath)
+{
+    if (beats < 1) {
+        emitReport(QStringLiteral("--schedule-trace 需要至少 1 拍。"), outPath);
+        return 2;
+    }
+    QString baseFile = baseAction.trimmed();
+    if (!baseFile.isEmpty() && !baseFile.endsWith(QStringLiteral(".webp"))) {
+        baseFile += QStringLiteral(".webp");
+    }
+    idle_schedule::Pool pool;
+    for (const PetAction& action : library.actions()) {
+        const QString& file = action.file;
+        if (idle_schedule::isWarmSheet(file)) {
+            pool.warm.append(file);
+        } else if (idle_schedule::isAloofSheet(file)) {
+            pool.aloof.append(file);
+        } else if (file.startsWith(QLatin1String("idle-")) && file != baseFile) {
+            pool.neutral.append(file);
+        }
+    }
+
+    affinity::State relationship;
+    relationship.score = affinityArg >= 0 ? affinity::clampScore(affinityArg)
+                                          : appConfig::affinity(affinity::kInitial);
+    emitReport(QStringLiteral("调度回放：%1 拍，种子 %2，好感度 %3；池 待机 %4 / 亲和 %5 / 傲娇 %6")
+                   .arg(beats)
+                   .arg(seed)
+                   .arg(relationship.score)
+                   .arg(pool.neutral.size())
+                   .arg(pool.warm.size())
+                   .arg(pool.aloof.size()),
+               outPath);
+
+    QRandomGenerator rng(seed);
+    idle_schedule::State state;
+    int acts = 0;
+    int rests = 0;
+    int served = 0;
+    int dropped = 0;
+    int capped = 0;
+    int unsure = 0;
+    int longest = 0;
+    for (int beat = 1; beat <= beats; ++beat) {
+        const bool busy = (beat % 7 == 0);
+        const std::vector<idle_schedule::Candidate> candidates =
+            idle_schedule::buildCandidates(pool, affinity::orchestratorScore(relationship));
+        const idle_schedule::Decision decision =
+            idle_schedule::step(state, candidates, rng.generateDouble(), busy);
+        QString what = QStringLiteral("（继续待机）");
+        if (decision.kind == idle_schedule::Decision::Kind::Act) {
+            what = idle_schedule::fileNameFor(decision.id, pool);
+            ++acts;
+            longest = qMax(longest, decision.runLength);
+            served += decision.servedPending ? 1 : 0;
+        } else {
+            ++rests;
+        }
+        dropped += decision.droppedPending ? 1 : 0;
+        capped += decision.forcedByCap ? 1 : 0;
+        unsure += decision.forcedByConfidence ? 1 : 0;
+
+        QStringList notes;
+        if (decision.servedPending) {
+            notes << QStringLiteral("忙碌时挂起的意图补播");
+        }
+        if (decision.droppedPending) {
+            notes << QStringLiteral("挂起的意图作废");
+        }
+        if (decision.forcedByCap) {
+            notes << QStringLiteral("连续 %1 拍后强制不动").arg(idle_schedule::kMaxSelfInitiated);
+        }
+        if (decision.forcedByConfidence) {
+            notes << QStringLiteral("权重太分散，置信度不足");
+        }
+        emitReport(QStringLiteral("拍 %1：%2%3  置信度 %4  连续 %5%6")
+                       .arg(beat, 4)
+                       .arg(busy ? QStringLiteral("[忙] ") : QString())
+                       .arg(what)
+                       .arg(decision.confidence, 0, 'f', 2)
+                       .arg(decision.runLength)
+                       .arg(notes.isEmpty() ? QString() : QStringLiteral("  （%1）").arg(notes.join(QStringLiteral("，")))),
+                   outPath);
+    }
+
+    emitReport(QStringLiteral("合计 %1 拍：自主 %2，不动 %3，最长连拍 %4，挂起补播 %5，挂起作废 %6，上限收敛 %7，置信度不足 %8")
+                   .arg(beats)
+                   .arg(acts)
+                   .arg(rests)
+                   .arg(longest)
+                   .arg(served)
+                   .arg(dropped)
+                   .arg(capped)
+                   .arg(unsure),
+               outPath);
+    if (longest > idle_schedule::kMaxSelfInitiated) {
+        emitReport(QStringLiteral("收敛失败：出现了连续 %1 拍自主表演").arg(longest), outPath);
+        return 7;
+    }
+    emitReport(QStringLiteral("收敛成立：没有连续 %1 拍自主表演").arg(idle_schedule::kMaxSelfInitiated + 1),
+               outPath);
+    return 0;
+}
+
+
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
@@ -240,6 +355,17 @@ int main(int argc, char** argv)
     const QCommandLineOption gaitOption(QStringLiteral("gait-metrics"),
                                         QStringLiteral("逐个解码移动类动作表，打印实测身体跨度/净漂移并与语义位移表对照后退出（人工核对，不是门禁）。"));
 
+    const QCommandLineOption traceOption(QStringLiteral("schedule-trace"),
+                                           QStringLiteral("离线跑 n 拍自主行为调度（加权抽签 / 置信度 / 连续拍数上限 / 忙碌挂起）后退出。"
+                                                       "每第 7 拍记为忙碌；出现连续 4 拍自主表演则以退出码 7 结束。不创建窗口。"),
+                                           QStringLiteral("n"));
+    const QCommandLineOption affinityOption(QStringLiteral("affinity"),
+                                           QStringLiteral("--schedule-trace 用的长期好感度 0-100（默认 -1 = 读 config.json，缺省 50）。"),
+                                           QStringLiteral("n"), QStringLiteral("-1"));
+    const QCommandLineOption seedOption(QStringLiteral("seed"),
+                                        QStringLiteral("--schedule-trace 用的随机种子（默认 20261210，结果可复现）。"),
+                                        QStringLiteral("n"), QStringLiteral("20261210"));
+
     const QCommandLineOption trayIconOption(QStringLiteral("tray-icon"),
                                            QStringLiteral("只导出系统托盘图标为图片后退出（校验角色占比，不依赖 shell 托盘显示）。"),
                                            QStringLiteral("png"));
@@ -252,7 +378,8 @@ int main(int argc, char** argv)
 
     parser.addOptions({packOption, actionOption, scaleOption, decodeOption, resOption, listOption, dumpOption, outOption,
                        menuShotOption, menuTreeOption, menuRowsOption, verifyOption, gaitOption, trayIconOption,
-                       headMenuOption, chatBubbleOption});
+                       headMenuOption, chatBubbleOption,
+                        traceOption, affinityOption, seedOption});
     parser.process(app);
 
     const QString resourceDir = resolveResourceDir(parser.value(resOption));
@@ -429,6 +556,12 @@ int main(int argc, char** argv)
                        parser.value(outOption));
         }
         return 0;
+    }
+
+    if (parser.isSet(traceOption)) {
+        return runScheduleTrace(library, parser.value(actionOption), parser.value(traceOption).toInt(),
+                                parser.value(affinityOption).toInt(),
+                                quint32(parser.value(seedOption).toULongLong()), parser.value(outOption));
     }
 
     if (parser.isSet(listOption)) {

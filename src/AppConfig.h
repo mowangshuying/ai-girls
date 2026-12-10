@@ -71,6 +71,24 @@ void setModelName(const QString& name);
 int modelContextLen(int fallback);
 void setModelContextLen(int value);
 
+// The long-term relationship score (docs/ai娘设计.md §10.7). 0-100; a missing or
+// unparsable entry yields `fallback`, and an out-of-range one is clamped on read and
+// on write alike -- the first key that repairs itself instead of only guarding.
+int affinity(int fallback);
+void setAffinity(int value);
+
+// The hot switch of the same chapter. While false the pet neither scores nor reads
+// the score; the stored score is kept for when it is switched back on. This is a
+// user setting: autonomous behaviour never writes it.
+bool affinityEnabled(bool fallback);
+void setAffinityEnabled(bool value);
+
+// The day ledger of the score, as "settled,touch" text (two ints in one member,
+// same reason as windowPos). Missing or unparsable yields `fallback` for both.
+int affinitySettledDay(int fallback);
+int affinityTouchDay(int fallback);
+void setAffinityDays(int settledDay, int touchDay);
+
 // The API key deliberately does NOT go into config.json: it gets its own file,
 // config/model.key beside it (AGENTS.md: token/key 保持独立存储). The value is never
 // logged, and writing an empty key removes the file.
