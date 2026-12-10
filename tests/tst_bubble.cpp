@@ -35,10 +35,13 @@
 
 #include <QtGlobal>
 #include <QPoint>
+#include <QPointF>
 #include <QRect>
 #include <QSize>
+#include <QVector>
 
 #include "behaviour/BubbleLayout.h"
+#include "behaviour/HeadAnchors.h"
 
 namespace {
 
@@ -361,6 +364,53 @@ void testNothingDueIsNeverExpired()
     CHECK_MSG(!shouldDismiss(std::int64_t(1) << 60, -1), "not even after a huge elapsed value");
 }
 
+// --------------------------------------------------- head anchor gap filling
+
+// The per-frame crown scan can leave a frame unmeasured (x < 0): a crouch or a
+// bow takes her head out of the top-quarter band. Those frames used to fall
+// through to the union box centre, which sits tens of window pixels off her
+// head -- the bubble tail flickered off her crown every time such a frame came
+// up at 12 fps. The fill rule (behaviour/HeadAnchors.h) borrows the nearest
+// measured frame instead, so the tail stays on her through those poses.
+
+void testHeadAnchorFillLeavesMeasuredFramesAlone()
+{
+    const QVector<QPointF> all = {QPointF(10, 4), QPointF(12, 4), QPointF(11, 5)};
+    const QVector<QPointF> filled = head_anchor::fillFromNeighbours(all);
+    CHECK_MSG(filled == all, "a fully measured list passes through unchanged");
+}
+
+void testHeadAnchorFillTakesTheNearestNeighbour()
+{
+    const QVector<QPointF> one = {QPointF(10, 4), QPointF(-1, -1), QPointF(16, 6)};
+    const QVector<QPointF> filled = head_anchor::fillFromNeighbours(one);
+    CHECK_MSG(filled.at(1) == QPointF(10, 4), "an equidistant gap takes the earlier frame");
+    CHECK_MSG(filled.at(1).y() == 4, "the crown y is borrowed with the x, not reinvented");
+    CHECK_MSG(filled.at(0) == QPointF(10, 4) && filled.at(2) == QPointF(16, 6),
+              "measured frames survive the fill");
+
+    const QVector<QPointF> run = {QPointF(10, 4), QPointF(-1, -1), QPointF(-1, -1), QPointF(20, 7)};
+    const QVector<QPointF> two = head_anchor::fillFromNeighbours(run);
+    CHECK_MSG(two.at(1) == QPointF(10, 4), "a gap leaning left borrows from the left");
+    CHECK_MSG(two.at(2) == QPointF(20, 7), "a gap leaning right borrows from the right");
+}
+
+void testHeadAnchorFillHandlesEdgeRuns()
+{
+    const QVector<QPointF> edges = {QPointF(-1, -1), QPointF(-1, -1), QPointF(14, 5), QPointF(-1, -1)};
+    const QVector<QPointF> filled = head_anchor::fillFromNeighbours(edges);
+    CHECK_MSG(filled.at(0) == QPointF(14, 5), "a leading run takes the first measured frame");
+    CHECK_MSG(filled.at(1) == QPointF(14, 5), "the whole leading run shares one donor");
+    CHECK_MSG(filled.at(3) == QPointF(14, 5), "a trailing run takes the last measured frame");
+
+    const QVector<QPointF> dark = {QPointF(-1, -1), QPointF(-1, -1)};
+    const QVector<QPointF> unchanged = head_anchor::fillFromNeighbours(dark);
+    CHECK_MSG(unchanged == dark, "a sheet with no measured frame keeps its sentinels");
+    CHECK_MSG(unchanged.at(0).x() < 0, "the sentinel stays negative for headAnchor()'s fallback");
+
+    CHECK_MSG(head_anchor::fillFromNeighbours(QVector<QPointF>()).isEmpty(), "an empty list stays empty");
+}
+
 } // namespace
 
 int tst_bubble()
@@ -386,6 +436,10 @@ int tst_bubble()
     testDwellIsHalfOpen();
     testPointerDoesNotExtendTheDwell();
     testNothingDueIsNeverExpired();
+
+    testHeadAnchorFillLeavesMeasuredFramesAlone();
+    testHeadAnchorFillTakesTheNearestNeighbour();
+    testHeadAnchorFillHandlesEdgeRuns();
 
     return tst::failCount() - before;
 }

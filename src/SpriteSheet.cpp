@@ -1,5 +1,7 @@
 #include "SpriteSheet.h"
 
+#include "behaviour/HeadAnchors.h"
+
 #include <QDebug>
 #include <QFileInfo>
 #include <QImageReader>
@@ -185,11 +187,20 @@ void SpriteSheet::computeHeadAnchors()
                 }
             }
         }
-        // Negative x marks "nothing in the band", which headAnchor() answers with the
-        // union box instead of inventing a position at the origin.
+        // Negative x is the transient "nothing in the band" mark; the fill below
+        // replaces it before any caller sees it.
         headAnchors_.append(count > 0.0 ? QPointF(sumX / count, qreal(crownY))
                                        : QPointF(-1.0, -1.0));
     }
+    // A pose that leaves the band empty (a crouch, a deep bow) used to strand that
+    // frame on headAnchor()'s union-box fallback -- tens of window pixels away
+    // from her crown, so the speech bubble's tail flickered off her head for as
+    // long as the frame was on stage. Her head cannot teleport between adjacent
+    // frames, so the nearest measured frame is the honest estimate; the pure rule
+    // lives in behaviour/HeadAnchors.h where the unit tests pin it. The union-box
+    // answer in headAnchor() stays as the last resort for a sheet where every
+    // frame failed.
+    headAnchors_ = head_anchor::fillFromNeighbours(headAnchors_);
 }
 
 qreal SpriteSheet::frameDelta(int from, int to) const

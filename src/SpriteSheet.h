@@ -52,8 +52,11 @@ public:
     // her (measured on season-snowman: the box centre and the current head differ by
     // tens of window pixels).
     //
-    // Falls back to the union box centre/top when a frame has nothing in the band or the
-    // anchors were never computed, so callers never have to handle "unknown".
+    // A frame the band scan could not measure is filled from its nearest measured
+    // neighbour by computeHeadAnchors() (behaviour/HeadAnchors.h), so the per-frame
+    // list callers see has no holes. The union box centre/top below remains the
+    // last resort for a sheet where every frame failed or the anchors were never
+    // computed, so callers never have to handle "unknown".
     // Same worker-thread rule as opaqueBounds(): it is a pixel scan done once in load().
     QPointF headAnchor(int frameIndex) const
     {
