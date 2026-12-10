@@ -48,11 +48,16 @@ add_subdirectory(3rdparty/FluentUI EXCLUDE_FROM_ALL)
 
 > FluentUI 自身另有 `3rdparty`：framelesshelper、qwindowkit、qscintilla、qrcode、cmark、Qt-Advanced-Docking-System，全部以源码方式参与构建。
 
+## 第三方参考源码：insoulforge
+
+以 submodule 形式固定在 `3rdparty/insoulforge`，当前指向 `09f96c68`（`v1.8.0-3-g09f96c6`）。它是本项目「情感与记忆」设计（好感度、逐步遗忘、置信度兜底）的参考项目，**只作源码对照，不参与构建、不被链接、不随产物分发**（上游是 AGPL-3.0-only 的独立聊天机器人应用）。克隆后用 `git submodule update --init 3rdparty/insoulforge` 取回；不取回也不影响构建与运行。
+
 ## 目录结构
 
 ```
 .
 ├── 3rdparty/FluentUI/     # submodule：Qt Fluent 组件库
+├── 3rdparty/insoulforge/  # submodule：只读参考源码（情感与记忆的设计来源），不进构建
 ├── src/                   # 应用源代码（桌宠窗口 / 精灵图播放 / 动作清单解析）
 ├── CMakeLists.txt         # 应用层构建（Qt6 Widgets + FluentUI::Controls / FluentUI::Utils）
 ├── i18n/                  # 国际化翻译 .ts / .qm（en-US 目录；zh-CN 是源语言，无目录）
@@ -129,5 +134,6 @@ build\bin\Debug\ai-girls.exe
 
 ## 授权与合规
 
+- **insoulforge：AGPL v3**。仅作只读参考子模块（不进构建、不链接、不随产物分发），产物不承担其许可义务；不得把它的代码复制进本仓库。
 - **FluentUI：LGPL v2.1**。其 `FluentUI::Controls` / `FluentUI::Utils` 均为 **STATIC** 目标，且 `controls` 以 PUBLIC 方式链接 **qscintilla（GPL v3）** 与 **Qt-Advanced-Docking-System（LGPL v2.1）**。本项目**已确定静态链接** `FluentUI::Controls`，因此这两个依赖的许可证会随产物一起传播：只能以非商业形态分发，发布时需随附各自的许可证文本与获取源码的途径。
 - **动作包素材：禁止商用，且必须保留署名**（上游 `dsh-pet`、`hunmer/aboutme-pets`，详见 `res/pets/qwen/ATTRIBUTION.md`）。项目不得以收费或商业分发形态发布。

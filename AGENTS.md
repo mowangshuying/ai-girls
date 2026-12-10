@@ -141,8 +141,17 @@
 - **字形墨迹高度并不统一，"退出应用"行曾因此被反馈图标偏大。** `FluPMenuStyle` 把所有行图标统一按 `ppMenuItemIconWH:20` 请求 20×20，`FluIconUtils` 一律以 0.7×槽宽绘制字形，但 ChromeClose 的 X 填满 em 框（实测墨迹 14px 高），而 Pause/MapLayers/Zoom/Pin 自带留白（12px）——槽位相同不等于视觉相同。修复在 `src/Pet.cpp` 的 `balancedGlyphIcon()`：把字形按 12/14 缩小后居中进槽位；`quitAction_` 因此改用 `FluAction(QIcon,…)` 构造，`m_awesomeType` 保持 None，`onThemeChanged()` 不会把手工图标覆盖回未平衡的渲染（应用也没有运行期 setTheme 调用）。验证：`--menu-shot` 导出后量 x<27 图标列的墨迹包围盒，各行应同为 12px 高。
 - 上游 QSS 覆盖不到的地方，改本仓库而不是改子模块。`FluPMenu.qss` 三套主题都是纯 `qproperty-*`（面板/边框/行背景色、`ppMenuItemSpacing:2`、`ppMenuItemIconWH:20`、`ppMenuItemHeight:30`），没有传统选择器规则，想调外观就是调这些属性；子菜单的展开箭头不是 QSS 画的，是 `FluPMenuStyle` 直接 `drawPixmap(FluIconUtils::getFluentIconPixmap(ChevronRight, ...))`，所以不依赖 gallery 才有的 `ControlResImages/ChevronRight-Black.png`。
 
+## insoulforge 子模块（只读参考，不进构建）
+
+- 锁在 `3rdparty/insoulforge` @ `09f96c68`（`v1.8.0-3-g09f96c6`），上游 `DreamDonghao/insoulforge`，跟踪 `main`（2026-12-10 加入）。它是「情感与记忆」能力清单的来源（见「项目定位」），收进来只为**读源码对照设计**，不是依赖。
+- **根 `CMakeLists.txt` 不 `add_subdirectory` 它，任何目标都不链接它。** 四条理由，缺一条也别改：① 它是应用不是库——`insoulforge_backend` 是 OBJECT 目标，链 Drogon/trantor、Lua 5.4.9、llama.cpp、OpenSSL、SQLite3、PNG/JPEG/GIF、MCP 客户端、OneBot，全是 §13 明令排除的东西；② 它的 `cmake/Dependencies.cmake` 在 configure 期用 FetchContent 联网下载源码（llama.cpp、Drogon 等），本项目的构建必须离线可复现；③ 它要求 CMake ≥ 4.3，本机是 3.30.5，`add_subdirectory` 会直接报错；④ 许可证 AGPL-3.0-only（见「合规红线」）。
+- 只在被明确要求时 `git submodule update --remote 3rdparty/insoulforge`，gitlink 变更单独成一次提交。
+- 按只读处理：本地改动不进本项目提交。要借的是设计思想（好感度 / 逐步遗忘 / 置信度兜底 / 收敛 / 幂等），落地在本仓库自己的代码里；`src/` 不得出现从它复制的片段（设计文档 §9.4）。
+- 克隆后取回：`git submodule update --init 3rdparty/insoulforge`；缺它不影响构建与运行。
+
 ## 合规红线
 
+- `3rdparty/insoulforge` 是 **AGPL-3.0-only**，且只作只读参考子模块：不进构建、不链接、不随产物分发，所以**不**给产物叠加 AGPL 义务。若要把它编进来或复制其代码，必须先回到本节确认许可证——AGPL 比 GPL-3 更严（含网络分发条款），不是「已经接受过 GPL-3 所以无所谓」。
 - FluentUI 是 LGPL-2.1，其 `controls` 以 PUBLIC 方式链接 qscintilla（GPL-3）与 Qt-Advanced-Docking-System（LGPL-2.1）。**2026-12-03 已明确决定接受**：应用静态链接 `FluentUI::Controls`，因此产物携带 GPL-3 / LGPL-2.1 的传染结果，只能以非商业形态分发，发布时必须随附许可证说明与可获得源码的途径。这条已经拍板，不必反复重提；但在加入**更多**依赖前仍要先确认许可证，不要默认接受。
 - 动作包素材禁止商用且必须保留署名（见 `res/pets/qwen/ATTRIBUTION.md`），项目不能以付费/商业形态分发。
 

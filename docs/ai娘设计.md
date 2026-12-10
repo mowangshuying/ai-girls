@@ -790,6 +790,7 @@ bool Pet::busyFor(int level) const {
 
 ### 9.4 合规提示（必须遵守）
 
+- 2026-12-10 起上游源码以**只读子模块**固定在 `3rdparty/insoulforge`（见 AGENTS.md「insoulforge 子模块」），只为读源码对照设计：不进构建、不链接、不复制片段。下一条「只借鉴思想、不复制任何代码」不变。
 - insoulforge 是 **AGPL-3.0-only**。本项目已因 FluentUI→qscintilla 接受 GPL-3 传染（见 AGENTS.md「合规红线」），
   但**再引入 AGPL 代码会叠加网络分发条款**。本设计**只借鉴思想、不复制任何代码**，因此不产生新传染。
 - Coopanion 未声明许可证（README 只说安装器未签名）。**同样只借鉴交互设计思想，不抄代码/素材**。
