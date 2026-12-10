@@ -2,3 +2,7 @@
 	path = 3rdparty/FluentUI
 	url = https://github.com/mowangshuying/FluentUI.git
 	branch = master
+[submodule "3rdparty/insoulforge"]
+	path = 3rdparty/insoulforge
+	url = https://github.com/DreamDonghao/insoulforge.git
+	branch = main
