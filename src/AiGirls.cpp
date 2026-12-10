@@ -2,10 +2,10 @@
 #include "ActionsPage.h"
 #include "ChatPage.h"
 #include "Pet.h"
+#include "RolePage.h"
 #include "SettingsPage.h"
 #include <FluUtils.h>
 #include <FluThemeButton.h>
-#include <FluLabel.h>
 #include <FluStackedLayout.h>
 #include <FluVNavigationIconTextItem.h>
 #include <FluVNavigationView.h>
@@ -26,36 +26,6 @@
 FRAMELESSHELPER_USE_NAMESPACE
 
 namespace {
-// Placeholder page: a plain QWidget with a title and a one-line body. Kept as
-// QWidget (not FluWidget) on purpose -- FluWidget would paint its own palette
-// background and drift from the window colour in dark themes. The page is
-// styled from AiGirls.qss instead, mirroring how the FluentUI gallery
-// gives every page its own background/border rules; WA_StyledBackground is
-// what makes a plain QWidget honour a qss background at all (without it the
-// rule is silently ignored). Colours follow the gallery's one-step-lighter
-// than the window tile, so the content area reads as a card.
-// The two labels are handed back through out-params so retranslateUi() can
-// re-run their tr() calls after a language swap.
-QWidget* makePlaceholderPage(const QString& title, const QString& body,
-                             FluLabel** titleOut, FluLabel** bodyOut)
-{
-    auto page = new QWidget;
-    page->setObjectName(QStringLiteral("placeholderPage"));
-    page->setAttribute(Qt::WA_StyledBackground, true);
-    auto layout = new QVBoxLayout(page);
-    layout->setContentsMargins(24, 24, 24, 24);
-    layout->setSpacing(8);
-    auto titleLabel = new FluLabel(FluLabelStyle::TitleTextBlockStyle, page);
-    titleLabel->setText(title);
-    auto bodyLabel = new FluLabel(FluLabelStyle::BodyTextBlockStyle, page);
-    bodyLabel->setText(body);
-    layout->addWidget(titleLabel);
-    layout->addWidget(bodyLabel);
-    layout->addStretch();
-    *titleOut = titleLabel;
-    *bodyOut = bodyLabel;
-    return page;
-}
 } // namespace
 
 AiGirls::AiGirls(Pet *pet, QWidget *parent) : FluFrameLessWidget(parent), pet_(pet)
@@ -104,7 +74,7 @@ AiGirls::AiGirls(Pet *pet, QWidget *parent) : FluFrameLessWidget(parent), pet_(p
     m_contentLayout->addWidget(navView_);
     m_contentLayout->addLayout(pages_, 1);
 
-    homeItem_ = navView_->insertIconTextItem(FluAwesomeType::Contact, tr("角色"), QStringLiteral("HomePage"));
+    homeItem_ = navView_->insertIconTextItem(FluAwesomeType::Contact, tr("角色"), QStringLiteral("RolePage"));
     actionsItem_ = navView_->insertIconTextItem(FluAwesomeType::Game, tr("动作"), QStringLiteral("ActionsPage"));
     // Chat is deliberately a SINGLE conversation for the pet (user decision
     // 2026-12-08): no session list, no session management -- that shape
@@ -132,8 +102,10 @@ AiGirls::AiGirls(Pet *pet, QWidget *parent) : FluFrameLessWidget(parent), pet_(p
     // alone never touches width (the settings item is born fixed at 180).
     navView_->setViewWidth(226);
 
-    pages_->addWidget(QStringLiteral("HomePage"),
-                      makePlaceholderPage(tr("角色"), tr("角色信息（占位页）。"), &homeTitle_, &homeBody_));
+    // The role page is real now: the size ladder as five radio buttons (see RolePage).
+    rolePage_ = new RolePage(pet_);
+    pages_->addWidget(QStringLiteral("RolePage"),
+                      rolePage_);
     // The 动作 page is real now: the whole pack as a grid of squares, click to play
     // (see ActionsPage). It needs the pet in both directions -- playback on click and the
     // current base action to highlight -- so it is built with that pointer. Its strings
@@ -152,7 +124,7 @@ AiGirls::AiGirls(Pet *pet, QWidget *parent) : FluFrameLessWidget(parent), pet_(p
     // itself and only tells us to swap the translator.
     settingsPage_ = new SettingsPage;
     pages_->addWidget(QStringLiteral("SettingPage"), settingsPage_);
-    pages_->setCurrentWidget(QStringLiteral("HomePage"));
+    pages_->setCurrentWidget(QStringLiteral("RolePage"));
 
     connect(navView_, &FluVNavigationView::keyChanged, this, [this](const QString& key) {
         pages_->setCurrentWidget(key);
@@ -228,8 +200,7 @@ void AiGirls::retranslateUi()
     actionsItem_->getLabel()->setText(tr("动作"));
     chatItem_->getLabel()->setText(tr("会话"));
     settingsItem_->getLabel()->setText(tr("设置"));
-    homeTitle_->setText(tr("角色"));
-    homeBody_->setText(tr("角色信息（占位页）。"));
+    rolePage_->retranslateUi();
     actionsPage_->retranslateUi();
     chatPage_->retranslateUi();
     settingsPage_->retranslateUi();

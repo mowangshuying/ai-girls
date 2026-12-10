@@ -1374,6 +1374,7 @@ void Pet::setDisplayScale(qreal displayScale)
     refreshChecks();
     update();
     saveState();
+    emit displayScaleChanged(displayScale_);
 }
 
 QSize Pet::displaySize() const
@@ -2459,6 +2460,7 @@ void Pet::setTopmost(bool topmost)
     // The glyph is the only state indicator this menu has.
     refreshChecks();
     saveState();
+    emit topmostChanged(topmost_);
 }
 
 // The §10.2 exception list, stated once. A transparent window cannot be operated at all, so
@@ -2513,6 +2515,7 @@ void Pet::setClickThrough(bool enabled)
     applyClickThrough(QStringLiteral("切换开关"));
     refreshChecks();
     saveState();
+    emit clickThroughChanged(clickThrough_.isRequested());
 }
 
 // §10.3: the wheel had no binding at all before this. Up zooms in, down zooms out, one rung of
