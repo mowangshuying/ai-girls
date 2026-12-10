@@ -18,8 +18,9 @@ namespace {
 constexpr int kButtonDiameter = 35;
 constexpr int kGlyphPixel = 18;
 
-// Gap between a disc and the character's own box.
-constexpr int kBodyGap = 8;
+// Gap between a disc and the character's own box (small on purpose: the three
+// discs cluster tightly around her feet).
+constexpr int kBodyGap = 3;
 
 // The object name is the whole styling contract: stylesheet/<theme>/HeadMenu.qss
 // matches QPushButton#headMenuButton and owns the disc fill, ring and radius.
@@ -88,15 +89,14 @@ void HeadMenu::arrange()
     const int d = kButtonDiameter;
     const int half = d / 2;
 
-    // 对话 and 设置 flank her at the body's lower quarter -- moved down from the
-    // vertical midline per user feedback (they used to hover beside her head),
-    // 退出 sits centred under her feet. The triangle is defined by HER box rather
-    // than by a fixed grid: the base spans body width + 2 gaps, so the shape stays
-    // even as she is scaled or switches action -- and the destructive control keeps
-    // the isolated downward apex.
-    const int flankY = body.top() + body.height() * 3 / 4 - half;
-    const QRect left(QPoint(body.left() - kBodyGap - d, flankY), QSize(d, d));
-    const QRect right(QPoint(body.right() + kBodyGap, flankY), QSize(d, d));
+    // 对话 and 设置 flank her FEET with their bottoms flush against her soles, and
+    // kBodyGap keeps them hugging the body -- the whole cluster reads as one tight
+    // unit around her feet (user feedback: midline was too high, then 3/4 height
+    // still too loose). 退出 keeps the isolated downward apex right below centre,
+    // so the destructive control stays farthest from the other two.
+    const int footY = body.bottom() - d;
+    const QRect left(QPoint(body.left() - kBodyGap - d, footY), QSize(d, d));
+    const QRect right(QPoint(body.right() + kBodyGap, footY), QSize(d, d));
     const QRect below(QPoint(body.center().x() - half, body.bottom() + kBodyGap), QSize(d, d));
 
     const QRect bound = left.united(right).united(below);

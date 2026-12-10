@@ -8,10 +8,11 @@ class QPushButton;
 class Pet;
 
 // The three round buttons that replaced the old right-click menu: 对话 / 设置 /
-// 退出, arranged AROUND the character -- 对话 at her left and 设置 at her right, both
-// on the body's lower quarter (moved down from the midline per user feedback), with
-// 退出 centred below her feet. The three centres form a downward-pointing triangle
-// whose base spans her whole body.
+// 退出, arranged AROUND the character -- 对话 at her left and 设置 at her right,
+// hugging her feet (user feedback moved them down twice: midline -> 3/4 -> foot
+// level, and the gap shrank so the three read as one tight cluster), with 退出
+// centred just below her feet. The three centres form a downward-pointing
+// triangle whose base spans her whole body.
 //
 // It is a Qt::Popup so any click outside dismisses it (the click that dismisses is
 // consumed, like menus), and translucent so only the discs are visible. Because the
