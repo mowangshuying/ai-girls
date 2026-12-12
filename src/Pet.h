@@ -342,6 +342,24 @@ private:
     void setHoverTrackingEnabled(bool enabled);
     void applySheet(const SpriteSheet& sheet);
     void collectBehaviourActions();
+    // The one busy truth both autonomous schedulers read. The idle beat and startWalk()
+    // used to keep their own hand-copied condition lists -- the same disease that once
+    // made the two visibleOriginBounds clamp copies drift apart. Every condition means
+    // the stage is owned right now: a drag or a throw in flight, another override on
+    // stage, a trip already walking (two trips cannot share one pet), the tray menu, the
+    // head buttons (a Qt::Popup without a nested loop of its own, so it must be named
+    // explicitly), or the speech bubble (a trip would carry the tail across the screen).
+    // Scheduler-specific extras stay at the call sites: startWalk() adds its pause gate
+    // and empty-pool check, the idle beat adds the pending-gait window (overrideFile_ is
+    // still empty while a trip's sheet decodes, and an idle bit landing there would
+    // steal the stage so the trip never arms).
+    bool isBehaviourBusy() const;
+    // One user touch pushes BOTH autonomous countdowns back. Most call sites used to
+    // restart only the idle one, so she could still wander off seconds after the user's
+    // hand left her. Scheduler self-rearms -- a busy beat bailing, the bails inside
+    // startWalk() -- are rhythm, not attention, and keep calling the single
+    // restartIdleCountdown() instead of coming through here.
+    void noteUserAttention();
     void restartIdleCountdown();
     // Autonomous walking. A trip is a distance, not a number of animation rounds: the pet
     // picks a Translate row of the semantic table, decides a direction from that row's
@@ -358,6 +376,20 @@ private:
     // Begins the translation once the gait sheet is on screen: takes the facing/speed row,
     // sets the mirroring and the trip budget, and logs the trip in Chinese.
     void armWalk(const WalkProfile& profile, const QString& file);
+    // The model-called trip ({{walk:方向,像素[,步态]}}, user request 2026-12-12): the same
+    // machinery as startWalk() with the gait picked by the call -- the slow stroll row by
+    // default, the fastest row when the call says run (user decision 2026-12-12: the model
+    // may choose the gait) -- and the direction/distance taken from the call instead of
+    // drawn. Never interrupts anything: busy, a pending decode or no room means the call is
+    // dropped with a log line -- she answers with words and stays put.
+    void walkToolRequested(int direction, int distancePx, bool run);
+    // Shared tail of both walk entries: clamps the nominal distance to the room in
+    // `direction`, refuses when wedged (kWalkMinRoomPx), then sets the trip quantities and
+    // arms the gait -- directly when it is the base sheet, otherwise through the pending
+    // window applySheet() completes. Returns false when there is no room for even one step;
+    // the log line stays with the caller, which knows the source of the trip.
+    bool beginTrip(const QString& gait, const WalkProfile& profile, int direction,
+                   int nominalPx, const QRect& bounds);
 
     // Fling. A drag that is released while still moving keeps its velocity: the
     // sprite skitters across the desktop, bounces off the work area and bleeds

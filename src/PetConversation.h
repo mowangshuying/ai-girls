@@ -48,6 +48,13 @@ public:
   // call nobody can resolve simply never emits.
   void setDisplayActions(const QStringList &names);
 
+  // Appends a tool-result note as a "system" turn. This is the only result
+  // channel the tools have (display has none; where's is this note):
+  // the note rides along with the NEXT request, no second request is fired and
+  // no turn continues automatically. Views skip the role; the budget trim
+  // treats the note like any other turn, so a stale position ages out.
+  void appendSystemNote(const QString &text);
+
 public slots:
   // Sends one turn. Silently drops an empty text or a send while a reply is in
   // flight; otherwise emits, in order, either sendRejected+statusNotice (no
@@ -71,6 +78,25 @@ signals:
   // commitAssistant: the transcript keeps the block verbatim, so the model sees
   // next turn what it called this turn.
   void displayRequested(const QString &action);
+  // The model asked -- through the fixed `{{where}}` block -- where the
+  // pet sits on the desktop. The pet's own geometry is the data source (§13:
+  // self-knowledge, not world-reading); Pet reads it and appends a system note
+  // via appendSystemNote(), so the model sees the result on its NEXT turn. No
+  // second request is fired and no turn continues automatically.
+  void positionRequested();
+  // The model asked -- through the fixed `{{walk:方向,像素[,步态]}}` block --
+  // to walk a real distance across the desktop (user request 2026-12-12). The
+  // triple is already validated by the parser: direction is -1 left / +1
+  // right, distancePx is positive, run selects the fast tier (false = the
+  // slow stroll, the default when the call names no gait). Self-motion is the
+  // §13.1 whitelist -- moving her own window. No result channel: the walk
+  // itself is the visible answer.
+  void walkRequested(int direction, int distancePx, bool run);
+  // Emitted by appendSystemNote: the text a tool produced this turn (currently
+  // only where's position note). The 会话 page parks it and shows it in
+  // the call chip's fold once the turn settles -- without this the user would
+  // never see what the model learned from the call.
+  void toolResultNote(const QString &text);
   // The assistant turn is over, however it ended: finished, failed or stopped.
   // Views finalise whatever they have on screen; the text that belongs in history
   // was already committed here.
@@ -88,10 +114,12 @@ private:
   void setBusy(bool busy);
   void commitAssistant(const QString &text);
   // The persona is prompt text (never tr()): the fixed boundary wording plus,
-  // once a catalogue is set, the display-tool advertisement with its names.
+  // once a catalogue is set, the tool advertisement with its names.
   QString personaText() const;
-  // One parse per finished reply, on the full text only.
-  void emitDisplayCall(const QString &reply);
+  // One parse per finished reply, on the full text only. display calls forward
+  // to displayRequested; where calls forward to positionRequested; walk calls
+  // forward to walkRequested.
+  void emitToolCalls(const QString &reply);
 
   QVector<chathistory::Msg> history_;
   ChatClient *client_ = nullptr;

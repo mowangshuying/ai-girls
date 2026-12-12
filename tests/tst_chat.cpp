@@ -696,16 +696,18 @@ void testStreamErrorBody()
   CHECK(!cut.contains(QChar(0xFFFD)));
 }
 
-// ------------------------------------------------------- display tool parse
+// ------------------------------------------------------- tool call parsing
 //
-// The one tool the model can call (docs §13.2-D, user decision 2026-12-10): a
-// literal {{display:...}} block inside the reply. Pure parsing rules here --
-// the catalogue lookup lives in Pet, the loop lives nowhere.
+// The fixed tools the model can call (docs §13.2-D, user decisions
+// 2026-12-10, walk added 2026-12-12): a literal {{display:...}} / {{where}} /
+// {{walk:方向,像素}} block inside the reply. Pure parsing rules here -- the
+// catalogue lookup, the geometry and the gait live in Pet, the loop lives
+// nowhere.
 
 void testDisplayPassthroughWithoutCalls()
 {
     const action_tool::Parsed none = action_tool::parse(QStringLiteral("just talking"));
-    CHECK(none.action.isEmpty());
+    CHECK(none.calls.isEmpty());
     CHECK(none.displayText == QStringLiteral("just talking"));
     CHECK(action_tool::displayText(QStringLiteral("")).isEmpty());
 }
@@ -714,7 +716,9 @@ void testDisplayExtractsTheAction()
 {
     const action_tool::Parsed one = action_tool::parse(
         QStringLiteral("{{display: wave}} hello"));
-    CHECK(one.action == QStringLiteral("wave"));
+    CHECK(one.calls.size() == 1);
+    CHECK(one.calls.at(0).tool == QStringLiteral("display"));
+    CHECK(one.calls.at(0).argument == QStringLiteral("wave"));
     CHECK(one.displayText == QStringLiteral(" hello"));
 }
 
@@ -722,11 +726,13 @@ void testDisplayMatchingIsLooseWhereItShouldBe()
 {
     // any casing of the fixed tool name
     const action_tool::Parsed cased = action_tool::parse(QStringLiteral("{{Display:wave}}"));
-    CHECK(cased.action == QStringLiteral("wave"));
+    CHECK(cased.calls.size() == 1);
+    CHECK(cased.calls.at(0).tool == QStringLiteral("display"));
+    CHECK(cased.calls.at(0).argument == QStringLiteral("wave"));
     // full-width colon (U+FF1A), which a Chinese-trained model types too
     const action_tool::Parsed full = action_tool::parse(
         QStringLiteral("{{display\xEF\xBC\x9Awave}}"));
-    CHECK(full.action == QStringLiteral("wave"));
+    CHECK(full.calls.size() == 1 && full.calls.at(0).argument == QStringLiteral("wave"));
     CHECK(full.displayText.isEmpty());
 }
 
@@ -734,7 +740,9 @@ void testDisplayStripsEveryCallKeepsFirstAction()
 {
     const action_tool::Parsed two = action_tool::parse(
         QStringLiteral("a {{display:one}} b {{display:two}} c"));
-    CHECK(two.action == QStringLiteral("one"));
+    CHECK(two.calls.size() == 2);
+    CHECK(two.calls.at(0).argument == QStringLiteral("one"));
+    CHECK(two.calls.at(1).argument == QStringLiteral("two"));
     CHECK(two.displayText == QStringLiteral("a b c"));
 }
 
@@ -745,11 +753,11 @@ void testDisplayIgnoresEmptyArgumentsAndForeignBraces()
     // squeezed (the absorber needs a space on both sides) -- one space remains.
     const action_tool::Parsed mixed = action_tool::parse(
         QStringLiteral("{{display:}} {{display:real}}"));
-    CHECK(mixed.action == QStringLiteral("real"));
+    CHECK(mixed.calls.size() == 1 && mixed.calls.at(0).argument == QStringLiteral("real"));
     CHECK(mixed.displayText == QStringLiteral(" "));
     // foreign braces are prose, untouched
     const action_tool::Parsed p = action_tool::parse(QStringLiteral("{{keep}} {{display:x}}"));
-    CHECK(p.action == QStringLiteral("x"));
+    CHECK(p.calls.size() == 1 && p.calls.at(0).argument == QStringLiteral("x"));
     CHECK(p.displayText == QStringLiteral("{{keep}} "));
 }
 
@@ -757,21 +765,229 @@ void testDisplayFailsClosedOnUnclosedBlock()
 {
     const QString cut = QStringLiteral("hello {{display:wa");
     const action_tool::Parsed p = action_tool::parse(cut);
-    CHECK(p.action.isEmpty());
+    CHECK(p.calls.isEmpty());
     CHECK(p.displayText == cut);
     // a nested `{{` before the closing braces makes the whole span one argument:
     // the rule is "first }} closes", kept simple on purpose
     const QString nested = QStringLiteral("{{display:x {{display:real}}");
     const action_tool::Parsed q = action_tool::parse(nested);
-    CHECK(q.action == QStringLiteral("x {{display:real"));
+    CHECK(q.calls.size() == 1 && q.calls.at(0).argument == QStringLiteral("x {{display:real"));
     CHECK(q.displayText.isEmpty());
 }
 
 void testDisplayTrimsTheArgument()
 {
     const action_tool::Parsed spaced = action_tool::parse(QStringLiteral("{{display:   }}"));
-    CHECK(spaced.action.isEmpty());
+    CHECK(spaced.calls.isEmpty());
     CHECK(spaced.displayText.isEmpty());
+}
+
+void testGetPositionResolvesWithoutArgument()
+{
+    const action_tool::Parsed bare = action_tool::parse(QStringLiteral("{{where}}"));
+    CHECK(bare.calls.size() == 1);
+    CHECK(bare.calls.at(0).tool == QStringLiteral("where"));
+    CHECK(bare.calls.at(0).argument.isEmpty());
+    CHECK(bare.displayText.isEmpty());
+}
+
+void testGetPositionCasingAndArgument()
+{
+    // any casing resolves, normalised to lower case
+    const action_tool::Parsed cased = action_tool::parse(QStringLiteral("{{Where}}"));
+    CHECK(cased.calls.size() == 1);
+    CHECK(cased.calls.at(0).tool == QStringLiteral("where"));
+    // an argument is accepted and deliberately dropped: the tool takes none
+    const action_tool::Parsed withArg = action_tool::parse(QStringLiteral("{{where:now}}"));
+    CHECK(withArg.calls.size() == 1 && withArg.calls.at(0).argument.isEmpty());
+    CHECK(withArg.displayText.isEmpty());
+}
+
+void testMixedCallsKeepOrder()
+{
+    const action_tool::Parsed both = action_tool::parse(
+        QStringLiteral("{{where}} then {{display:wave}}"));
+    CHECK(both.calls.size() == 2);
+    CHECK(both.calls.at(0).tool == QStringLiteral("where"));
+    CHECK(both.calls.at(1).tool == QStringLiteral("display"));
+    CHECK(both.calls.at(1).argument == QStringLiteral("wave"));
+    // neither block gets its spaces squeezed: the first opens the line, the
+    // second closes it -- the absorber only fires with spaces on BOTH sides.
+    CHECK(both.displayText == QStringLiteral(" then "));
+}
+
+void testGetPositionFailsClosedOnUnclosedBlock()
+{
+    const QString cut = QStringLiteral("hi {{where");
+    const action_tool::Parsed p = action_tool::parse(cut);
+    CHECK(p.calls.isEmpty());
+    CHECK(p.displayText == cut);
+}
+
+void testWalkResolvesDirectionAndDistance()
+{
+    // \u5DE6 = left, \u53F3 = right, \u53BB\u55BD = a short Chinese exclamation
+    const action_tool::Parsed one = action_tool::parse(
+        QStringLiteral("{{walk:\u5DE6,150}} \u53BB\u55BD"));
+    CHECK(one.calls.size() == 1);
+    CHECK(one.calls.at(0).tool == QStringLiteral("walk"));
+    CHECK(one.calls.at(0).argument == QStringLiteral("\u5DE6,150"));
+    CHECK(one.displayText == QStringLiteral(" \u53BB\u55BD"));
+    action_tool::WalkSpec spec;
+    CHECK(action_tool::walkSpec(one.calls.at(0).argument, &spec));
+    CHECK(spec.direction == -1);
+    CHECK(spec.distancePx == 150);
+    // the other side, and a spec extracted without keeping the parse
+    const action_tool::Parsed right = action_tool::parse(QStringLiteral("{{walk:\u53F3,80}}"));
+    CHECK(right.calls.size() == 1);
+    action_tool::WalkSpec rightSpec;
+    CHECK(action_tool::walkSpec(right.calls.at(0).argument, &rightSpec));
+    CHECK(rightSpec.direction == 1);
+    CHECK(rightSpec.distancePx == 80);
+    CHECK(action_tool::walkSpec(QStringLiteral("\u5DE6,1"), nullptr));
+}
+
+void testWalkMatchingIsLooseWhereItShouldBe()
+{
+    // any casing of the fixed tool name
+    const action_tool::Parsed cased = action_tool::parse(QStringLiteral("{{Walk:\u5DE6,10}}"));
+    CHECK(cased.calls.size() == 1 && cased.calls.at(0).tool == QStringLiteral("walk"));
+    // full-width colon (U+FF1A) and full-width comma (U+FF0C), which a
+    // Chinese-trained model types
+    const action_tool::Parsed full = action_tool::parse(QStringLiteral("{{walk\uFF1A\u53F3\uFF0C120}}"));
+    CHECK(full.calls.size() == 1);
+    action_tool::WalkSpec spec;
+    CHECK(action_tool::walkSpec(full.calls.at(0).argument, &spec));
+    CHECK(spec.direction == 1 && spec.distancePx == 120);
+    // spaces around the tokens survive the split (both trimmed)
+    const action_tool::Parsed spaced = action_tool::parse(QStringLiteral("{{walk: \u5DE6 , 25 }}"));
+    CHECK(spaced.calls.size() == 1);
+    CHECK(action_tool::walkSpec(spaced.calls.at(0).argument, &spec));
+    CHECK(spec.direction == -1 && spec.distancePx == 25);
+    // English directions, any casing
+    action_tool::WalkSpec en;
+    CHECK(action_tool::walkSpec(QStringLiteral("Left,40"), &en));
+    CHECK(en.direction == -1);
+    CHECK(action_tool::walkSpec(QStringLiteral("RIGHT,40"), &en));
+    CHECK(en.direction == 1);
+}
+
+void testWalkToleratesChineseModelHabits()
+{
+    // a Chinese model habitually writes a preposition, full-width digits or a
+    // unit; all three resolve, anything beyond them still does not
+    // (\u5411 向, \u671D 朝, \u5F80 往, \uFF10.. full-width digits,
+    //  \u50CF\u7D20 = 像素, \u5929 = up-sky)
+    action_tool::WalkSpec spec;
+    const action_tool::Parsed xiang = action_tool::parse(QStringLiteral("{{walk:\u5411\u53F3,120}}"));
+    CHECK(xiang.calls.size() == 1);
+    CHECK(action_tool::walkSpec(xiang.calls.at(0).argument, &spec));
+    CHECK(spec.direction == 1 && spec.distancePx == 120);
+    CHECK(action_tool::walkSpec(QStringLiteral("\u671D\u5DE6,80"), &spec));
+    CHECK(spec.direction == -1 && spec.distancePx == 80);
+    CHECK(action_tool::walkSpec(QStringLiteral("\u5F80\u53F3,55"), &spec));
+    CHECK(spec.direction == 1 && spec.distancePx == 55);
+    const action_tool::Parsed wide = action_tool::parse(
+        QStringLiteral("{{walk:\u53F3\uFF0C\uFF11\uFF15\uFF10}}"));
+    CHECK(wide.calls.size() == 1);
+    CHECK(action_tool::walkSpec(wide.calls.at(0).argument, &spec));
+    CHECK(spec.direction == 1 && spec.distancePx == 150);
+    CHECK(action_tool::walkSpec(QStringLiteral("\u5DE6,200px"), &spec));
+    CHECK(spec.direction == -1 && spec.distancePx == 200);
+    CHECK(action_tool::walkSpec(QStringLiteral("\u53F3,300\u50CF\u7D20"), &spec));
+    CHECK(spec.direction == 1 && spec.distancePx == 300);
+    // the preposition strip must not rescue an unknown axis
+    const action_tool::Parsed bad = action_tool::parse(QStringLiteral("{{walk:\u5411\u5929,100}}"));
+    CHECK(bad.calls.isEmpty());
+    // a preposition word standing alone is still not a direction
+    CHECK(!action_tool::walkSpec(QStringLiteral("\u5411,100"), &spec));
+}
+
+void testWalkRejectsMalformedArguments()
+{
+    // stripped like every recognised block, but resolving none of these:
+    // no direction the pack can walk, no distance, not a positive number
+    // (\u4E0A up, \u4E0B down, \u5DE6 left, \u5411\u524D forward)
+    const QStringList bad = {
+        QStringLiteral("{{walk:\u4E0A,100}}"),
+        QStringLiteral("{{walk:\u4E0B,100}}"),
+        QStringLiteral("{{walk:\u5DE6}}"),
+        QStringLiteral("{{walk:150}}"),
+        QStringLiteral("{{walk:\u5DE6,0}}"),
+        QStringLiteral("{{walk:\u5DE6,-5}}"),
+        QStringLiteral("{{walk:\u5DE6,abc}}"),
+        QStringLiteral("{{walk:\u5DE6,}}"),
+        QStringLiteral("{{walk:,150}}"),
+        QStringLiteral("{{walk:}}"),
+        QStringLiteral("{{walk: \u5411\u524D ,100}}"),
+    };
+    for (const QString &reply : bad) {
+        const action_tool::Parsed p = action_tool::parse(reply);
+        CHECK_MSG(p.calls.isEmpty(), reply.toUtf8().constData());
+    }
+    // each block still vanishes from what the user reads (one of the two
+    // squeezed spaces goes with it)
+    const action_tool::Parsed stripped = action_tool::parse(
+        QStringLiteral("\u8D70 {{walk:\u4E0A,100}} \u8D70"));
+    CHECK(stripped.calls.isEmpty());
+    CHECK(stripped.displayText == QStringLiteral("\u8D70 \u8D70"));
+}
+
+void testWalkGaitTokenSelectsTheTier()
+{
+    // the optional third token (user decision 2026-12-12): \u8DD1 = run arms
+    // the fast tier, \u8D70 = walk keeps the stroll, anything else fails the
+    // whole call fail-closed (\u8DF3 = jump)
+    action_tool::WalkSpec spec;
+    const action_tool::Parsed run = action_tool::parse(QStringLiteral("{{walk:\u53F3,100,\u8DD1}}"));
+    CHECK(run.calls.size() == 1);
+    CHECK(run.calls.at(0).argument == QStringLiteral("\u53F3,100,\u8DD1"));
+    CHECK(action_tool::walkSpec(run.calls.at(0).argument, &spec));
+    CHECK(spec.run);
+    CHECK(spec.direction == 1 && spec.distancePx == 100);
+    CHECK(action_tool::walkSpec(QStringLiteral("\u5DE6,100,RUN"), &spec));
+    CHECK(spec.run);
+    CHECK(action_tool::walkSpec(QStringLiteral("\u5DE6,100,\u8D70"), &spec));
+    CHECK(!spec.run);
+    CHECK(action_tool::walkSpec(QStringLiteral("\u5DE6,100,walk"), &spec));
+    CHECK(!spec.run);
+    // a two-token call stays the stroll
+    CHECK(action_tool::walkSpec(QStringLiteral("\u5DE6,100"), &spec));
+    CHECK(!spec.run);
+    // the gait token composes with the other tolerances and either comma width
+    CHECK(action_tool::walkSpec(QStringLiteral("\u5411\u53F3,200px,\u8DD1"), &spec));
+    CHECK(spec.run && spec.distancePx == 200);
+    const action_tool::Parsed full = action_tool::parse(
+        QStringLiteral("{{walk:\u53F3\uFF0C100\uFF0C\u8DD1}}"));
+    CHECK(full.calls.size() == 1);
+    CHECK(action_tool::walkSpec(full.calls.at(0).argument, &spec));
+    CHECK(spec.run);
+    // unknown gait words fail the whole call
+    const action_tool::Parsed jump = action_tool::parse(QStringLiteral("{{walk:\u53F3,100,\u8DF3}}"));
+    CHECK(jump.calls.isEmpty());
+    CHECK(!action_tool::walkSpec(QStringLiteral("\u53F3,100,fast"), &spec));
+    CHECK(!action_tool::walkSpec(QStringLiteral("\u53F3,100,"), &spec));
+}
+
+void testWalkFailsClosedOnUnclosedBlock()
+{
+    const QString cut = QStringLiteral("\u597D {{walk:\u5DE6,10");
+    const action_tool::Parsed p = action_tool::parse(cut);
+    CHECK(p.calls.isEmpty());
+    CHECK(p.displayText == cut);
+}
+
+void testWalkMixedWithOtherToolsKeepOrder()
+{
+    // \u597D = well, \u90A3 = then
+    const action_tool::Parsed all = action_tool::parse(QStringLiteral(
+        "{{where}} \u597D {{walk:\u5DE6,20}} \u90A3 {{display:wave}}"));
+    CHECK(all.calls.size() == 3);
+    CHECK(all.calls.at(0).tool == QStringLiteral("where"));
+    CHECK(all.calls.at(1).tool == QStringLiteral("walk"));
+    CHECK(all.calls.at(1).argument == QStringLiteral("\u5DE6,20"));
+    CHECK(all.calls.at(2).tool == QStringLiteral("display"));
+    CHECK(all.displayText == QStringLiteral(" \u597D \u90A3 "));
 }
 
 } // namespace
@@ -823,6 +1039,19 @@ int tst_chat()
   testDisplayIgnoresEmptyArgumentsAndForeignBraces();
   testDisplayFailsClosedOnUnclosedBlock();
   testDisplayTrimsTheArgument();
+
+  testGetPositionResolvesWithoutArgument();
+  testGetPositionCasingAndArgument();
+  testMixedCallsKeepOrder();
+  testGetPositionFailsClosedOnUnclosedBlock();
+
+  testWalkResolvesDirectionAndDistance();
+  testWalkMatchingIsLooseWhereItShouldBe();
+  testWalkToleratesChineseModelHabits();
+  testWalkGaitTokenSelectsTheTier();
+  testWalkRejectsMalformedArguments();
+  testWalkFailsClosedOnUnclosedBlock();
+  testWalkMixedWithOtherToolsKeepOrder();
 
   return tst::failCount() - before;
 }

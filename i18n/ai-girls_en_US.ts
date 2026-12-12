@@ -88,7 +88,7 @@
 <context>
     <name>ChatPage</name>
     <message>
-        <location filename="../src/ChatPage.cpp" line="161"/>
+        <location filename="../src/ChatPage.cpp" line="174"/>
         <source>还没有聊天。配置好「设置 → 模型」后，就能在这里和 ai娘 说话。</source>
         <translation>No chat yet. Configure &quot;Settings → Model&quot; and you can talk to ai娘 here.</translation>
     </message>
@@ -392,9 +392,29 @@
 <context>
     <name>ToolCallChip</name>
     <message>
-        <location filename="../src/ToolCallChip.cpp" line="20"/>
+        <location filename="../src/ToolCallChip.cpp" line="21"/>
         <source>已表演</source>
         <translation>Performed</translation>
+    </message>
+    <message>
+        <location filename="../src/ToolCallChip.cpp" line="16"/>
+        <source>已查询</source>
+        <translation>Queried</translation>
+    </message>
+    <message>
+        <location filename="../src/ToolCallChip.cpp" line="19"/>
+        <source>已走动</source>
+        <translation>Walked</translation>
+    </message>
+    <message>
+        <location filename="../src/ToolCallChip.cpp" line="32"/>
+        <source>结果：已沿指定方向走动这段距离，停在新位置后回到基础动作。距离超过可用空间时停在屏幕边缘。</source>
+        <translation>Result: she walked the given distance in the given direction, went back to the base action when done, and stops at the screen edge when the distance exceeds the room there.</translation>
+    </message>
+    <message>
+        <location filename="../src/ToolCallChip.cpp" line="34"/>
+        <source>结果：动作已在桌面当场表演一轮，结束后自动回到基础动作。</source>
+        <translation>Result: the action was performed on the desktop once, and it went back to the base action when done.</translation>
     </message>
 </context>
 </TS>

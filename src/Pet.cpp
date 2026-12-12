@@ -456,6 +456,8 @@ Pet::Pet(const SpriteSheet& sheet, const ActionLibrary* library, qreal displaySc
         // reason to throw the beat away -- the scheduler parks it in its one slot and
         // serves it on the first free beat. A PAUSED pet is different: paused means
         // quiet, not "keep them for later", so its beats are simply not scheduled.
+        // The busy truth itself is isBehaviourBusy(); this beat's one extra -- a gait
+        // still decoding -- is added inside scheduleIdleBeat().
         if (!playing_) {
             restartIdleCountdown();
             return;
@@ -511,9 +513,32 @@ Pet::Pet(const SpriteSheet& sheet, const ActionLibrary* library, qreal displaySc
             playOverride(action->file, false, override_policy::OverridePolicy::ambient());
             // A model-called performance is attention, same as a gesture: the idle
             // and walk beats must not land on top of it.
-            restartIdleCountdown();
-            restartWalkCountdown();
+            noteUserAttention();
         });
+        connect(conversation_, &PetConversation::positionRequested, this, [this] {
+            // Her OWN geometry (docs §13.2-D): where she sits, not what is around
+            // her. The note rides into history as a system turn, so the model
+            // reads it on the NEXT request -- no second request is fired here,
+            // and no turn continues automatically.
+            QScreen* screen = QGuiApplication::screenAt(frameGeometry().center());
+            if (!screen) {
+                screen = QGuiApplication::primaryScreen();
+            }
+            if (!screen) {
+                return;
+            }
+            const QRect sprite = visibleSpriteRect();
+            const QPoint topLeft = mapToGlobal(sprite.topLeft());
+            const QRect avail = screen->availableGeometry();
+            const QString note = QStringLiteral(
+                                     "（系统注记：我现在位于桌面坐标 (%1, %2)，所在屏幕工作区为 %3×%4，"
+                                     "右下角坐标 (%5, %6)。）")
+                                     .arg(topLeft.x()).arg(topLeft.y())
+                                     .arg(avail.width()).arg(avail.height())
+                                     .arg(avail.right()).arg(avail.bottom());
+            conversation_->appendSystemNote(note);
+        });
+        connect(conversation_, &PetConversation::walkRequested, this, &Pet::walkToolRequested);
     }
     // Before any surface that carries tr() strings exists: the saved choice has to
     // be in effect for the bubble and for the main window whenever they are built.
@@ -631,14 +656,13 @@ HeadMenu* Pet::ensureHeadMenu()
         ensureChatBubble()->openComposer();
         // Answering the user is attention: an idle bit or a trip starting while the
         // bubble is up would drag the tail across the screen.
-        restartIdleCountdown();
-        restartWalkCountdown();
+        noteUserAttention();
     });
     // 设置 opens the AiGirls window -- the full menu lives on as the tray menu.
     connect(headMenu_->settingsButton(), &QPushButton::clicked, this, [this] {
         headMenu_->hide();
         presentMainWindow();
-        restartIdleCountdown();
+        noteUserAttention();
     });
     connect(headMenu_->quitButton(), &QPushButton::clicked, qApp, &QApplication::quit);
     return headMenu_;
@@ -746,7 +770,7 @@ void Pet::bringPetToView()
     }
     raise();
     activateWindow();
-    restartIdleCountdown();
+    noteUserAttention();
     qInfo().noquote() << QStringLiteral("从托盘找回宠物：%1").arg(sheet_.action().id);
 }
 
@@ -823,6 +847,22 @@ void Pet::collectBehaviourActions()
     }
 }
 
+bool Pet::isBehaviourBusy() const
+{
+    // The single busy truth; the per-condition rationale lives on the declaration in Pet.h.
+    return dragging_ || flinging_ || walking_ || !overrideFile_.isEmpty()
+        || (menu_ && menu_->isVisible()) || (headMenu_ && headMenu_->isVisible())
+        || (chatBubble_ && chatBubble_->isVisible());
+}
+
+void Pet::noteUserAttention()
+{
+    // Always as a pair: attention is the one event that pushes the whole autonomous
+    // rhythm back, not just the idle beat.
+    restartIdleCountdown();
+    restartWalkCountdown();
+}
+
 void Pet::restartIdleCountdown()
 {
     if (!idleTimer_) {
@@ -843,13 +883,11 @@ void Pet::restartWalkCountdown()
 
 void Pet::startWalk()
 {
-    // The same busy rules as the idle countdown: a walk must not start behind a menu, a
-    // drag, a throw or another override. `walking_` joins that list because two trips cannot
-    // share one pet, and the head buttons count as a menu -- they are a Qt::Popup. The speech
-    // bubble counts too: a trip would carry the tail along with the crown.
-    if (!playing_ || dragging_ || flinging_ || walking_ || !overrideFile_.isEmpty()
-        || (menu_ && menu_->isVisible()) || (headMenu_ && headMenu_->isVisible())
-        || (chatBubble_ && chatBubble_->isVisible()) || walkPool_.isEmpty()) {
+    // The shared busy truth (isBehaviourBusy()) plus two walk-specific checks: the pause
+    // gate -- the idle beat checks it one lambda earlier, a trip has no such front desk --
+    // and an empty pool, because with no gait to draw there is nothing to arm. The
+    // per-condition commentary moved to isBehaviourBusy() with the conditions themselves.
+    if (!playing_ || isBehaviourBusy() || walkPool_.isEmpty()) {
         restartWalkCountdown();
         return;
     }
@@ -933,35 +971,13 @@ void Pet::startWalk()
     const int preferredRoom = (preferred < 0) ? roomLeft : roomRight;
     const int otherRoom = (preferred < 0) ? roomRight : roomLeft;
     walkDir_ = (preferredRoom < kWalkMinRoomPx && otherRoom > preferredRoom) ? -preferred : preferred;
-    const int room = (walkDir_ < 0) ? qMax(0, roomLeft) : qMax(0, roomRight);
-    walkRemainingPx_ = qMin(nominal, room);
-    // Pixels per second, normalised by the width the pet is drawn at so the size menu scales
-    // the stride with the body. displaySize() and not the ink box: it is identical for every
-    // sheet in this pack, whereas the opaque bounds differ from sheet to sheet.
-    walkSpeedPxPerSecond_ = profile->widthsPerSecond * displaySize().width();
-    walkTravelledPx_ = 0;
-    walkClock_.restart();
-    walkLastMs_ = 0;
 
+    // Everything after the draw -- the room clamp, the speed tier, the arming --
+    // is shared with the model-called trip and lives in beginTrip().
     const PetAction* picked = library_->find(gait);
-    if (gait == sheet_.action().file) {
-        // The Translate sheet is already on stage, which is the case whenever the user picks
-        // a walking action as the base. Walking is what this sheet is for, so there is nothing
-        // to borrow: no override, and baseFile_, the window title and the menu check mark stay
-        // untouched. Neither source of the shipped base reaches this branch: --action defaults to
-        // idle-breathing, and when the season table claims the base at startup (it owns Dec 1-19
-        // today) none of its entries is a walking sheet.
-        armWalk(*profile, gait);
-    }
-    else {
-        // Only the intent is recorded here: the gait may still need a background decode of
-        // over a second, and translating during it would slide whatever is on screen with its
-        // feet planted. applySheet() arms the trip the moment this exact sheet lands.
-        walkPendingFile_ = gait;
-        // Looping for the stroll: an override that hands the stage back after one round would
-        // drop the pet onto the base action mid-trip. The dash that turns back is single-round
-        // instead, and its budget is short enough to be spent inside one cycle.
-        playOverride(gait, profile->loops, override_policy::OverridePolicy::ambient());
+    if (!beginTrip(gait, *profile, walkDir_, nominal, bounds)) {
+        restartWalkCountdown();
+        return;
     }
     qInfo().noquote()
         << QStringLiteral(
@@ -975,6 +991,119 @@ void Pet::startWalk()
                .arg(profile->stepFirstFrame)
                .arg(profile->stepLastFrame);
     restartWalkCountdown();
+}
+
+bool Pet::beginTrip(const QString& gait, const WalkProfile& profile, int direction,
+                    int nominalPx, const QRect& bounds)
+{
+    // The room is measured from where she stands, so a call that names more
+    // pixels than the desktop has simply ends at the edge -- the clamp the
+    // random draw has always applied. A wedge (less than one step of room) is
+    // a refusal, not a reversal: whoever named the direction meant that side.
+    const int room = qMax(0, (direction < 0) ? pos().x() - bounds.left()
+                                             : bounds.right() - pos().x());
+    if (room < kWalkMinRoomPx) {
+        return false;
+    }
+    walkDir_ = direction;
+    walkRemainingPx_ = qMin(nominalPx, room);
+    // Pixels per second, normalised by the width the pet is drawn at so the size menu scales
+    // the stride with the body. displaySize() and not the ink box: it is identical for every
+    // sheet in this pack, whereas the opaque bounds differ from sheet to sheet.
+    walkSpeedPxPerSecond_ = profile.widthsPerSecond * displaySize().width();
+    walkTravelledPx_ = 0;
+    walkClock_.restart();
+    walkLastMs_ = 0;
+
+    if (gait == sheet_.action().file) {
+        // The Translate sheet is already on stage, which is the case whenever the user picks
+        // a walking action as the base. Walking is what this sheet is for, so there is nothing
+        // to borrow: no override, and baseFile_, the window title and the menu check mark stay
+        // untouched.
+        armWalk(profile, gait);
+    }
+    else {
+        // Only the intent is recorded here: the gait may still need a background decode of
+        // over a second, and translating during it would slide whatever is on screen with its
+        // feet planted. applySheet() arms the trip the moment this exact sheet lands.
+        walkPendingFile_ = gait;
+        // Looping for the stroll: an override that hands the stage back after one round would
+        // drop the pet onto the base action mid-trip. The dash that turns back is single-round
+        // instead, and its budget is short enough to be spent inside one cycle.
+        playOverride(gait, profile.loops, override_policy::OverridePolicy::ambient());
+    }
+    return true;
+}
+
+void Pet::walkToolRequested(int direction, int distancePx, bool run)
+{
+    // Paused means quiet, also for a model-called trip -- the same gate the display
+    // lambda applies two connects up.
+    if (!playing_) {
+        return;
+    }
+    // The shared busy truth, plus the pending window and an empty pool: a model call
+    // never interrupts a gesture, another trip, or a gait still decoding. The bubble
+    // case is deliberate -- a trip would carry her speech tail across the screen
+    // (§10.2), so she answers with words and stays put.
+    if (isBehaviourBusy() || !walkPendingFile_.isEmpty() || walkPool_.isEmpty()) {
+        qInfo().noquote() << QStringLiteral("模型行走暂不可用，忽略：方向 %1，%2 px")
+                                    .arg(direction < 0 ? QStringLiteral("左") : QStringLiteral("右"))
+                                    .arg(distancePx);
+        return;
+    }
+    // The speed tier the call named (run picks the fastest row, the default stroll the
+    // slowest), minus sheets that failed to decode (§10.9) -- the same exclusion the
+    // random draw applies. Distance stays the call's business; only speed comes from
+    // the tier.
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    const WalkProfile* picked = nullptr;
+    QString gait;
+    for (const QString& file : walkPool_) {
+        if (decodeFailures_.isBlocked(file, nowMs)) {
+            continue;
+        }
+        const WalkProfile* profile = walkProfileFor(file);
+        if (!profile || profile->motion != WalkMotion::Translate) {
+            continue;
+        }
+        if (!picked
+            || (run ? profile->widthsPerSecond > picked->widthsPerSecond
+                    : profile->widthsPerSecond < picked->widthsPerSecond)) {
+            picked = profile;
+            gait = file;
+        }
+    }
+    if (!picked) {
+        qInfo().noquote() << QStringLiteral("模型行走没有可用步态，忽略：方向 %1，%2 px")
+                                    .arg(direction < 0 ? QStringLiteral("左") : QStringLiteral("右"))
+                                    .arg(distancePx);
+        return;
+    }
+    QScreen* screen = QGuiApplication::screenAt(frameGeometry().center());
+    if (!screen) {
+        screen = QGuiApplication::primaryScreen();
+    }
+    if (!screen) {
+        return;
+    }
+    const QRect bounds = visibleOriginBounds(screen->availableGeometry(), visibleSpriteRect());
+    if (!beginTrip(gait, *picked, direction, distancePx, bounds)) {
+        qInfo().noquote() << QStringLiteral("模型行走没有空间，忽略：方向 %1，%2 px")
+                                    .arg(direction < 0 ? QStringLiteral("左") : QStringLiteral("右"))
+                                    .arg(distancePx);
+        return;
+    }
+    const PetAction* action = library_ ? library_->find(gait) : nullptr;
+    qInfo().noquote() << QStringLiteral("模型行走：%1（%2，%3，%4 px，%5 px/s）")
+                                .arg(action ? action->id : QString::fromUtf8(picked->name), gait,
+                                     walkDir_ < 0 ? QStringLiteral("向左") : QStringLiteral("向右"),
+                                     QString::number(walkRemainingPx_),
+                                     QString::number(walkSpeedPxPerSecond_, 'f', 0));
+    // A model-called trip is attention, same as a gesture or a display round: the
+    // idle and walk beats must not land on top of it. This also re-arms the walk
+    // countdown the trip's end will not re-arm through startWalk().
+    noteUserAttention();
 }
 
 void Pet::armWalk(const WalkProfile& profile, const QString& file)
@@ -1011,6 +1140,12 @@ void Pet::armWalk(const WalkProfile& profile, const QString& file)
 
 void Pet::stopWalk()
 {
+    // A finished trip moved the window, so the resting spot is persisted right here:
+    // no saveState() call site used to sit anywhere near a walk end, and the last leg
+    // of a trip survived only in RAM until the next drag, scale or quit. Guarded on
+    // walking_ so the grab-cleanup calls -- a plain press on a parked pet runs
+    // stopWalk() too -- never hammer config.json with an unchanged spot.
+    const bool tripMoved = walking_;
     if (walkMoveTimer_) {
         walkMoveTimer_->stop();
     }
@@ -1051,6 +1186,9 @@ void Pet::stopWalk()
     // a drag or an action switch would otherwise be the last walk this process ever starts,
     // because the countdown is one-shot and was already spent when startWalk() fired.
     restartWalkCountdown();
+    if (tripMoved) {
+        saveState();
+    }
 }
 
 bool Pet::takeCached(const QString& file, SpriteSheet* out)
@@ -1385,7 +1523,7 @@ void Pet::setSheet(const SpriteSheet& sheet)
     }
     applySheet(sheet);
     refreshChecks();
-    restartIdleCountdown();
+    noteUserAttention();
     // The action page marks this file, so it has to hear about it here and not in the
     // constructor: the seeded base at startup (baseFile_ = sheet_.action().file) predates
     // the window, and the page reads that initial value through currentActionFile() when
@@ -1637,8 +1775,7 @@ void Pet::setPlaying(bool playing)
     // The countdown lives on its own timer, so resuming has to re-arm it explicitly: pausing
     // ended any trip through endOverride() -> stopWalk(), and without a fresh countdown the
     // walker would stay off for the rest of the session.
-    restartIdleCountdown();
-    restartWalkCountdown();
+    noteUserAttention();
     refreshChecks();
 }
 
@@ -1685,7 +1822,7 @@ void Pet::mousePressEvent(QMouseEvent* event)
         dragOverrideStarted_ = false;
         dragOffset_ = event->globalPosition().toPoint() - frameGeometry().topLeft();
         setCursor(Qt::ClosedHandCursor);
-        restartIdleCountdown();
+        noteUserAttention();
         // Self-motion is not a caress: while the window chases the cursor the sprite slides
         // under it, and the hover stream would read that as a back-and-forth over the head.
         setHoverTrackingEnabled(false);
@@ -1816,7 +1953,7 @@ void Pet::mouseReleaseEvent(QMouseEvent* event)
             // Let go of the drag reaction; the base action takes the stage back. A reaction
             // that had to wait for this loop to be let go is served from inside here.
             endOverride();
-            restartIdleCountdown();
+            noteUserAttention();
             // Only on release: saving per move event would hammer config.json
             // for a position that is still changing.
             saveState();
@@ -2005,9 +2142,10 @@ void Pet::noteFlingBounce()
 
 void Pet::scheduleIdleBeat()
 {
-    const bool busy = dragging_ || flinging_ || walking_ || !walkPendingFile_.isEmpty()
-        || !overrideFile_.isEmpty() || (menu_ && menu_->isVisible())
-        || (headMenu_ && headMenu_->isVisible()) || (chatBubble_ && chatBubble_->isVisible());
+    // Shared busy truth plus this beat's one extra: a gait still decoding keeps
+    // overrideFile_ empty, and an idle bit landing in that window would steal the
+    // stage, so the trip never arms (Pet.h, isBehaviourBusy()).
+    const bool busy = isBehaviourBusy() || !walkPendingFile_.isEmpty();
     // Two exclusions, neither logged (§12.9): the sheet already on stage, and anything that
     // recently failed to decode (§10.9). Both leave the pool, so the scheduler can neither
     // draw them nor serve a parked beat that named one.
@@ -2145,7 +2283,7 @@ void Pet::stopFling(bool settle)
     if (settle) {
         // The throw is over: give the animation back and persist the resting spot.
         endOverride();
-        restartIdleCountdown();
+        noteUserAttention();
         saveState();
     }
 }
@@ -2412,7 +2550,7 @@ void Pet::switchAction(const QString& key)
     // replaced anyway; picking the base again just hands the stage back.
     if (action->file == baseFile_) {
         endOverride();
-        restartIdleCountdown();
+        noteUserAttention();
         return;
     }
     requestSheet(action->file, Wanted::Base);
@@ -2570,8 +2708,9 @@ void Pet::wheelEvent(QWheelEvent* event)
     }
     setDisplayScale(sizeValues_.at(next));
     qInfo().noquote() << QStringLiteral("滚轮调整大小：%1%").arg(int(qRound(sizeValues_.at(next) * 100.0)));
-    // Touching the pet pushes the idle bit back, as every other interaction path already does.
-    restartIdleCountdown();
+    // Touching the pet pushes both autonomous beats back, as every other interaction
+    // path already does.
+    noteUserAttention();
 }
 
 bool Pet::captureHeadMenuTo(const QString& path)
@@ -2653,13 +2792,12 @@ void Pet::contextMenuEvent(QContextMenuEvent* event)
     // bit right after the user dismissed them. Same for a trip -- the popup is in the
     // busy list, and the countdown has to be pushed past it or it would fire on every
     // click while the menu is up and never arm a walk again.
-    restartIdleCountdown();
-    restartWalkCountdown();
+    noteUserAttention();
 }
 
 void Pet::keyPressEvent(QKeyEvent* event)
 {
-    restartIdleCountdown();
+    noteUserAttention();
     if (event->key() == Qt::Key_Escape) {
         // Esc still exits the app -- but not while a surface the user is looking at is up.
         // Dismissing that comes first and the next press does what the documentation

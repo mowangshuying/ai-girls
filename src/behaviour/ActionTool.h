@@ -1,43 +1,168 @@
 #pragma once
 
-// The one tool the chat model can call: `display` -- perform one of the pet's
-// own actions (docs/ai娘设计.md §13.2-D, user decision 2026-12-10: the model
-// reaches the pet's existing playOverride surface, and ONLY that surface).
+// The tools the chat model can call, as literal blocks inside its plain-text
+// reply (docs/ai娘设计.md §13.2-D, user decisions 2026-12-10: display must be
+// visible; where added by user request -- the pet knowing where SHE sits
+// on the desktop is self-knowledge, §13-whitelist territory, not world-reading).
+//
+//   {{display:动作名}}      perform one of the pet's own actions (one per reply)
+//   {{where}}        report where the pet sits on the desktop (no argument)
+//   {{walk:方向,像素[,步态]}}     walk a real distance (user request 2026-12-12):
+//                    the direction and pixels the call names; the optional
+//                    third token picks 走 (slow stroll, default) or 跑 (fast
+//                    row). Self-motion is §13.1-whitelisted -- moving her own
+//                    window.
 //
 // The protocol is deliberately NOT a tool loop (§13.3/§13.4): no schema, no
-// registry, no result round-trip, no second request. The model writes a literal
-// `{{display:动作名}}` block inside its plain-text reply; the caller parses the
-// FINISHED text exactly once; whatever the action catalogue cannot resolve is
-// simply not executed -- the prose still shows, nothing else changes. This file
-// is the pure half of that contract (parsing + display filtering); the
-// catalogue lookup lives in Pet, the ActionLibrary owner.
+// registry, no automatic follow-up request. Exactly three names are hard-coded
+// here -- a fourth is a §13 conversation, not a registry entry.
+// where's result travels back as a system note appended to the history
+// (PetConversation::appendSystemNote), so the model sees it on its NEXT turn;
+// display and walk have no result at all -- the performance and the walk
+// themselves are on screen.
+//
+// This file is the pure half of that contract (parsing + display filtering);
+// the catalogue lookup and the geometry live in Pet, their owner.
 //
 // Qt6::Core only, like every header in src/behaviour/, so tests/tst_chat.cpp
 // can pin the rules without a window, a model endpoint or an asset pack.
 
 #include <QString>
+#include <QVector>
 
 namespace action_tool {
 
-// The tool name exactly as the model writes it inside the braces. One fixed
-// name on purpose: adding a second tool is a §13 conversation, not a registry
-// entry.
-constexpr char kToolName[] = "display";
+// The tool names exactly as the model writes them inside the braces. Fixed
+// names on purpose.
+constexpr char kDisplayName[] = "display";
+constexpr char kWhereName[] = "where";
+constexpr char kWalkName[] = "walk";
+
+// The walk call's argument, validated. The pack's gaits only travel
+// horizontally, so the direction is -1 (left) or +1 (right); anything else --
+// 上/下 (no gait can climb), zero, negative or non-numeric distance, a missing
+// token -- does not resolve, exactly like an empty display argument.
+struct WalkSpec {
+    int direction = 0;   // -1 left, +1 right
+    int distancePx = 0;
+    bool run = false;    // the optional third token named the fast tier
+};
+
+// Grammar: "方向,像素[,步态]" -- 左/右 (English left/right accepted, any
+// casing), a separator (ASCII or full-width comma), then a positive integer,
+// then an optional speed tier: 跑/run arms the fast row, 走/walk (or no third
+// token at all) arms the slow stroll. Both tokens
+// trimmed. Three tolerances a Chinese-trained model needs (all still
+// fail-closed: anything beyond them does not resolve):
+//   - a leading 向/朝/往 on the direction (向右, 朝左, 往右);
+//   - full-width digits Ｕ+FF10..FF19 in the distance, normalised to ASCII;
+//   - a trailing px / 像素 unit on the distance (150px, 150像素).
+// `out` may be null when only the verdict is needed.
+inline bool walkSpec(const QString &argument, WalkSpec *out)
+{
+    QString trimmed = argument.trimmed();
+    for (QChar &ch : trimmed) {
+        const ushort u = ch.unicode();
+        if (u >= 0xFF10 && u <= 0xFF19) {
+            ch = QChar(u - 0xFF10 + ushort(u'0'));
+        }
+    }
+    int sep = trimmed.indexOf(QLatin1Char(','));
+    const int sepFull = trimmed.indexOf(QChar(0xFF0C)); // full-width ，
+    if (sep < 0 || (sepFull >= 0 && sepFull < sep)) {
+        sep = sepFull;
+    }
+    if (sep < 0) {
+        return false;
+    }
+    WalkSpec spec;
+    QString dirToken = trimmed.left(sep).trimmed();
+    QString distToken = trimmed.mid(sep + 1).trimmed();
+    // The optional third token picks the speed tier (user decision 2026-12-12:
+    // the model may choose the gait): split the tail on the next separator of
+    // either width before the unit tolerance below. Unknown gait words are
+    // fail-closed like every other malformed token -- the persona documents
+    // exactly the two that exist.
+    bool run = false;
+    int sep2 = distToken.indexOf(QLatin1Char(','));
+    const int sep2Full = distToken.indexOf(QChar(0xFF0C)); // full-width ，
+    if (sep2 < 0 || (sep2Full >= 0 && sep2Full < sep2)) {
+        sep2 = sep2Full;
+    }
+    if (sep2 >= 0) {
+        const QString gaitToken = distToken.mid(sep2 + 1).trimmed();
+        distToken = distToken.left(sep2).trimmed();
+        // \u8DD1 = run (fast tier), \u8D70 = walk (slow stroll): numeric code
+        // points, so this header stays ASCII under any source charset.
+        if (gaitToken.compare(QStringLiteral("\u8DD1")) == 0
+            || gaitToken.compare(QLatin1String("run"), Qt::CaseInsensitive) == 0) {
+            run = true;
+        } else if (gaitToken.compare(QStringLiteral("\u8D70")) == 0
+            || gaitToken.compare(QLatin1String("walk"), Qt::CaseInsensitive) == 0) {
+            run = false;
+        } else {
+            return false;
+        }
+    }
+    // \u5411 向 / \u671D 朝 / \u5F80 往: a preposition in front of the bare
+    // direction is prose the model added, not a different axis.
+    if (!dirToken.isEmpty()
+        && (dirToken.at(0) == QChar(0x5411) || dirToken.at(0) == QChar(0x671D)
+            || dirToken.at(0) == QChar(0x5F80))) {
+        dirToken.remove(0, 1);
+    }
+    // \u50CF\u7D20 = 像素: the unit written into the call is redundant.
+    if (distToken.endsWith(QLatin1String("px"), Qt::CaseInsensitive)
+        || distToken.endsWith(QStringLiteral("\u50CF\u7D20"))) {
+        distToken.chop(2);
+        distToken = distToken.trimmed();
+    }
+    // \u5DE6 = left, \u53F3 = right: numeric code points, so this header stays
+    // ASCII and compares the same characters under any source charset.
+    if (dirToken.compare(QStringLiteral("\u5DE6")) == 0
+        || dirToken.compare(QLatin1String("left"), Qt::CaseInsensitive) == 0) {
+        spec.direction = -1;
+    } else if (dirToken.compare(QStringLiteral("\u53F3")) == 0
+        || dirToken.compare(QLatin1String("right"), Qt::CaseInsensitive) == 0) {
+        spec.direction = 1;
+    } else {
+        return false;
+    }
+    bool ok = false;
+    const int px = distToken.toInt(&ok);
+    if (!ok || px <= 0) {
+        return false;
+    }
+    spec.distancePx = px;
+    spec.run = run;
+    if (out) {
+        *out = spec;
+    }
+    return true;
+}
+
+struct Call {
+    QString tool;      // the recognised name, lower-cased
+    QString argument;  // trimmed; empty for argument-less calls
+};
 
 struct Parsed {
-    QString action;      // trimmed argument of the first non-empty call; empty = none
-    QString displayText; // the reply with every display call block removed
+    QVector<Call> calls; // well-formed, resolving calls in order of appearance
+    QString displayText; // the reply with every call block removed
 };
 
 // Parse one FINISHED reply.
 //
-// - `{{display:X}}` -- ASCII or full-width colon, any casing of the tool name --
-//   is a call. The first non-empty trimmed X is returned as `action`.
+// - `{{display:X}}`, `{{walk:方向,像素}}` and `{{where}}` -- ASCII or
+//   full-width colon, any casing of the tool names -- are calls. display
+//   resolves only with a non-empty argument; walk resolves only when its
+//   argument parses into a direction and a positive pixel distance (see
+//   walkSpec); where resolves whenever well-formed and its argument (if any)
+//   is ignored. A stripped but unresolved block dispatches nothing.
 // - A block opened but never closed is NOT a call and parsing stops there: the
 //   reply was cut short mid-call, and guessing past the cut would execute half
 //   a sentence (fail-closed, like everything else that borders the model).
 // - `{{anything-else}}` is not ours; it stays in the text untouched.
-// - An empty argument strips from the text but resolves to nothing.
 // - When a removed block is squeezed between two spaces, exactly one of them
 //   goes with it, so prose never grows double spaces.
 inline Parsed parse(const QString &reply)
@@ -52,32 +177,62 @@ inline Parsed parse(const QString &reply)
     const QString close = QStringLiteral("}}");
     const QString colonAscii = QStringLiteral(":");
     const QString colonFull = QStringLiteral("：");
-    const QString toolName = QString::fromLatin1(kToolName);
+    const QString displayName = QString::fromLatin1(kDisplayName);
+    const QString getPositionName = QString::fromLatin1(kWhereName);
+    const QString walkName = QString::fromLatin1(kWalkName);
 
     int from = 0;
-    bool resolved = false;
     for (;;) {
         const int head = out.displayText.indexOf(open, from, Qt::CaseInsensitive);
         if (head < 0) {
             break;
         }
         const int bodyAt = head + open.size();
-        if (out.displayText.mid(bodyAt, toolName.size()).compare(toolName, Qt::CaseInsensitive) != 0) {
+
+        // recognise one of the fixed tool names, any casing
+        QString matched;
+        int afterName = -1;
+        if (out.displayText.mid(bodyAt, displayName.size()).compare(displayName, Qt::CaseInsensitive) == 0) {
+            matched = displayName;
+            afterName = bodyAt + displayName.size();
+        } else if (out.displayText.mid(bodyAt, getPositionName.size()).compare(getPositionName, Qt::CaseInsensitive) == 0) {
+            matched = getPositionName;
+            afterName = bodyAt + getPositionName.size();
+        } else if (out.displayText.mid(bodyAt, walkName.size()).compare(walkName, Qt::CaseInsensitive) == 0) {
+            matched = walkName;
+            afterName = bodyAt + walkName.size();
+        }
+        if (afterName < 0) {
             from = bodyAt; // someone else's braces; keep scanning behind them
             continue;
         }
-        const int afterName = bodyAt + toolName.size();
+
+        QString arg;
+        int tail = -1;
         const QString sep = out.displayText.mid(afterName, 1);
-        if (sep != colonAscii && sep != colonFull) {
-            from = afterName; // a bare `{{display` prefix is prose, not a call
+        if (sep == colonAscii || sep == colonFull) {
+            tail = out.displayText.indexOf(close, afterName + 1);
+            if (tail < 0) {
+                break; // cut short mid-call: keep the tail verbatim, stop parsing
+            }
+            arg = out.displayText.mid(afterName + 1, tail - afterName - 1).trimmed();
+        } else if (out.displayText.mid(afterName, close.size()) == close) {
+            tail = afterName; // argument-less call: {{where}}
+        } else {
+            from = afterName; // a bare tool-name prefix is prose, not a call
             continue;
         }
-        const int tail = out.displayText.indexOf(close, afterName + 1);
-        if (tail < 0) {
-            break; // cut short mid-call: keep the tail verbatim, stop parsing
-        }
 
-        const QString arg = out.displayText.mid(afterName + 1, tail - afterName - 1).trimmed();
+        Call call;
+        call.tool = matched.toLower();
+        const bool isGetPosition = call.tool == QString::fromLatin1(kWhereName);
+        const bool isWalk = call.tool == QString::fromLatin1(kWalkName);
+        // where takes no argument: whatever the model typed after the
+        // colon is dropped, so the parsed call stays a clean no-arg record.
+        call.argument = isGetPosition ? QString() : arg;
+        const bool resolves = isGetPosition
+            || (isWalk ? walkSpec(arg, nullptr) : !arg.isEmpty());
+
         int removeFrom = head;
         const int removeTo = tail + close.size(); // exclusive
         if (removeFrom > 0 && out.displayText.at(removeFrom - 1).isSpace()
@@ -86,9 +241,8 @@ inline Parsed parse(const QString &reply)
         }
         out.displayText.remove(removeFrom, removeTo - removeFrom);
         from = removeFrom;
-        if (!resolved && !arg.isEmpty()) {
-            out.action = arg;
-            resolved = true;
+        if (resolves) {
+            out.calls.append(call);
         }
     }
     return out;

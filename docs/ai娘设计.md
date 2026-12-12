@@ -105,9 +105,9 @@
 | 1 | **10 s 硬时长 vs 轻交互** | 106 动作全 10.0 s；`onTick()` 只在整轮结束交还 | 轻点一下也要占用舞台 10 s，反馈过重，交互被淹没 |
 | 2 | **按下即拖拽，没有"点击"语义** | `mousePressEvent` 立即 `dragging_=true` | 想"摸一下"得到的是"被拎起来"；冷解码 1.4 s 内松手还会丢弃反馈，表现为"没反应" |
 | 3 | **81/106 动作闲置** | `collectBehaviourActions()` 只收 `drag-`/`idle-`/两个 move | 素材包 76% 的内容用户不手动翻菜单就永远看不到 |
-| 4 | **busy 判定三份拷贝** | idle lambda `Pet.cpp:244`、`startWalk()` `:499`、fling 隐含 | 会漂移。仓库已有先例：`visibleOriginBounds` 因两份拷贝漂移过（`Pet.cpp:66` 注释） |
+| 4 | **busy 判定三份拷贝**（已解决 2026-12-10） | 原三份手抄：idle beat、`startWalk()`、`scheduleIdleBeat()`（表中旧行号 `:244`/`:499` 已随代码漂移失效） | 已归一为 `Pet::isBehaviourBusy()` 单一真值；特有条件留在调用点（startWalk 加暂停闸/空池，idle beat 加 pending-gait 窗口），行为不变 |
 | 5 | **walk 频率是 idle 的 3–4 倍** | walk 15–20 s vs idle 45–90 s | 宠物大部分自主时间在走路，待机/表演被挤掉 |
-| 6 | **注意力只重置 idle，不重置 walk** | 7 处 `restartIdleCountdown()`，无一处碰 `walkTimer_` | 用户刚交互完，walk 可能立刻触发，像"没在听" |
+| 6 | **注意力只重置 idle，不重置 walk**（已解决 2026-12-10） | 原仅 idle 被重置，`walkTimer_` 无人碰 | 已由 `Pet::noteUserAttention()` 在 13 个交互点成对重置两个倒计时；调度自循环（暂停分支/构造初始武装/beat 末尾）仍只推 idle——节奏不是注意力 |
 | 7 | **时节只启动生效** | `main.cpp:258` 唯一调用点 | 挂着跨日/跨节不换，14 个时节动作形同虚设 |
 | 8 | **无冷却/防重复** | idle 池 8 个纯均匀随机 | 可能连续两次同一个动作，像卡带 |
 | 9 | **无情绪连续性** | 所有反馈都是"播一个表"，无累积状态 | 一直点它只会无限重复挥手，没有性格后果 |
@@ -331,6 +331,7 @@ $env:QT_QPA_PLATFORM = 'offscreen'
 
 `restartIdleCountdown()` 共 **13 处调用**（`Pet.cpp:240,253,255,389,454,800,913,945,980,1042,1273,1388,1393`），
 无一处重置 `walkTimer_` —— 即问题 #6 的量化证据。
+  （2026-12-10 已解决：交互点现经 `Pet::noteUserAttention()` 成对重置 idle 与 walk，busy 判定同步归一为 `Pet::isBehaviourBusy()`——见问题清单 #4/#6；上行 13 处的行号是当时的旧坐标。）
 
 ---
 
@@ -1506,15 +1507,35 @@ lite-harness `docs/doc.md` 单文件五部分，**按权威等级排序**，第�
   `{{display:动作名}}`，回复收口时解析一次（`src/behaviour/ActionTool.h`，纯函数），动作名查
   106 动作清单（`ActionLibrary::find`，与菜单同源），命中即以现有 `playOverride` 播一轮 ambient
   （原地表演，`armWalk` 不接——窗口不移动）；查不到就忽略（fail-closed，正文照常显示）。
-  边界：**单一固定工具、单轮解析、无 schema、无注册表、无结果回传、无多轮循环**——借
+  边界：**固定工具集、单轮解析、无 schema、无注册表、无自动续轮、无多轮循环**——借
   insoulforge `ActionToolsPlugin`「模型触发动作」的想法，不借其工具循环形态（§13.3/§13.4）。
   动作名清单由 persona 声明（`PetConversation::setDisplayActions`，字节恒定）；标记从气泡与
   「会话」页的显示文本剥离，**历史保留原文**（下一轮模型看得到自己调用过什么）——剥离不是隐身：
-  「会话」页在该回复气泡下方渲染**工具执行块**（`src/ToolCallChip.cpp`，lite-harness 的工具执行
-  块形态：恒定工具语义色（柔和紫）+ Consolas 等宽的工具徽标 + 「已表演」状态词 + ✓ + 动作参数
-  一行 chip，badge 不垂直撑满整行，三套主题 QSS 同步，无 spinner/结果行——单轮协议里表演本身
-  就是结果），流式收口与历史补齐两条路径都渲染；头顶气泡不渲染（动作表演本身就是展示，
-  2026-12-10 用户裁定：工具调用不能静默消失）。
+  「会话」页在该回复气泡下方渲染**工具执行块**（`src/ToolCallChip.cpp` = 自 lite-harness 移植的
+  `CollapsibleBlock` 折叠基类上的 ToolBlock 同款形态：header = 等宽工具徽标（toolTag 语义分类着
+  色：display=run 橙、where=read 蓝，`toolTagKind` 动态属性喂 QSS）+ 中文完成词条 + ✓ +
+  关键参数 + 折叠箭头（FluIconUtils 字形随展开切换），点击头部任意位置或 Space/Enter 以 300ms
+  动画折叠；折叠体 = 工具产生的文本（where 的位置注记全文 / display 的执行语义说明），
+  160px 限高内部滚动）
+  **where 工具（2026-12-10 同日追加，用户拍板）**：`{{where}}` 无参调用——她知道
+  自己坐在桌面哪里属于**自我认知**（§13 白名单：读自己的窗口几何，不是读外部世界）。回传通道：
+  `positionRequested` → Pet 读 `visibleSpriteRect()` 全局坐标与所在屏工作区 → `appendSystemNote()`
+  以 system 角色写入历史，**随下一轮请求进入上下文**（无第二请求、无自动续轮）；persona 明示
+  「本轮不要编造位置」；视图渲染跳过 system 角色；注记文本经 `toolResultNote` 送到会话页，
+挂进工具块的**折叠区**（chip 本体是本仓移植的 `CollapsibleBlock`：点击头部任意位置或 Space/Enter 切换折叠、FluIconUtils 箭头随展开切换、三套主题 ToolCallChip.qss——用户必须能看到工具执行了什么结果；display 无结果数据，折叠区放执行语义说明）。工具块状态词按工具映射：display「已表演」/ where「已查询」。
+  **语义定位（2026-12-10 用户裁定）**：where 是**位置获取**而非动作类工具——调用不触发表演，结果下一轮注入；与 display（动作类）靠完成词条与分类着色区分（已查询/已表演、read/run）。
+  **walk 工具：模型可让她真的走动一段**（2026-12-12 用户要求，**已落地**）：`{{walk:方向,像素[,步态]}}`
+  ——方向「左/右」（英文 left/right 也收，全角冒号/全角逗号都收，向/朝/往前缀也收），像素为正整数
+  （全角数字与 px/像素单位都收）；第三段可选步态（**2026-12-12 同日用户裁定：模型可选**）——
+  「走」（慢档，缺省）或「跑」（快档），未知步态词整个调用不解析（fail-closed）。这是 §13.1
+  白名单的**自我位移**（移动自己的窗口），不是操作电脑。解析与校验仍收在 `src/behaviour/ActionTool.h`
+  （`walkSpec` 纯函数：块被剥离但不解析 = fail-closed）；分发 `walkRequested` → `Pet::walkToolRequested`，
+  步态按第三段选档：走=池里**最慢的 Translate 档**（螃蟹走路 100 px/s），跑=**最快的 Translate 档**
+  （原地左转奔跑 315 px/s），行程量与武装完全复用 `startWalk` 的尾部（提为共享的 `beginTrip`）：
+  距离超过该方向可用空间就夹到边缘停下，不足一步（`kWalkMinRoomPx`）则放弃；**绝不打断任何占用**——
+  busy（手势/拖拽/**气泡开着**：走动会把气泡尾巴拖着穿屏，§10.2；实测从气泡发送的调用确实被此规则
+  丢弃，从「会话」页发送不受影响）/挂起解码/空池都只落日志忽略。无结果回传（走本身就是展示）；
+  工具块完成词条「已走动」、run 橙系；persona 无条件广告该工具（不像 display 要等清单就位）。
   `Reactive` 层（§8 手势反应）与此互不相干。
 
 ### 13.3 三个参考项目的分工（不要混用）

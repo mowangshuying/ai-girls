@@ -138,7 +138,14 @@ bool everyCompiledSuiteIsRegistered(QStringList* complaints)
 // 308 + 4203. Measured 2026-12-10: total ASSERTS=7880 with bubble at 871. The floor is
 // set two below that on purpose: bubble's count is a run-time number (869 that day,
 // 871 today), and the floor must only catch lost assertions, never a smaller screen.
-constexpr int kMinAssertsFloor = 7910;
+// The walk tool ({{walk:方向,像素}}, 2026-12-12) adds 44 parsing assertions in
+// tst_chat.cpp: resolution, loose matching, the malformed-argument sweep and the
+// mixed-order strip. Measured 2026-12-12: total ASSERTS=7977 with bubble at 883;
+// floor keeps the same two-below rule. The Chinese-model tolerance pass (向/朝/
+// 往 prepositions, full-width digits, px/像素 units) adds 16 more the same day:
+// ASSERTS=7993, floor 7991. The model-selectable gait (optional third token
+// 走/跑) adds 21 more: ASSERTS=8014, floor 8012.
+constexpr int kMinAssertsFloor = 8012;
 
 } // namespace
 
