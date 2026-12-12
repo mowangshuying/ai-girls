@@ -191,6 +191,16 @@ void AiGirls::onThemeChanged()
 void AiGirls::openChatPage()
 {
     pages_->setCurrentWidget(QStringLiteral("ChatPage"));
+    // The stacked page and the rail's selected row are two independent states:
+    // the submodule only keeps them in step inside the item's own click path,
+    // so a programmatic page switch has to drive the rail by hand. These are
+    // the exact three calls FluVNavigationIconTextItem::onItemClicked() makes
+    // after emitting keyChanged -- without them the window opens with 会话 on
+    // stage while the rail still highlights wherever the user left it
+    // (reported 2026-12-12 via the bubble's expand control).
+    navView_->clearAllItemsSelectState();
+    chatItem_->updateSelected(true);
+    navView_->updateAllItemsStyleSheet();
 }
 
 void AiGirls::retranslateUi()

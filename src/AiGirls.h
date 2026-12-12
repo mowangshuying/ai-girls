@@ -25,8 +25,8 @@ public:
 
     // Shows the 会话 page. Called when the speech bubble's expand control hands a
     // longer conversation to the page; Pet has already brought the window on screen,
-    // so this only moves the stack. The nav rail is not touched: its selection stays
-    // where the user left it, which is the same behaviour as the settings row.
+    // so this moves the stack AND the rail's selected row (two independent states
+    // in the submodule; the sequence mirrors the item's own click path exactly).
     void openChatPage();
 
 protected:
