@@ -69,33 +69,7 @@ AiGirls {
     color: rgb(171, 178, 191);
 }
 
-/* The display tool's call block (src/ToolCallChip.cpp): one row per call,
-   lite-harness tool-block shape -- badge, state word, check, argument. */
-#toolCallChip {
-    background-color: rgb(53, 57, 66);
-    border-width: 1px;
-    border-style: solid;
-    border-color: rgb(68, 72, 80);
-    border-radius: 6px;
-}
-#toolCallBadge {
-    background-color: rgb(121, 100, 180);
-    color: rgb(245, 243, 252);
-    border-radius: 4px;
-    padding: 2px 8px;
-    font-family: "Consolas";
-    font-weight: 400;
-}
-#toolCallState {
-    color: rgb(200, 206, 216);
-}
-#toolCallCheck {
-    color: rgb(46, 184, 114);
-    font-weight: 600;
-}
-#toolCallArg {
-    color: rgb(200, 206, 216);
-}
+
 
 /* Send / stop button: accent-filled circle, white glyph (picked in C++, so the
    QSS only paints the disc). stopMode is set by ChatPage::setBusy. */

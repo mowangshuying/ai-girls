@@ -90,6 +90,10 @@ ChatPage::ChatPage(PetConversation *conversation, QWidget *parent)
     // the user goes to configure the endpoint. Handing it back keeps the retry free.
     input_->setText(text);
   });
+  // The position note a where call produced this turn: parked here when
+  // it arrives (before replySettled), shown in the call chip's fold at settle.
+  connect(conversation_, &PetConversation::toolResultNote, this,
+          [this](const QString &text) { pendingResult_ = text; });
 
   // Bottom-follow coalescing: a burst of deltas schedules one jump, not one per token.
   scrollCoalesce_ = new QTimer(this);
@@ -142,8 +146,16 @@ ChatPage::ChatPage(PetConversation *conversation, QWidget *parent)
   // speech bubble over the head. Without this the page opens on its empty-state hint
   // while the conversation it belongs to already has turns, which is exactly the
   // "two unrelated brains" the shared PetConversation exists to prevent.
+  QString parkedResult;
   for (const chathistory::Msg &msg : conversation_->history())
   {
+    if (msg.role == QLatin1String("system"))
+    {
+      // A tool-result note stays off-screen, but its text feeds the fold of the
+      // next assistant turn's call block -- the same pairing the live turn had.
+      parkedResult = msg.text;
+      continue;
+    }
     const bool user = msg.role == QLatin1String("user");
     appendBubble(user ? MessageBubble::User : MessageBubble::Assistant, msg.text);
     // The call block travels with the reply it was written into: history keeps
@@ -151,8 +163,9 @@ ChatPage::ChatPage(PetConversation *conversation, QWidget *parent)
     // turn showed.
     if (!user)
     {
-      appendChipFor(msg.text);
+      appendChipFor(msg.text, parkedResult);
     }
+    parkedResult.clear();
   }
 }
 
@@ -203,22 +216,27 @@ void ChatPage::appendBubble(MessageBubble::Role role, const QString &text)
                      role == MessageBubble::Assistant);
 }
 
-void ChatPage::appendChipFor(const QString &reply)
+void ChatPage::appendChipFor(const QString &reply, const QString &resultText)
 {
-  const QString action = action_tool::parse(reply).action;
-  if (!action.isEmpty())
+  const auto parsed = action_tool::parse(reply);
+  for (const action_tool::Call &call : parsed.calls)
   {
-    appendToolChip(action);
+    // Only the tool that PRODUCED text gets the fold data: display's result is
+    // the on-screen performance, where's is the parked position note.
+    const bool isPosition = call.tool == QLatin1String(action_tool::kWhereName);
+    appendToolChip(call.tool, call.argument, isPosition ? resultText : QString());
   }
 }
 
-void ChatPage::appendToolChip(const QString &argument)
+void ChatPage::appendToolChip(const QString &toolName, const QString &argument,
+                              const QString &resultText)
 {
-  // The tool-execution block (lite-harness pattern): one visible row per call,
-  // so the model's reach into the pet's own action surface is inspectable
-  // rather than silent. Single-round protocol means no spinner and no result
-  // row -- the performance itself is the result, playing on screen right now.
-  auto *chip = new ToolCallChip(QStringLiteral("display"), argument, list_);
+  // The tool-execution block (lite-harness ToolBlock pattern, on the ported
+  // CollapsibleBlock base): one foldable row per call, so the model's reach
+  // into the pet's own action surface is inspectable rather than silent. The
+  // fold shows what the tool produced (the position note); display's fold
+  // carries the execution semantics instead of a data value.
+  auto *chip = new ToolCallChip(toolName, argument, resultText, list_);
   column_->insertWidget(column_->count() - 1, chip);
   // No maximum width on purpose: the viewport width is meaningless before the
   // page is laid out (the history catch-up path runs in the constructor), and
@@ -313,12 +331,14 @@ void ChatPage::onReplySettled()
     if (!history.isEmpty() && history.last().role == QLatin1String("assistant"))
     {
       appendBubble(MessageBubble::Assistant, history.last().text);
-      appendChipFor(history.last().text);
+      appendChipFor(history.last().text, pendingResult_);
     }
+    pendingResult_.clear();
     return;
   }
   current_->finishStreaming();
-  appendChipFor(current_->streamedText());
+  appendChipFor(current_->streamedText(), pendingResult_);
+  pendingResult_.clear();
   current_ = nullptr;
   flushPendingScroll();
 }

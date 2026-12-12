@@ -58,9 +58,11 @@ private:
   // The display tool's call block (docs §13.2-D, user decision 2026-12-10): a
   // reply that called the tool shows a chip below its bubble, so the model's
   // reach into the pet's own action surface is visible rather than silent.
-  void appendToolChip(const QString &argument);
-  // Parses a finished reply and appends the chip when it contains a call.
-  void appendChipFor(const QString &reply);
+  void appendToolChip(const QString &toolName, const QString &argument,
+                      const QString &resultText);
+  // Parses a finished reply and appends the chips for its calls. `resultText`
+  // (a where note) only feeds where's fold; display has none.
+  void appendChipFor(const QString &reply, const QString &resultText);
   void scrollToBottom();
   void updateBubbleWidths();
   // Takes the text the composer already trimmed and cleared and asks the
@@ -97,6 +99,9 @@ private:
   // back: the conversation owns the ledger that becomes history, so this is purely
   // what is on screen right now.
   MessageBubble *current_ = nullptr;
+  // The note text a where call produced this turn, parked when it
+  // arrives (before replySettled) and handed to the chip's fold at settle.
+  QString pendingResult_;
   QTimer *scrollCoalesce_ = nullptr; // 30ms single-shot bottom-follow
   bool programmaticScroll_ = false;  // suppress the follow-flag while WE scroll
   bool followBottom_ = true;         // user scrolled up => false; back to bottom => true

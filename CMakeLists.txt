@@ -49,6 +49,7 @@ qt_add_executable(ai-girls
     src/ActionsPage.cpp
     src/RolePage.cpp
     src/ToolCallChip.cpp
+    src/CollapsibleBlock.cpp
 )
 
 set_target_properties(ai-girls PROPERTIES WIN32_EXECUTABLE TRUE)
@@ -86,6 +87,9 @@ qt_add_resources(ai-girls "appStylesheets"
         "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/light/PetChatBubble.qss"
         "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/dark/PetChatBubble.qss"
         "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/atomOneDark/PetChatBubble.qss"
+        "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/light/ToolCallChip.qss"
+        "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/dark/ToolCallChip.qss"
+        "${CMAKE_CURRENT_SOURCE_DIR}/stylesheet/atomOneDark/ToolCallChip.qss"
 )
 
 # The designed app mark (scripts/design_icon.ps1), embedded so windows can

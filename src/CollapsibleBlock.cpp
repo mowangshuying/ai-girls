@@ -1,0 +1,331 @@
+#include "CollapsibleBlock.h"
+
+#include <FluStyleSheetUtils.h>
+#include <FluThemeUtils.h>
+
+#include <QEvent>
+#include <QFrame>
+#include <QHBoxLayout>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QMouseEvent>
+#include <QPropertyAnimation>
+#include <QEasingCurve>
+#include <QResizeEvent>
+#include <QScrollBar>
+#include <QSignalBlocker>
+#include <QTextDocument>
+#include <QStyle>
+#include <QTimer>
+#include <QtMath>
+
+CollapsibleBlock::CollapsibleBlock(QWidget *parent) : FluWidget(parent)
+{
+    // 构造期不做任何虚调用：装配全部经 initXxx 管线由子类构造函数驱动
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+}
+
+CollapsibleBlock::~CollapsibleBlock() = default;
+
+QHBoxLayout *CollapsibleBlock::initHeader(const QString &objectName,
+                                          int left, int top, int right, int bottom)
+{
+    m_header = new QWidget(this);
+    m_header->setObjectName(objectName);
+    m_header->setFixedHeight(headerHeight());
+    m_header->setCursor(Qt::PointingHandCursor);
+    // 键盘可达：折叠头此前只吃鼠标左键，键盘用户完全无法展开工具块。
+    // StrongFocus 让头部进 Tab 链，配合 eventFilter 的 Space/Enter 分支等价
+    // 于点击；焦点可见性由各主题 QSS 的 #<objectName>:focus 规则承担。
+    m_header->setFocusPolicy(Qt::StrongFocus);
+
+    auto *headerLayout = new QHBoxLayout(m_header);
+    headerLayout->setContentsMargins(left, top, right, bottom);
+    headerLayout->setSpacing(kHeaderSpacing);
+    return headerLayout;
+}
+
+QLabel *CollapsibleBlock::createGlyphLabel(const QString &objectName)
+{
+    auto *label = new QLabel(m_header);
+    label->setObjectName(objectName);
+    label->setFixedSize(kGlyphSize, kGlyphSize);
+    label->setAlignment(Qt::AlignCenter);
+    return label;
+}
+
+QLabel *CollapsibleBlock::createTitleLabel(const QString &objectName)
+{
+    auto *label = new QLabel(m_header);
+    label->setObjectName(objectName);
+    return label;
+}
+
+void CollapsibleBlock::initContent(const QString &objectName)
+{
+    // 与 FluExpander 同源：无外层布局、纯手动几何；内容 stackUnder 到头部之
+    // 下，展开时从头部背后滑出，收起时藏回头部下方（头部不透明底色负责遮挡）。
+    m_content = new QTextBrowser(this);
+    m_content->setObjectName(objectName);
+    m_content->setFrameShape(QFrame::NoFrame);
+    m_content->setOpenExternalLinks(true);
+    m_content->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_content->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    m_content->setLineWrapMode(QTextEdit::WidgetWidth);
+    // 只读展示，撤销栈纯属浪费：内容是一次性写入的结果文本。
+    m_content->setUndoRedoEnabled(false);
+    attachContentArea(m_content);
+
+    // 内容写入后延迟测量完整高度（等文档内部布局完成）
+    connect(m_content->document(), &QTextDocument::contentsChanged,
+            this, &CollapsibleBlock::scheduleMeasure);
+}
+
+void CollapsibleBlock::attachContentArea(QWidget *area)
+{
+    area->stackUnder(m_header); // 对齐 FluExpander：头部绘制在内容之上
+    m_contentArea = area;
+    setMinimumHeight(m_header->height());
+    m_header->installEventFilter(this);
+}
+
+void CollapsibleBlock::initTheme(const QString &qssFileName)
+{
+    // 由子类构造尾部显式调用：此刻派生成员已就绪，refreshIcons 虚派发安全。
+    // 记下文件名后走同一个 onThemeChanged()：QSS 首刷 + refreshIcons 由它
+    // 一次完成，themeChanged 到达时也是同一条路径。
+    m_qssFileName = qssFileName;
+    onThemeChanged();
+}
+
+void CollapsibleBlock::initCollapsed()
+{
+    m_expanded = false;
+    m_contentHeight = 0;
+    m_contentArea->hide();
+}
+
+void CollapsibleBlock::onThemeChanged()
+{
+    if (m_qssFileName.isEmpty()) {
+        return;
+    }
+    FluStyleSheetUtils::setQssByFileName(m_qssFileName, this,
+                                         FluThemeUtils::getUtils()->getTheme());
+    if (m_arrowLabel) {
+        refreshIcons();
+    }
+    style()->unpolish(this);
+    style()->polish(this);
+}
+
+int CollapsibleBlock::expandedHeightCap() const
+{
+    return m_maxExpandedHeight;
+}
+
+void CollapsibleBlock::toggleExpanded()
+{
+    setExpanded(!m_expanded);
+}
+
+QPropertyAnimation *CollapsibleBlock::ensureHeightAnimation()
+{
+    if (m_anim == nullptr)
+    {
+        // 与 FluExpander 一致：驱动 contentHeight 属性，300ms OutCubic
+        m_anim = new QPropertyAnimation(this, "contentHeight", this);
+        m_anim->setDuration(300);
+        m_anim->setEasingCurve(QEasingCurve::OutCubic);
+        connect(m_anim, &QPropertyAnimation::finished, this, [this]() {
+            m_animating = false;
+        });
+    }
+    return m_anim;
+}
+
+void CollapsibleBlock::startHeightAnimation(int target)
+{
+    m_animating = true;
+    QPropertyAnimation *anim = ensureHeightAnimation();
+    anim->stop(); // 动画中途重定向：从当前中途高度续起，不跳变
+    anim->setStartValue(m_contentHeight);
+    anim->setEndValue(target);
+    anim->start();
+}
+
+void CollapsibleBlock::setExpanded(bool expanded)
+{
+    if (m_expanded == expanded)
+        return;
+    m_expanded = expanded;
+
+    // 展开期禁止 resizeEvent 触发重测，避免动画终点随测量结果跳变
+    m_animating = true;
+
+    // 先停旧动画并按旧测量值预置区间：快速连点时从半程高度即停，
+    // 下一帧 startExpandAnimation 重启后再以准确终点重定向
+    ensureHeightAnimation();
+    m_anim->stop();
+    m_anim->setStartValue(m_contentHeight);
+    m_anim->setEndValue(m_expanded ? m_fullContentHeight : 0);
+
+    // 延迟到下一帧再测量并启动动画：此刻布局已稳定，宽度确定，测量高度准确
+    QTimer::singleShot(0, this, &CollapsibleBlock::startExpandAnimation);
+
+    refreshIcons(); // 刷新箭头方向
+    emit expandedChanged(m_expanded);
+}
+
+// 动画属性写入点：逐条对齐 FluExpander::setContentHeight
+void CollapsibleBlock::setContentHeight(int h)
+{
+    if (m_contentHeight == h)
+        return;
+    const int dy = h - m_contentHeight;
+    m_contentHeight = h;
+
+    // 完全收起时隐藏内容：头部 border 为半透明 rgba，
+    // 内容末行底边恰与头部底缘重合，透过去会漏出一行文字
+    m_contentArea->setVisible(m_expanded || h > 0);
+
+    // 自身：布局管理的控件，靠 minimumHeight 驱动布局，同时同步 resize 立即生效
+    resize(width(), m_header->height() + h);
+    setMinimumHeight(m_header->height() + h);
+
+    // 同步向上遍历父链逐帧 resize（复制 FluExpander 环形逻辑）：
+    // ancestors 在同一帧内随高度变化同步，避免布局延迟生效造成的逐帧抖动；
+    // 到窗口或滚动区 viewport 为止（viewport 之上由滚动条机制接管）
+    QWidget *p = parentWidget();
+    while (p && p != window())
+    {
+        p->resize(p->width(), p->height() + dy);
+        if (p->objectName() == QStringLiteral("qt_scrollarea_viewport"))
+            break;
+        p = p->parentWidget();
+    }
+    emit sizeChanged();
+}
+
+bool CollapsibleBlock::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_header && event->type() == QEvent::MouseButtonRelease)
+    {
+        auto *me = static_cast<QMouseEvent *>(event);
+        if (me->button() == Qt::LeftButton && m_header->rect().contains(me->position().toPoint()))
+        {
+            toggleExpanded();
+            return true;
+        }
+    }
+    // 键盘等价点击：Space 是「按钮」的标准激活键，Enter 一并支持以贴合
+    // 折叠面板的常见习惯。只接 Press 不接 Release——避免长按 Space 连发多次切换。
+    if (watched == m_header && event->type() == QEvent::KeyPress)
+    {
+        auto *ke = static_cast<QKeyEvent *>(event);
+        if (ke->key() == Qt::Key_Space || ke->key() == Qt::Key_Return || ke->key() == Qt::Key_Enter)
+        {
+            toggleExpanded();
+            return true;
+        }
+    }
+    return FluWidget::eventFilter(watched, event);
+}
+
+void CollapsibleBlock::resizeEvent(QResizeEvent *event)
+{
+    FluWidget::resizeEvent(event);
+
+    // 手动几何定位（照抄 FluExpander 的公式）：
+    // 头部链满宽度固定在顶部；内容满尺寸，顶部锚定在 32 + contentHeight - full，
+    // 即 contentHeight 增大时内容从头部背后向下滑出，缩小时无可见区变化导致的重排
+    m_header->resize(event->size().width(), headerHeight());
+    m_header->move(0, 0);
+    m_contentArea->resize(event->size().width(), m_fullContentHeight);
+    m_contentArea->move(0, headerHeight() + m_contentHeight - m_fullContentHeight);
+
+    // 块宽变化后子类副作用（ToolCallChip：参数省略宽度随块宽重算）
+    onGeometryApplied();
+
+    // 动画进行中不重测，避免「测量→动画→重排→再测量」循环
+    if (m_animating)
+        return;
+    // 仅宽度变化才需要重测（高度变化来自自身动画/布局，重测会引发递归）
+    if (event->size().width() == event->oldSize().width())
+        return;
+    scheduleMeasure();
+}
+
+void CollapsibleBlock::scheduleMeasure()
+{
+    // 动画期不安排测量：singleShot(0) 会延迟到动画结束后执行，
+    // 此时 m_animating 已复位，测量结果会覆盖动画终点高度导致回弹
+    if (m_animating)
+        return;
+    QTimer::singleShot(0, this, &CollapsibleBlock::measureContent);
+}
+
+void CollapsibleBlock::measureContent()
+{
+    // 宽度未确定时延后重试
+    const int w = width();
+    if (w <= 0)
+    {
+        scheduleMeasure();
+        return;
+    }
+
+    // 展开高度上限：超过后内容区内部滚动（具体限高由子类 expandedHeightCap 决定）
+    const int maxExpandedHeight = expandedHeightCap();
+
+    QTextDocument *doc = m_content->document();
+    QSignalBlocker blocker(doc);
+
+    // 内容区尺寸固定（min(自然高度, 上限)，滚动条宽度已计入），动画期间不变化
+    doc->setTextWidth(w);
+    const int naturalHeight = qCeil(doc->size().height()) + kVerticalChrome;
+
+    int contentHeight = qMin(naturalHeight, maxExpandedHeight);
+    if (naturalHeight > maxExpandedHeight)
+    {
+        // 超出上限：滚动条会占用水平宽度，按扣除后的宽度重新测量，
+        // 避免文档比 viewport 宽导致右侧内容被裁剪
+        const int scrollbarWidth = scrollbarExtentWidth();
+        if (scrollbarWidth > 0)
+            doc->setTextWidth(qMax(1, w - scrollbarWidth));
+    }
+
+    m_fullContentHeight = contentHeight;
+    // 固定内容区尺寸：动画期间内容不被 resize，仅移动（底部藏于头部背后）
+    m_content->setFixedSize(w, contentHeight);
+
+    // 按当前展开状态刷新目标：已展开（非动画，宽度变化触发重测）跳到新滚高；
+    // 折叠态保持 0，等展开动画按最新 m_fullContentHeight 启动
+    if (!m_animating && m_contentHeight > 0)
+        setContentHeight(m_fullContentHeight);
+    updateGeometry();
+}
+
+int CollapsibleBlock::scrollbarExtentWidth() const
+{
+    const QScrollBar *bar = m_content->verticalScrollBar();
+    if (bar->isVisible())
+        return bar->width();
+    return m_content->style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, m_content);
+}
+
+void CollapsibleBlock::startExpandAnimation()
+{
+    // 此时布局已稳定，先按最终宽度测量，再按当前状态决定终点无缝启动
+    measureContent();
+    // 快速连点时本帧 click 触发处动画仍在跑，跳过重启会让 m_animating 等
+    // 旧动画 finished 才复位、且终点停留在旧测量高度。改为与
+    // startHeightAnimation 同款重定向：stop 后从当前中途高度续起到最新终点
+    if (m_anim)
+    {
+        m_anim->stop();
+        m_anim->setStartValue(m_contentHeight);
+        m_anim->setEndValue(m_expanded ? m_fullContentHeight : 0);
+        m_anim->start();
+    }
+}

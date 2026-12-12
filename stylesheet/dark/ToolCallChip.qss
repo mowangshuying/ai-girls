@@ -1,0 +1,76 @@
+/* ToolCallChip：display/get_position 工具执行折叠块（lite-harness ToolBlock
+   同款样式移植；objectName 对齐：toolHeader/toolTag/toolTitle/toolOutcome/
+   toolCommand/toolArrow/toolOutput）。Chip 主体是 CollapsibleBlock（本仓移植
+   的折叠基类），样式全部由本文件驱动，三套主题同步。 */
+ToolCallChip {
+    background-color: transparent;
+}
+
+/* 实底底色：动画为 FluExpander 式头部遮挡滑出，需不透明底色遮住滑入头部背后的内容 */
+#toolHeader {
+    background-color: rgb(43, 43, 43);
+    border: 1px solid rgba(255, 255, 255, 8);
+    border-radius: 6px;
+}
+
+#toolHeader:hover {
+    background-color: rgb(47, 47, 47);
+}
+
+/* 键盘可达：折叠头已进 Tab 链，必须给可见焦点环。暗底上「更明显」=更亮，
+   故底色在 hover 之上再提一档；描边取本主题强调色（与用户气泡同值） */
+#toolHeader:focus {
+    border: 1px solid rgb(118, 185, 237);
+    background-color: rgb(55, 55, 55);
+}
+
+/* 等宽工具名徽标（display / get_position）：弱底圆角小片 */
+#toolTag {
+    color: rgb(200, 200, 200);
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 12px;
+    background-color: rgba(255, 255, 255, 14);
+    border-radius: 4px;
+    padding: 1px 6px;
+}
+
+/* 语义分类着色：display 是动作执行（run 色系）、get_position 是状态查询（read 色系） */
+#toolTag[toolTagKind="run"] {
+    color: rgb(235, 160, 90);
+    background-color: rgba(235, 160, 90, 30);
+}
+#toolTag[toolTagKind="read"] {
+    color: rgb(126, 180, 230);
+    background-color: rgba(126, 180, 230, 30);
+}
+
+#toolTitle {
+    color: rgb(153, 153, 153);
+    font-size: 13px;
+}
+
+/* 关键参数：等宽字体 */
+#toolCommand {
+    color: rgb(200, 200, 200);
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 12px;
+}
+
+#toolOutput {
+    background-color: rgba(255, 255, 255, 2);
+    border-left: 2px solid rgba(255, 255, 255, 12);
+    padding: 4px 8px;
+    color: rgb(163, 163, 163);
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 12px;
+}
+
+/* 成败字形体：两个工具都是成功终态（✓） */
+QLabel#toolOutcome {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 13px;
+    font-weight: bold;
+}
+QLabel#toolOutcome[outcome="ok"] {
+    color: rgb(108, 203, 91);
+}
