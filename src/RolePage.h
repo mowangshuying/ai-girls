@@ -5,8 +5,8 @@
 
 class FluCheckBox;
 class FluRadioButton;
-class QLabel;
 class Pet;
+class FluLabel;
 
 // The 角色 page (2026-12-10, renamed from the 首页 placeholder): the pet's size
 // ladder rendered as five radio buttons. The ladder itself stays in
@@ -37,8 +37,7 @@ private:
     void reflectScale(qreal scale);
 
     Pet* pet_ = nullptr;
-    QLabel* titleLabel_ = nullptr;
-    QLabel* hintLabel_ = nullptr;
+    FluLabel* hintLabel_ = nullptr;
     // One button per Pet::sizeValues() rung, same order; scales_ caches the
     // values clicked() hands back (the ladder is a constant table).
     QVector<qreal> scales_;

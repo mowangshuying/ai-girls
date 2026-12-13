@@ -5,6 +5,7 @@
 
 #include <FluCheckBox.h>
 #include <FluRadioButton.h>
+#include <FluLabel.h>
 
 #include <QCheckBox>
 #include <QHBoxLayout>
@@ -22,11 +23,9 @@ RolePage::RolePage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
     root->setContentsMargins(35, 35, 35, 35);
     root->setSpacing(8);
 
-    titleLabel_ = new QLabel(this);
-    titleLabel_->setObjectName(QStringLiteral("roleTitle"));
-    hintLabel_ = new QLabel(this);
+    hintLabel_ = new FluLabel(this);
+    hintLabel_->setLabelStyle(FluLabelStyle::BodyStrongTextBlockStyle);
     hintLabel_->setObjectName(QStringLiteral("roleHint"));
-    root->addWidget(titleLabel_);
     root->addWidget(hintLabel_);
 
     // The ladder is Pet's constant table (also behind the tray size submenu and
@@ -45,8 +44,11 @@ RolePage::RolePage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
         row->addWidget(button);
         scaleButtons_.append(button);
     }
+
+    row->addStretch();
     root->addLayout(row);
     root->addSpacing(6);
+
     // Click-through toggle: the same preference as the tray toggle
     // (isClickThroughRequested()), the same setClickThrough() path -- the
     // grace window and the exception suspensions live in Pet, this page
@@ -87,7 +89,6 @@ RolePage::RolePage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
 
 void RolePage::retranslateUi()
 {
-    titleLabel_->setText(tr("角色"));
     hintLabel_->setText(tr("选择桌宠的显示大小。"));
     clickThroughCheck_->setText(tr("点击穿透"));
     topmostCheck_->setText(tr("始终置顶"));
