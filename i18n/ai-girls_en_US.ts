@@ -17,32 +17,26 @@
 <context>
     <name>AiGirls</name>
     <message>
-        <location filename="../src/AiGirls.cpp" line="37"/>
-        <location filename="../src/AiGirls.cpp" line="208"/>
-        <source>ai娘</source>
-        <translation>ai娘</translation>
-    </message>
-    <message>
-        <location filename="../src/AiGirls.cpp" line="77"/>
-        <location filename="../src/AiGirls.cpp" line="209"/>
+        <location filename="../src/AiGirls.cpp" line="79"/>
+        <location filename="../src/AiGirls.cpp" line="211"/>
         <source>角色</source>
         <translation>Role</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="78"/>
-        <location filename="../src/AiGirls.cpp" line="210"/>
+        <location filename="../src/AiGirls.cpp" line="80"/>
+        <location filename="../src/AiGirls.cpp" line="212"/>
         <source>动作</source>
         <translation>Actions</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="83"/>
-        <location filename="../src/AiGirls.cpp" line="211"/>
+        <location filename="../src/AiGirls.cpp" line="85"/>
+        <location filename="../src/AiGirls.cpp" line="213"/>
         <source>会话</source>
         <translation>Chat</translation>
     </message>
     <message>
-        <location filename="../src/AiGirls.cpp" line="84"/>
-        <location filename="../src/AiGirls.cpp" line="212"/>
+        <location filename="../src/AiGirls.cpp" line="86"/>
+        <location filename="../src/AiGirls.cpp" line="214"/>
         <source>设置</source>
         <translation>Settings</translation>
     </message>
@@ -270,29 +264,29 @@
 <context>
     <name>RolePage</name>
     <message>
-        <location filename="../src/RolePage.cpp" line="63"/>
-        <location filename="../src/RolePage.cpp" line="107"/>
+        <location filename="../src/RolePage.cpp" line="61"/>
+        <location filename="../src/RolePage.cpp" line="105"/>
         <source>点击穿透</source>
         <translation>Click-through</translation>
     </message>
     <message>
-        <location filename="../src/RolePage.cpp" line="74"/>
-        <location filename="../src/RolePage.cpp" line="109"/>
+        <location filename="../src/RolePage.cpp" line="72"/>
+        <location filename="../src/RolePage.cpp" line="107"/>
         <source>始终置顶</source>
         <translation>Always on top</translation>
     </message>
     <message>
-        <location filename="../src/RolePage.cpp" line="106"/>
+        <location filename="../src/RolePage.cpp" line="104"/>
         <source>开启后，点击会穿过她落到桌面。</source>
         <translation>When on, clicks pass through her to the desktop.</translation>
     </message>
     <message>
-        <location filename="../src/RolePage.cpp" line="108"/>
+        <location filename="../src/RolePage.cpp" line="106"/>
         <source>开启后，她始终浮在其它窗口之上。</source>
         <translation>When on, she stays above all other windows.</translation>
     </message>
     <message>
-        <location filename="../src/RolePage.cpp" line="105"/>
+        <location filename="../src/RolePage.cpp" line="103"/>
         <source>选择桌宠的显示大小。</source>
         <translation>Choose the pet&apos;s display size.</translation>
     </message>

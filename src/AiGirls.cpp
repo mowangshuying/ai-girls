@@ -34,7 +34,9 @@ AiGirls::AiGirls(Pet *pet, QWidget *parent) : FluFrameLessWidget(parent), pet_(p
     // before this window and can show translated UI on its own (the speech bubble).
     // By the time we get here the saved choice is already in effect, so the tr()
     // calls below need no setup of their own.
-    setWindowTitle(tr("ai娘"));
+    // The title shows the technical id (user decision 2026-12-14), not the
+    // brand -- fixed string, intentionally not in tr().
+    setWindowTitle(QStringLiteral("ai-girls"));
     resize(1000, 800);
 
     // FluFrameLessWidget::initialize() stamps a generic Computer icon onto the
@@ -205,7 +207,7 @@ void AiGirls::openChatPage()
 
 void AiGirls::retranslateUi()
 {
-    setWindowTitle(tr("ai娘"));
+    setWindowTitle(QStringLiteral("ai-girls"));
     homeItem_->getLabel()->setText(tr("角色"));
     actionsItem_->getLabel()->setText(tr("动作"));
     chatItem_->getLabel()->setText(tr("会话"));
