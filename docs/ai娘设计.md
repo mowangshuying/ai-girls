@@ -106,7 +106,7 @@
 | 2 | **按下即拖拽，没有"点击"语义** | `mousePressEvent` 立即 `dragging_=true` | 想"摸一下"得到的是"被拎起来"；冷解码 1.4 s 内松手还会丢弃反馈，表现为"没反应" |
 | 3 | **81/106 动作闲置** | `collectBehaviourActions()` 只收 `drag-`/`idle-`/两个 move | 素材包 76% 的内容用户不手动翻菜单就永远看不到 |
 | 4 | **busy 判定三份拷贝**（已解决 2026-12-10） | 原三份手抄：idle beat、`startWalk()`、`scheduleIdleBeat()`（表中旧行号 `:244`/`:499` 已随代码漂移失效） | 已归一为 `Pet::isBehaviourBusy()` 单一真值；特有条件留在调用点（startWalk 加暂停闸/空池，idle beat 加 pending-gait 窗口），行为不变 |
-| 5 | **walk 频率是 idle 的 3–4 倍** | walk 15–20 s vs idle 45–90 s | 宠物大部分自主时间在走路，待机/表演被挤掉 |
+| 5 | **walk 频率是 idle 的 3–4 倍**（已消解 2026-12-12） | walk 15–20 s vs idle 45–90 s | 自主行走已整体移除（用户裁定：待机无需自己独立行走），问题不复存在；走动只剩模型 walk 工具触发 |
 | 6 | **注意力只重置 idle，不重置 walk**（已解决 2026-12-10） | 原仅 idle 被重置，`walkTimer_` 无人碰 | 已由 `Pet::noteUserAttention()` 在 13 个交互点成对重置两个倒计时；调度自循环（暂停分支/构造初始武装/beat 末尾）仍只推 idle——节奏不是注意力 |
 | 7 | **时节只启动生效** | `main.cpp:258` 唯一调用点 | 挂着跨日/跨节不换，14 个时节动作形同虚设 |
 | 8 | **无冷却/防重复** | idle 池 8 个纯均匀随机 | 可能连续两次同一个动作，像卡带 |
@@ -531,8 +531,10 @@ bool Pet::busyFor(int level) const {
 
 ### 5.1 从"两个独立定时器"到"单一调度器"
 
-现状：`idleTimer_`（45–90 s）与 `walkTimer_`（15–20 s）各自独立、各自 busy 判定、各自随机。
-问题：walk 频率是 idle 的 3–4 倍（问题 #5），宠物大部分自主时间在走路；两者可能同时到期互相挤掉。
+原现状：`idleTimer_`（45–90 s）与 `walkTimer_`（15–20 s）各自独立、各自 busy 判定、各自随机，
+walk 频率是 idle 的 3–4 倍（问题 #5），宠物大部分自主时间在走路。
+**2026-12-12 用户裁定：自主行走整体移除**——`walkTimer_` 已删，待机不再自己走动（问题 #5 随之消解，
+本节的「单一调度器合并 walk」规划作废）；现在待机自主节奏只有 idle 拍（45–90 s）。
 
 设计：**单一 `behaviourTimer_`**，每 **8–15 s** 醒一次，做一次**加权抽签**决定这一拍干什么
 （包括"什么都不干"）。抽签前统一调 `busyFor(level)`。
@@ -633,7 +635,7 @@ bool Pet::busyFor(int level) const {
 |---|---|---|
 | 五维语义标签表 | 新增 `src/ActionTraits.h/.cpp` | 新增，纯数据表 |
 | 时段/节令表 | `src/Behavior.cpp` 在 `kWindows` 旁加 `kDayParts`/`kFoodFestivals` | 扩展 |
-| 单一调度器 | `Pet` 新增 `behaviourTimer_` + `scheduleNext()`，替换 `idleTimer_`/`walkTimer_` | 重构 |
+| 单一调度器 | `Pet` 新增 `behaviourTimer_` + `scheduleNext()`，替换 `idleTimer_`（`walkTimer_` 已随 2026-12-12 自主行走移除而删除） | 重构 |
 | 状态机 | `Pet` 新增 `enum class PetState` + `enterState()` + `busyFor()`，收敛 5 个 bool | 重构 |
 | 手势分级 | `mousePress/Move/Release` + 新增 `holdTimer_`/`doubleTapTimer_`/`pressOrigin_`/`pressClock_` | 扩展 |
 | 可截断 override | `overrideMinHoldMs_`/`overrideInterruptible_`/`overrideLevel_`/`overrideClock_` + `onTick()` 判据 | 扩展 |
@@ -648,8 +650,9 @@ bool Pet::busyFor(int level) const {
 
 ### 6.2 与另一个会话的顺序依赖（重要）
 
-行走功能（`walkPool_` / `walkPendingFile_` / `mirrored_` / `walkTimer_`）**正在被另一会话改动**。
-本设计的"全局朝向 `facing_`"与"单一调度器"会**覆盖**这些结构。
+行走功能曾由另一会话改动并落地（walk 工具、四方向）；2026-12-12 用户裁定**自主行走整体移除**，
+`walkTimer_` 已删——`walkPool_` / `walkPendingFile_` / `mirrored_` 仍在，服务于模型 walk 工具。
+本设计的"全局朝向 `facing_`"仍会覆盖 `mirrored_`；"单一调度器"只剩 idle 拍可合并。
 
 建议顺序：
 
@@ -1446,7 +1449,7 @@ lite-harness `docs/doc.md` 单文件五部分，**按权威等级排序**，第�
 | 能力 | 落点 |
 |---|---|
 | 循环 base 动作 + 一次性 override 借用舞台 | 现有两层架构，保留 |
-| 自主行走（平移 + 朝向镜像） | §4.3 / §5.2，在途行走改动 |
+| 自主行走（平移 + 朝向镜像） | 已移除（2026-12-12 用户裁定：待机不自己走动）；行走只剩模型 walk 工具 |
 | 原地炫技（Pivot：spin-360 / run-turn-left） | §3.3，当前闲置 |
 | 106 动作按语义分层调度 | §3 / §5，81 个闲置动作进入自主行为 |
 | 时段 / 节令 / 节日表演 | §5.3 / §10.4 |
@@ -1544,7 +1547,8 @@ lite-harness `docs/doc.md` 单文件五部分，**按权威等级排序**，第�
   （`walkSpec` 纯函数：`WalkSpec` 携带 (dx,dy)，方向无效（对角线不收）或距离非正整数 → 块被剥离但不解析 =
   fail-closed）；分发 `walkRequested` → `Pet::walkToolRequested`，
   步态按第三段选档：走=池里**最慢的 Translate 档**（螃蟹走路 100 px/s），跑=**最快的 Translate 档**
-  （原地左转奔跑 315 px/s），行程量与武装完全复用 `startWalk` 的尾部（提为共享的 `beginTrip`）：
+  （原地左转奔跑 315 px/s），行程量与武装走共享的 `beginTrip`（原自主行走的尾部；自主行走已于
+  2026-12-12 按用户裁定移除，行走只剩本工具触发）：
   距离超过该方向可用空间就夹到边缘停下，不足一步（`kWalkMinRoomPx`）则放弃；**绝不打断任何占用**——
   busy（手势/拖拽/另一趟行程/挂起解码）与空池都只落日志忽略；**气泡开着不再丢弃而是停靠**（2026-12-12
   用户裁定：日志里两次真实气泡调用被丢后改的）——意图停进单槽，气泡 Hide 事件冲刷并整套重判（冲刷时仍被

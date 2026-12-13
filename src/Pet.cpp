@@ -81,9 +81,6 @@ constexpr int kIdleDelayMaxMs = 90000;
 // slide along the bottom band of the half-size decoded image -- +20.79 px per cycle, in a unit
 // that is not the one above -- and treated it as travel. That is roughly 2 px/s: the visible
 // result was the pet walking on the spot.
-constexpr int kWalkDelayMinMs = 15000;
-constexpr int kWalkDelayMaxMs = 20000;
-
 // Speed tiers, as multiples of the DISPLAYED sprite width per second, so they follow
 // displayScale_ and the window size without a magic pixel number. At the default 0.32 scale a
 // frame is 640 x 0.32 = 205 px wide, so a stroll is ~123 px/s -- about one and a half body
@@ -151,9 +148,6 @@ constexpr int kWalkMinRoomPx = 60;
 // Cap for the sequential-leg queue: a reply planning a two-leg journey sends
 // two; three leaves room for a correction. Beyond it the leg is dropped.
 constexpr int kWalkQueueMax = 3;
-// Upper bound on how long a trip may wait for its gait to decode before the intent is
-// dropped. A cold decode is ~1.4 s, so this only fires when the sheet never arrives.
-constexpr qint64 kWalkPendingTimeoutMs = 6000;
 
 // Fling physics. Releasing the drag is only a throw when the cursor was still
 // moving: below kFlingMinSpeedPxPerS the pet simply stays where it was let go,
@@ -480,13 +474,10 @@ Pet::Pet(const SpriteSheet& sheet, const ActionLibrary* library, qreal displaySc
     });
     restartIdleCountdown();
 
-    // Walking countdown, same re-arming shape as the idle one: one-shot, re-armed
-    // after every fire including the ones that bail for busy.
-    walkTimer_ = new QTimer(this);
-    walkTimer_->setSingleShot(true);
-    connect(walkTimer_, &QTimer::timeout, this, &Pet::startWalk);
-    restartWalkCountdown();
-
+    // The pet does not walk on her own any more (2026-12-12 user decision): the
+    // autonomous walk countdown is gone, and the only walk entry is the model-called
+    // {{walk}} tool through walkToolRequested(). The stride clock below and the rest
+    // of the trip machinery serve that path.
     // The stride clock, stopped again by stopWalk(). It is repeating and it is not
     // timer_: the animation may run at 12 fps while the walk still integrates at ~60 Hz,
     // which is what keeps a fast trip smooth instead of lurching once per frame.
@@ -951,10 +942,11 @@ bool Pet::isBehaviourBusy() const
 
 void Pet::noteUserAttention()
 {
-    // Always as a pair: attention is the one event that pushes the whole autonomous
-    // rhythm back, not just the idle beat.
+    // Attention pushes the idle beat back. It used to restart the autonomous walk
+    // countdown as well; the pet no longer walks on her own (2026-12-12 user
+    // decision), and a model-called trip is dispatched and reported through the tool
+    // loop, so there is no rhythm left to re-arm beyond the idle beat.
     restartIdleCountdown();
-    restartWalkCountdown();
 }
 
 void Pet::restartIdleCountdown()
@@ -964,131 +956,6 @@ void Pet::restartIdleCountdown()
     }
     const int span = kIdleDelayMaxMs - kIdleDelayMinMs;
     idleTimer_->start(kIdleDelayMinMs + int(QRandomGenerator::global()->bounded(span + 1)));
-}
-
-void Pet::restartWalkCountdown()
-{
-    if (!walkTimer_) {
-        return;
-    }
-    const int span = kWalkDelayMaxMs - kWalkDelayMinMs;
-    walkTimer_->start(kWalkDelayMinMs + int(QRandomGenerator::global()->bounded(span + 1)));
-}
-
-void Pet::startWalk()
-{
-    // The shared busy truth (isBehaviourBusy()) plus two walk-specific checks: the pause
-    // gate -- the idle beat checks it one lambda earlier, a trip has no such front desk --
-    // and an empty pool, because with no gait to draw there is nothing to arm. The
-    // per-condition commentary moved to isBehaviourBusy() with the conditions themselves.
-    if (!playing_ || isBehaviourBusy() || walkPool_.isEmpty()) {
-        restartWalkCountdown();
-        return;
-    }
-    if (!walkPendingFile_.isEmpty()) {
-        if (walkClock_.isValid() && walkClock_.elapsed() <= kWalkPendingTimeoutMs) {
-            // The previous trip is still waiting for its gait to decode. Its intent stands:
-            // queue another countdown instead of choosing a second destination for the same
-            // pet, which used to overwrite walkPendingFile_ mid-flight.
-            restartWalkCountdown();
-            return;
-        }
-        // The gait never landed -- the decode failed or a later request won the race. A
-        // pending trip that can no longer arm would block every countdown for the rest of
-        // the process, so drop it here and fall through to a fresh intent.
-        qWarning().noquote() << QStringLiteral("行走动作未在 %1 ms 内就位，取消本次行程：%2")
-                                    .arg(kWalkPendingTimeoutMs).arg(walkPendingFile_);
-        // Same reason as the decode-failure branch in onSheetDecoded(): dropping the
-        // pending file alone would orphan the leg's tool-loop report, so the trip is
-        // ended properly. stopWalk() clears walkPendingFile_ on its way out.
-        stopWalk();
-    }
-
-    // Same third exclusion as the idle draw: a gait that failed to decode is not a
-    // candidate (§10.9). Nothing is logged here -- the walk countdown fires every few
-    // tens of seconds, and only the moment a sheet goes dark deserves a line.
-    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
-    QStringList pool;
-    pool.reserve(walkPool_.size());
-    for (const QString& file : walkPool_) {
-        if (!decodeFailures_.isBlocked(file, nowMs)) {
-            pool.append(file);
-        }
-    }
-    if (pool.isEmpty()) {
-        // Every gait is dark. Skipping the trip is the whole point: arming one would
-        // decode a known-broken sheet and then never show it, because the pending trip
-        // times out first.
-        restartWalkCountdown();
-        return;
-    }
-
-    const QString gait = pool.at(int(QRandomGenerator::global()->bounded(pool.size())));
-    const WalkProfile* profile = walkProfileFor(gait);
-    if (!profile || profile->motion != WalkMotion::Translate) {
-        // Unreachable for a pool that is exactly the table's Translate rows; a trip without
-        // a speed tier or a facing has nothing to translate into motion.
-        restartWalkCountdown();
-        return;
-    }
-    QScreen* screen = QGuiApplication::screenAt(frameGeometry().center());
-    if (!screen) {
-        screen = QGuiApplication::primaryScreen();
-    }
-    if (!screen) {
-        restartWalkCountdown();
-        return;
-    }
-    const QRect bounds = visibleOriginBounds(screen->availableGeometry(), visibleSpriteRect());
-    const int roomLeft = pos().x() - bounds.left();
-    const int roomRight = bounds.right() - pos().x();
-    if (qMax(roomLeft, roomRight) < kWalkMinRoomPx) {
-        // Wedged against a wall with nowhere to go. The next countdown may find the pet
-        // somewhere with room -- the user will have dragged it back to the middle.
-        restartWalkCountdown();
-        return;
-    }
-
-    // How far is a distance drawn from the screen, not from the animation, and from the
-    // budget group the row's own speed tier owns: a stroll takes a long fraction of the work
-    // area, the dash a short one. Reading only the stroll group here is what made the run
-    // fractions dead constants -- the dash then covered a stroll's distance at three times
-    // the speed, i.e. a full second of sprinting across the screen.
-    const qreal fraction = profile->tripMinFraction
-        + QRandomGenerator::global()->generateDouble()
-              * (profile->tripMaxFraction - profile->tripMinFraction);
-    const int nominal = qRound(fraction * screen->availableGeometry().width());
-    // Both walking sheets are drawn three-quarter to the left, so both set off leftward and
-    // armWalk() mirrors them only on the trips that go right. A direction is refused when the
-    // room that way cannot hold kWalkMinRoomPx -- then the pet turns around rather than grind
-    // against the clamp, and the budget itself is capped by whatever room there is.
-    const int preferred = (profile->facing == WalkFacing::Left)   ? -1
-                          : (profile->facing == WalkFacing::Right) ? 1
-                                                                   : (QRandomGenerator::global()->bounded(2) == 0 ? -1 : 1);
-    const int preferredRoom = (preferred < 0) ? roomLeft : roomRight;
-    const int otherRoom = (preferred < 0) ? roomRight : roomLeft;
-    walkStepX_ = (preferredRoom < kWalkMinRoomPx && otherRoom > preferredRoom) ? -preferred : preferred;
-    walkStepY_ = 0;
-
-    // Everything after the draw -- the room clamp, the speed tier, the arming --
-    // is shared with the model-called trip and lives in beginTrip().
-    const PetAction* picked = library_->find(gait);
-    if (!beginTrip(gait, *profile, walkStepX_, 0, nominal, bounds)) {
-        restartWalkCountdown();
-        return;
-    }
-    qInfo().noquote()
-        << QStringLiteral(
-               "自主行走：%1（%2，%3，%4 px/s，预算 %5 px，行程档 %6-%7 屏宽，迈步段 %8-%9）")
-               .arg(picked ? picked->id : QString::fromUtf8(profile->name), gait,
-                    walkStepX_ < 0 ? QStringLiteral("向左") : QStringLiteral("向右"),
-                    QString::number(walkSpeedPxPerSecond_, 'f', 0),
-                    QString::number(walkRemainingPx_),
-                    QString::number(profile->tripMinFraction, 'f', 2),
-                    QString::number(profile->tripMaxFraction, 'f', 2))
-               .arg(profile->stepFirstFrame)
-               .arg(profile->stepLastFrame);
-    restartWalkCountdown();
 }
 
 bool Pet::beginTrip(const QString& gait, const WalkProfile& profile, int stepX,
@@ -1242,8 +1109,7 @@ bool Pet::walkToolRequested(int dx, int dy, int distancePx, bool run)
                                      QString::number(walkRemainingPx_),
                                      QString::number(walkSpeedPxPerSecond_, 'f', 0));
     // A model-called trip is attention, same as a gesture or a display round: the
-    // idle and walk beats must not land on top of it. This also re-arms the walk
-    // countdown the trip's end will not re-arm through startWalk().
+    // idle beat must not land on top of it.
     noteUserAttention();
     return true;
 }
@@ -1405,7 +1271,7 @@ void Pet::stopWalk()
     walkFile_.clear();
     mirrored_ = false;
     walkCarry_ = 0.0;
-    // Every trip quantity is cleared here as well as set in startWalk(): a walk cut short by
+    // Every trip quantity is cleared here as well as set in beginTrip(): a walk cut short by
     // the menu, an edge or a drag must not leave distance outstanding for the next one.
     walkSpeedPxPerSecond_ = 0.0;
     walkStepX_ = 1;
@@ -1416,10 +1282,9 @@ void Pet::stopWalk()
     walkTravelledPx_ = 0;
     walkLastMs_ = 0;
     walkClock_.invalidate();
-    // Re-arming belongs here rather than at every caller: a trip cancelled by the tray, a menu,
-    // a drag or an action switch would otherwise be the last walk this process ever starts,
-    // because the countdown is one-shot and was already spent when startWalk() fired.
-    restartWalkCountdown();
+    // No countdown to re-arm: the pet does not walk on her own (2026-12-12 user
+    // decision), so a cancelled trip is simply over. The model can call the walk tool
+    // again whenever it wants.
     if (tripMoved) {
         saveState();
     }
@@ -1663,9 +1528,9 @@ void Pet::applySheet(const SpriteSheet& sheet)
         chatBubble_->syncWithPet();
     }
     if (!walkPendingFile_.isEmpty()) {
-        // The gait is on screen now, so this is where the trip arms -- not in
-        // startWalk(). A cold decode takes over a second, and translating during it
-        // would slide the previous sheet with its feet planted.
+        // The gait is on screen now, so this is where the trip arms. A cold decode
+        // takes over a second, and translating during it would slide the previous
+        // sheet with its feet planted.
         if (sheet.action().file == walkPendingFile_) {
             const WalkProfile* profile = walkProfileFor(walkPendingFile_);
             walkPendingFile_.clear();

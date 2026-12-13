@@ -202,7 +202,8 @@ public:
     bool captureChatBubbleTo(const QString& path);
 
     // The model-called trip ({{walk:方向,像素[,步态]}}, user request 2026-12-12): the same
-    // machinery as startWalk() with the gait picked by the call -- the stroll or the fast row,
+    // trip machinery the old autonomous walk shared, with the gait picked by the call --
+    // the stroll or the fast row,
     // for every direction: she walks or runs up and down with the same gaits she walks left
     // and right with (user decisions 2026-12-12: 上/下 supported, and no floating -- the
     // word and the drift are both out) -- and the direction/distance taken from the call
@@ -424,37 +425,30 @@ private:
     void setHoverTrackingEnabled(bool enabled);
     void applySheet(const SpriteSheet& sheet);
     void collectBehaviourActions();
-    // The one busy truth both autonomous schedulers read. The idle beat and startWalk()
-    // used to keep their own hand-copied condition lists -- the same disease that once
+    // The one busy truth both walk entries read: the idle beat and the model-called
+    // walk tool (walkToolRequested) check it before either starts anything. They used
+    // to keep their own hand-copied condition lists -- the same disease that once
     // made the two visibleOriginBounds clamp copies drift apart. Every condition means
     // the stage is owned right now: a drag or a throw in flight, another override on
     // stage, a trip already walking (two trips cannot share one pet), the tray menu, the
     // head buttons (a Qt::Popup without a nested loop of its own, so it must be named
     // explicitly), or the speech bubble (a trip would carry the tail across the screen).
-    // Scheduler-specific extras stay at the call sites: startWalk() adds its pause gate
-    // and empty-pool check, the idle beat adds the pending-gait window (overrideFile_ is
-    // still empty while a trip's sheet decodes, and an idle bit landing there would
-    // steal the stage so the trip never arms).
+    // Scheduler-specific extras stay at the call sites: the idle beat adds the
+    // pending-gait window (overrideFile_ is still empty while a trip's sheet decodes,
+    // and an idle bit landing there would steal the stage so the trip never arms).
     bool isBehaviourBusy() const;
-    // One user touch pushes BOTH autonomous countdowns back. Most call sites used to
-    // restart only the idle one, so she could still wander off seconds after the user's
-    // hand left her. Scheduler self-rearms -- a busy beat bailing, the bails inside
-    // startWalk() -- are rhythm, not attention, and keep calling the single
-    // restartIdleCountdown() instead of coming through here.
+    // One user touch pushes the idle countdown back. It used to push the autonomous
+    // walk countdown as well -- the pet no longer walks on her own (2026-12-12 user
+    // decision), so attention is just the idle beat now. The walk tool is not
+    // autonomous rhythm: it is dispatched and reported through the tool loop, and a
+    // user touch during a trip simply interrupts it like any other grab.
     void noteUserAttention();
     void restartIdleCountdown();
-    // Autonomous walking. A trip is a distance, not a number of animation rounds: the pet
-    // picks a Translate row of the semantic table, decides a direction from that row's
-    // facing, and travels `speed x real elapsed time` until it has covered the row's budget
-    // or hits a screen edge. The animation only supplies the look of stepping, so it runs on
-    // its own ~60 Hz clock (onWalkTick) rather than riding the frame tick; arming happens as
-    // soon as the chosen sheet is actually on screen, which for a Translate base action means
-    // no override grab at all.
-    void startWalk();
-    // Ends the trip and re-arms the countdown, so no interruption path can leave the walker
-    // permanently off.
+    // Ends the trip: stops the stride clock, reports the tool-loop leg (a model-called
+    // walk always reports where she stopped), hands the hover stream back and persists
+    // the resting spot. There is no countdown to re-arm -- the autonomous walk was
+    // removed (2026-12-12 user decision), so an interrupted trip is simply over.
     void stopWalk();
-    void restartWalkCountdown();
     // Begins the translation once the gait sheet is on screen: takes the facing/speed row,
     // sets the mirroring and the trip budget, and logs the trip in Chinese.
     void armWalk(const WalkProfile& profile, const QString& file);
@@ -619,11 +613,9 @@ private:
     // trips that go right. walkPendingFile_ is the gait chosen but not yet on screen: a cold
     // decode takes over a second, and a trip must not be armed during it.
     QStringList walkPool_;
-    // One-shot countdown to the next trip.
-    QTimer* walkTimer_ = nullptr;
     // Repeating ~60 Hz integration clock, running only while a trip is armed. Separate from
-    // walkTimer_ and from the animation timer_ on purpose: how often a stride is computed must
-    // not depend on how often a frame changes.
+    // the animation timer_ on purpose: how often a stride is computed must not depend on
+    // how often a frame changes.
     QTimer* walkMoveTimer_ = nullptr;
     QString walkPendingFile_;
     // The gait the current walk was armed against. walkPendingFile_ is empty once
@@ -640,7 +632,7 @@ private:
     // walkStepY_ = 1 is down, -1 up -- screen y grows downward.
     int walkStepX_ = 1;
     int walkStepY_ = 0;
-    // Trip parameters, decided in startWalk(): pixels per second (the table's speed tier
+    // Trip parameters, decided in beginTrip(): pixels per second (the table's speed tier
     // times the displayed sprite width, so displayScale_ rescales the walk for free), the
     // distance still owed, and the distance covered so far. A trip ends when the budget is
     // spent or an edge is reached -- never when the animation happens to wrap, which is what
