@@ -32,6 +32,10 @@ public:
     void retranslateUi();
 
 private:
+    // Re-renders the affinity value line and the checkbox from Pet's current
+    // state (connected to Pet::affinityChanged; also run from retranslateUi()
+    // because the line carries tr() fragments).
+    void reflectAffinity();
     // Checks the button for scrollscale::nearestRung(values, scale) and clears
     // the others; a restored scale off the ladder clamps to the nearest rung.
     void reflectScale(qreal scale);
@@ -48,4 +52,10 @@ private:
     // the applied state still follows the grace window inside Pet.
     FluCheckBox* clickThroughCheck_ = nullptr;
     FluCheckBox* topmostCheck_ = nullptr;
+    // §10.7 affinity group: section hint + the hot-switch checkbox + a read-only
+    // value line. The score is Pet-owned (gestures and the daily settle write
+    // it); this page mirrors it through Pet::affinityChanged().
+    FluLabel* affinityLabel_ = nullptr;
+    FluCheckBox* affinityCheck_ = nullptr;
+    FluLabel* affinityValue_ = nullptr;
 };

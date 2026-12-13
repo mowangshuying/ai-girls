@@ -2109,9 +2109,20 @@ void Pet::syncAffinitySwitch()
     if (affinity_.enabled) {
         persistAffinity();
     }
+    emit affinityChanged();
     qInfo().noquote() << QStringLiteral("好感度开关改为%1（分数 %2）")
                              .arg(affinity_.enabled ? QStringLiteral("开") : QStringLiteral("关"))
                              .arg(affinity_.score);
+}
+
+void Pet::setAffinityEnabled(bool enabled)
+{
+    // Persist the preference first, then apply: syncAffinitySwitch() re-reads the key
+    // on every entry (appConfig has no cache), so the write has to land before it runs,
+    // or it would read the old value back and treat the call as a no-op. The score is
+    // never touched here -- withEnabled() freezes or resumes it, nothing more.
+    appConfig::setAffinityEnabled(enabled);
+    syncAffinitySwitch();
 }
 
 void Pet::persistAffinity() const
@@ -2127,6 +2138,9 @@ void Pet::settleAffinity()
     const bool decayed = next.score < affinity_.score;
     const bool ledgerMoved = next.settledDay != affinity_.settledDay;
     affinity_ = next;
+    if (decayed) {
+        emit affinityChanged();
+    }
     if (decayed) {
         qInfo().noquote() << QStringLiteral("好感度：无互动的日子过去了（分数 %1）").arg(affinity_.score);
     }
@@ -2150,6 +2164,7 @@ void Pet::noteAffinity(affinity::Event event)
     affinity_ = next;
     if (changed) {
         persistAffinity();
+        emit affinityChanged();
     }
 }
 

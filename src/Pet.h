@@ -193,6 +193,12 @@ public:
     // its own window flags: a bubble on top of a pet that is behind, or behind a pet
     // that is on top, points at nothing.
     bool isTopmost() const { return topmost_; }
+    // §10.7 mirrors for the 角色 page value line: the last known score and the
+    // switch state. While the switch is off the score returned is the frozen
+    // last value -- the neutral 50 of affinity::orchestratorScore() is what the
+    // idle draw must read, the user is allowed to see what is being kept.
+    int affinityScore() const { return affinity_.score; }
+    bool isAffinityEnabled() const { return affinity_.enabled; }
 
     // The single conversation the pet has, shared by the 会话 page and the speech
     // bubble (see PetConversation). Created with the pet, so it outlives both views:
@@ -304,6 +310,12 @@ signals:
     // z-band sync; the 角色 page's checkbox follows it (the tray glyph is
     // refreshed by refreshChecks() on the same path).
     void topmostChanged(bool enabled);
+    // Emitted whenever the 角色 page's affinity value line can move: the score
+    // moved (noteAffinity / settleAffinity decay) or the hot switch flipped
+    // (syncAffinitySwitch). restoreAffinity() deliberately does not emit -- at
+    // construction time no mirror is connected yet, the page reads the initial
+    // value directly.
+    void affinityChanged();
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -343,6 +355,11 @@ public slots:
     // Click-through toggle (docs/ai娘设计.md §10.2). Orthogonal to setTopmost(): this decides
     // whether a click lands on the pet or passes to the window under it.
     void setClickThrough(bool enabled);
+    // §10.7 hot switch, the user-facing write path (the 角色 page checkbox).
+    // Persists pet/affinityEnabled, then syncAffinitySwitch() applies
+    // affinity::withEnabled() -- re-enabling moves the ledger to yesterday and
+    // the score comes back as it was; nothing here ever touches the score.
+    void setAffinityEnabled(bool enabled);
 
 private slots:
     void onTick();

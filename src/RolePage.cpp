@@ -1,6 +1,7 @@
 #include "RolePage.h"
 
 #include "Pet.h"
+#include "behaviour/Affinity.h"
 #include "behaviour/ScrollScale.h"
 
 #include <FluCheckBox.h>
@@ -71,6 +72,18 @@ RolePage::RolePage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
     // sync live in Pet, this page only mirrors the preference.
     topmostCheck_ = new FluCheckBox(tr("始终置顶"), this);
     root->addWidget(topmostCheck_);
+    root->addSpacing(24);
+    // §10.7 affinity group: the same section-title + checkbox shape as the two
+    // groups above, plus a read-only value line. The score is Pet-owned (gestures
+    // and the daily settle write it); this page only mirrors it through
+    // Pet::affinityChanged(), exactly like every other control here.
+    affinityLabel_ = new FluLabel(FluLabelStyle::BodyStrongTextBlockStyle, this);
+    affinityLabel_->setObjectName(QStringLiteral("roleSection"));
+    root->addWidget(affinityLabel_);
+    affinityCheck_ = new FluCheckBox(tr("好感度"), this);
+    root->addWidget(affinityCheck_);
+    affinityValue_ = new FluLabel(FluLabelStyle::BodyTextBlockStyle, this);
+    root->addWidget(affinityValue_);
     root->addStretch();
 
     if (pet_) {
@@ -93,6 +106,18 @@ RolePage::RolePage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
                 [this](bool on) { pet_->setClickThrough(on); });
         connect(topmostCheck_, &QCheckBox::clicked, this,
                 [this](bool on) { pet_->setTopmost(on); });
+        // The checkbox mirrors first, then writes back on a real click only --
+        // the same contract as the two toggles above: setChecked() driven by the
+        // change signal must never feed back into the setter, or the mirror and
+        // the request chase each other around the ring. Pet stays the one truth
+        // source: it persists pet/affinityEnabled, applies withEnabled() and
+        // echoes the result through affinityChanged(); a refusal just snaps the
+        // box back.
+        affinityCheck_->setChecked(pet_->isAffinityEnabled());
+        connect(pet_, &Pet::affinityChanged, this, &RolePage::reflectAffinity);
+        connect(affinityCheck_, &QCheckBox::clicked, this,
+                [this](bool on) { pet_->setAffinityEnabled(on); });
+        reflectAffinity();
     }
 
     retranslateUi();
@@ -105,6 +130,11 @@ void RolePage::retranslateUi()
     clickThroughCheck_->setText(tr("点击穿透"));
     topmostLabel_->setText(tr("开启后，她始终浮在其它窗口之上。"));
     topmostCheck_->setText(tr("始终置顶"));
+    affinityLabel_->setText(tr("开启后，日常互动会攒亲近值，几天不理她会慢慢回落。"));
+    affinityCheck_->setText(tr("好感度"));
+    // The value line carries tr() fragments, and the score may have moved while
+    // the language was switching, so it re-renders through the same mirror.
+    reflectAffinity();
 }
 
 void RolePage::reflectScale(qreal scale)
@@ -115,5 +145,21 @@ void RolePage::reflectScale(qreal scale)
     const int rung = scrollscale::nearestRung(pet_->sizeValues(), scale);
     for (int i = 0; i < scaleButtons_.size(); ++i) {
         scaleButtons_.at(i)->setChecked(i == rung);
+    }
+}
+
+void RolePage::reflectAffinity()
+{
+    if (!pet_) {
+        return;
+    }
+    // While the switch is off the score is frozen, not reset: the line says so
+    // instead of hiding it, and the number shown is the kept value (the idle
+    // draw reads the neutral middle internally, that is Pet's business).
+    const int score = pet_->affinityScore();
+    if (pet_->isAffinityEnabled()) {
+        affinityValue_->setText(tr("当前好感度：%1 / %2").arg(score).arg(affinity::kMax));
+    } else {
+        affinityValue_->setText(tr("已关闭（分数保持在 %1）。").arg(score));
     }
 }
