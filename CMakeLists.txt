@@ -33,6 +33,10 @@ qt_add_executable(ai-girls
     src/ActionLibrary.cpp
     src/SpriteSheet.cpp
     src/Pet.cpp
+    src/Pet_fling.cpp
+    src/Pet_menu.cpp
+    src/Pet_voice.cpp
+    src/CliProbes.cpp
     src/HeadMenu.cpp
     src/Behavior.cpp
     src/AiGirls.cpp
@@ -113,7 +117,7 @@ qt_add_resources(ai-girls "appIcon"
 #   lupdate -no-obsolete -source-language zh_CN -target-language en_US \
 #     src/AiGirls.cpp src/RolePage.cpp src/SettingsPage.cpp src/ModelEditDialog.cpp \
 #     src/ChatPage.cpp src/ChatMsgEdit.cpp src/SendMsgButton.cpp src/ActionsPage.cpp \
-#     src/MessageBubble.cpp src/ToolCallChip.cpp src/PetChatBubble.cpp src/Pet.cpp \
+#     src/MessageBubble.cpp src/ToolCallChip.cpp src/PetChatBubble.cpp src/Pet.cpp src/Pet_voice.cpp \
 #     src/PetConversation.cpp -ts i18n/ai-girls_en_US.ts
 #   lrelease i18n/ai-girls_en_US.ts -qm i18n/ai-girls_en_US.qm
 # THE LIST MUST BE COMPLETE. lupdate only scans the files it is given, and

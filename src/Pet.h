@@ -30,6 +30,7 @@ class AudioRecorder;
 class VoiceClient;
 class PetConversation;
 class QTranslator;
+class QScreen;
 class QTimer;
 class QSystemTrayIcon;
 
@@ -354,6 +355,25 @@ private slots:
     void switchAction(const QString& key);
 
 private:
+    // ---- Constructor assembly: six blocks the constructor calls in this order.
+    // The order is load-bearing (gesture clock before any classifier event,
+    // affinity restore before the first idle beat) and each block is the
+    // constructor's own lines moved verbatim -- see the definitions in Pet.cpp.
+    void setupBaseTimers();
+    void setupGestureAttention();
+    void seedDecodePipeline();
+    void setupIdleWalkTimers();
+    void setupConversation();
+    void setupVoice();
+    // The screen the sprite's centre sits on, else the primary screen; null when
+    // no screen resolves (call sites check). One copy of the fallback that every
+    // geometry site used to hand-roll.
+    QScreen* activeScreen() const;
+    // Work-area bounds for the visible sprite box on the active screen
+    // (visibleOriginBounds against availableGeometry()); an invalid QRect when no
+    // screen resolves. Shared by the walk clamp, the fling bounce, the walk-tool
+    // entry and the edge-trip note, which each kept their own copy.
+    QRect visibleBounds() const;
     void setPlaying(bool playing);
     // Composes the window flags from topmost_ and clickThroughApplied_ and re-applies them.
     // Changing the flags of a visible window destroys and recreates its native handle, so the

@@ -127,52 +127,62 @@
 <context>
     <name>Pet</name>
     <message>
-        <location filename="../src/Pet.cpp" line="585"/>
+        <location filename="../src/Pet.cpp" line="556"/>
+        <source>她还在回话，这句没送到：</source>
+        <translation>She is still replying; this was not delivered: </translation>
+    </message>
+    <message>
+        <location filename="../src/Pet.cpp" line="565"/>
         <source>识别失败：%1</source>
         <translation>Recognition failed: %1</translation>
     </message>
     <message>
-        <location filename="../src/Pet.cpp" line="591"/>
+        <location filename="../src/Pet.cpp" line="571"/>
         <source>播放失败：没有可用的扬声器</source>
         <translation>Playback failed: no usable speaker.</translation>
     </message>
     <message>
-        <location filename="../src/Pet.cpp" line="598"/>
+        <location filename="../src/Pet.cpp" line="578"/>
         <source>语音合成失败：%1</source>
         <translation>Speech synthesis failed: %1</translation>
     </message>
     <message>
-        <location filename="../src/Pet.cpp" line="2808"/>
+        <location filename="../src/Pet_voice.cpp" line="35"/>
+        <source>没听到什么，再说一次试试。</source>
+        <translation>Nothing was heard; try saying it again.</translation>
+    </message>
+    <message>
+        <location filename="../src/Pet_voice.cpp" line="40"/>
         <source>还在识别上一句…</source>
         <translation>Still recognising the previous line…</translation>
     </message>
     <message>
-        <location filename="../src/Pet.cpp" line="2812"/>
+        <location filename="../src/Pet_voice.cpp" line="44"/>
         <source>她还在回话，稍后再说</source>
         <translation>She is still replying; try again shortly.</translation>
     </message>
     <message>
-        <location filename="../src/Pet.cpp" line="2817"/>
+        <location filename="../src/Pet_voice.cpp" line="49"/>
         <source>还没有配置模型地址：请先在「设置 → 模型」填写地址、密钥与模型名称。</source>
         <translation>No model address yet: fill in the address, key and model name under Settings - Model first.</translation>
     </message>
     <message>
-        <location filename="../src/Pet.cpp" line="2821"/>
+        <location filename="../src/Pet_voice.cpp" line="53"/>
         <source>语音识别端点不可用：模型地址需要是 DashScope 兼容地址（…/compatible-mode/v1）。</source>
         <translation>Speech endpoint unavailable: the model address must be a DashScope compatible URL (.../compatible-mode/v1).</translation>
     </message>
     <message>
-        <location filename="../src/Pet.cpp" line="2826"/>
+        <location filename="../src/Pet_voice.cpp" line="66"/>
         <source>没有可用的麦克风</source>
         <translation>No usable microphone.</translation>
     </message>
     <message>
-        <location filename="../src/Pet.cpp" line="2831"/>
+        <location filename="../src/Pet_voice.cpp" line="71"/>
         <source>正在听…</source>
         <translation>Listening…</translation>
     </message>
     <message>
-        <location filename="../src/Pet.cpp" line="2853"/>
+        <location filename="../src/Pet_voice.cpp" line="118"/>
         <source>识别中…</source>
         <translation>Recognising…</translation>
     </message>
@@ -235,49 +245,26 @@
     </message>
 </context>
 <context>
-    <name>PetConversation</name>
-    <message>
-        <location filename="../src/PetConversation.cpp" line="56"/>
-        <source>模型没有返回内容。</source>
-        <translation>The model returned nothing.</translation>
-    </message>
-    <message>
-        <location filename="../src/PetConversation.cpp" line="99"/>
-        <source>发送失败：%1</source>
-        <translation>Send failed: %1</translation>
-    </message>
-    <message>
-        <location filename="../src/PetConversation.cpp" line="118"/>
-        <source>还没有配置模型地址：请先在「设置 → 模型」填写地址、密钥与模型名称。</source>
-        <translation>No model address yet: fill in the address, key and model name under Settings - Model first.</translation>
-    </message>
-    <message>
-        <location filename="../src/PetConversation.cpp" line="186"/>
-        <source>已停止。</source>
-        <translation>Stopped.</translation>
-    </message>
-</context>
-<context>
     <name>RolePage</name>
     <message>
-        <location filename="../src/RolePage.cpp" line="53"/>
-        <location filename="../src/RolePage.cpp" line="80"/>
+        <location filename="../src/RolePage.cpp" line="54"/>
+        <location filename="../src/RolePage.cpp" line="92"/>
         <source>点击穿透</source>
         <translation>Click-through</translation>
     </message>
     <message>
-        <location filename="../src/RolePage.cpp" line="58"/>
-        <location filename="../src/RolePage.cpp" line="81"/>
+        <location filename="../src/RolePage.cpp" line="59"/>
+        <location filename="../src/RolePage.cpp" line="93"/>
         <source>始终置顶</source>
         <translation>Always on top</translation>
     </message>
     <message>
-        <location filename="../src/RolePage.cpp" line="78"/>
+        <location filename="../src/RolePage.cpp" line="90"/>
         <source>角色</source>
         <translation>Role</translation>
     </message>
     <message>
-        <location filename="../src/RolePage.cpp" line="79"/>
+        <location filename="../src/RolePage.cpp" line="91"/>
         <source>选择桌宠的显示大小。</source>
         <translation>Choose the pet&apos;s display size.</translation>
     </message>
