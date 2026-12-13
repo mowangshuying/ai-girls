@@ -148,6 +148,10 @@ constexpr int kWalkMinRoomPx = 60;
 // Cap for the sequential-leg queue: a reply planning a two-leg journey sends
 // two; three leaves room for a correction. Beyond it the leg is dropped.
 constexpr int kWalkQueueMax = 3;
+// The pending gait's watchdog window: a trip whose gait has not landed within this
+// window is closed through stopWalk(). A cold decode is ~1.4 s, so this only fires
+// when the sheet never arrives.
+constexpr qint64 kWalkPendingTimeoutMs = 6000;
 
 // Fling physics. Releasing the drag is only a throw when the cursor was still
 // moving: below kFlingMinSpeedPxPerS the pet simply stays where it was let go,
@@ -485,6 +489,23 @@ Pet::Pet(const SpriteSheet& sheet, const ActionLibrary* library, qreal displaySc
     walkMoveTimer_->setTimerType(Qt::PreciseTimer);
     connect(walkMoveTimer_, &QTimer::timeout, this, &Pet::onWalkTick);
 
+    // The pending gait's watchdog. The old autonomous countdown used to police the
+    // decode window; with it gone, this single-shot timer closes a trip whose gait
+    // never lands -- stopWalk() reports the leg through the tool loop and clears
+    // the pending file, so isWalkBusy() cannot wedge permanently.
+    walkPendingTimer_ = new QTimer(this);
+    walkPendingTimer_->setSingleShot(true);
+    connect(walkPendingTimer_, &QTimer::timeout, this, [this] {
+        if (walkPendingFile_.isEmpty()) {
+            return;
+        }
+        qWarning().noquote() << QStringLiteral("行走动作未在 %1 ms 内就位，取消本次行程：%2")
+                                    .arg(kWalkPendingTimeoutMs).arg(walkPendingFile_);
+        stopWalk();
+        abandonQueuedWalks(
+            QStringLiteral("walk 未执行：步态解码超时，计划中的这段行程取消。"));
+    });
+
     resize(displaySize());
     if (sheet_.frameCount() > 1) {
         timer_->start(qMax(1, 1000 / qMax(1, sheet_.action().fps)));
@@ -597,6 +618,17 @@ conversation_->appendSystemNote(
         // A spoken command is attention, exactly like a typed one: the idle and
         // walk beats must not land on top of the answer.
         noteUserAttention();
+        // B-3: the user may have typed a message while the recognition was in
+        // flight -- when the result arrives, send() would silently return on a
+        // busy conversation and the spoken words would be lost with no bubble
+        // and no trace. Hand the text back through the status line instead of
+        // dropping it; the user can say it again once she has finished.
+        if (conversation_->isBusy()) {
+            if (chatBubble_) {
+                chatBubble_->showStatus(tr("她还在回话，这句没送到：") + text);
+            }
+            return;
+        }
         conversation_->send(text);
     });
     connect(voiceClient_, &VoiceClient::asrFailed, this, [this](const QString& reason) {
@@ -851,6 +883,7 @@ void Pet::bringPetToView()
         const int y = qBound(bounds.top(), here.y(), bounds.bottom());
         if (x != here.x() || y != here.y()) {
             move(x, y);
+            saveState();  // the recall moved her: persist it (saveState runs on every change)
         }
     }
     raise();
@@ -961,8 +994,8 @@ bool Pet::beginTrip(const QString& gait, const WalkProfile& profile, int stepX,
                     int stepY, int nominalPx, const QRect& bounds)
 {
     // The room is measured from where she stands, so a call that names more
-    // pixels than the desktop has simply ends at the edge -- the clamp the
-    // random draw has always applied. A wedge (less than one step of room) is
+    // pixels than the desktop has simply ends at the edge -- the clamp every
+    // trip entry applies. A wedge (less than one step of room) is
     // a refusal, not a reversal: whoever named the direction meant that side.
     // Vertical trips room off the work area's top and bottom the same way.
     const int room = qMax(0, stepX != 0 ? (stepX < 0 ? pos().x() - bounds.left()
@@ -996,13 +1029,16 @@ bool Pet::beginTrip(const QString& gait, const WalkProfile& profile, int stepX,
         // over a second, and translating during it would slide whatever is on screen with its
         // feet planted. applySheet() arms the trip the moment this exact sheet lands.
         walkPendingFile_ = gait;
+        // Arm the watchdog: from here the only exits are a successful landing
+        // (applySheet arms the trip and stops the clock), a decode failure
+        // (onSheetDecoded closes through stopWalk()), or this window expiring.
+        walkPendingTimer_->start(kWalkPendingTimeoutMs);
         // Looping for the stroll and the run: an override that hands the stage back after one
         // round would end a trip that outlives that round -- endOverride() stops the walk, so
         // the model's distance would silently truncate at ~one cycle (~3100 px for a run).
         // With the loop the stride gate's own cycle seam (settle + wind-up, 32 frames) turns
         // a longer trip into run-pause-run, the exact pattern the crab's long-trip trace
-        // verified. The autonomous dash still ends inside its first cycle, so nothing changes
-        // for the random draw.
+        // verified.
         playOverride(gait, profile.loops, override_policy::OverridePolicy::ambient());
     }
     return true;
@@ -1130,13 +1166,13 @@ void Pet::dispatchToolWalk(int dx, int dy, int px, bool run)
     }
 }
 
-void Pet::abandonQueuedWalks()
+void Pet::abandonQueuedWalks(const QString& reason)
 {
-    // The user grabbed or paused her: every leg still in the queue is dead,
-    // and each one owes the loop a report.
+    // Every leg still in the queue is dead, and each one owes the loop a report --
+    // the reason names who killed them: a grab, a pause, a stage takeover by
+    // another performance, a watchdog timeout.
     for (int i = 0; i < walkQueue_.size(); ++i) {
-        conversation_->appendSystemNote(
-            QStringLiteral("walk 未执行：用户接管了她（被抓起或暂停），计划中的这段行程取消。"), true);
+        conversation_->appendSystemNote(reason, true);
         conversation_->toolFinished();
     }
     walkQueue_.clear();
@@ -1165,6 +1201,11 @@ void Pet::flushParkedWalk()
 void Pet::armWalk(const WalkProfile& profile, const QString& file)
 {
     walking_ = true;
+    // The gait is on stage: the pending watchdog's window is closed by the landing
+    // itself, so its clock has nothing left to guard.
+    if (walkPendingTimer_) {
+        walkPendingTimer_->stop();
+    }
     // A trip is self-motion: the pet slides across a stationary cursor several times a second,
     // and the hover stream during it would be indistinguishable from a hand rubbing its head.
     // The Pat detector only gets to listen while the pet is parked.
@@ -1255,8 +1296,17 @@ void Pet::stopWalk()
         if (!edge.isEmpty()) {
             note += edge;
         }
-        conversation_->appendSystemNote(note, true);
-        conversation_->toolFinished();
+        // An aborted turn (the stop button) cleared busy_ while this trip was
+        // still in flight; the trip then ends after the abort, and the note would
+        // land in a turn nobody asked for. The position was still saved above --
+        // only the report is dropped. (Residual: a note may still reach a NEW
+        // turn if the user stops her and sends a fresh message before the trip
+        // ends; that path needs an abort signal into Pet and is recorded as a
+        // known gap.)
+        if (conversation_->isBusy()) {
+            conversation_->appendSystemNote(note, true);
+            conversation_->toolFinished();
+        }
     }
     // The trip is over, so the head is reachable again: hand the hover stream back to the
     // gesture classifier. Only when the pet is really parked -- a stopWalk() that happens
@@ -1267,6 +1317,11 @@ void Pet::stopWalk()
         setHoverTrackingEnabled(true);
     }
     walkPendingFile_.clear();
+    // The watchdog has nothing left to guard: the pending file it watched is gone
+    // (consumed by a successful arm, or closed by this very call).
+    if (walkPendingTimer_) {
+        walkPendingTimer_->stop();
+    }
     walkFile_.clear();
     mirrored_ = false;
     walkCarry_ = 0.0;
@@ -1413,6 +1468,18 @@ void Pet::onSheetDecoded(const QString& file, const SpriteSheet& sheet, bool ok,
     // The newest intent wins. A sheet that landed late is still worth keeping,
     // but it must not overwrite something the user asked for in the meantime.
     if (wantedFile_ != file) {
+        // The gait decoded, but a later request (a display round, a gesture
+        // reaction) owns the wanted slot now -- this leg never arms. Close it
+        // properly instead of silently dropping it: stopWalk() reports the leg
+        // through the tool loop and clears the pending file, and the legs queued
+        // behind it are voided with their own reports. Without this the report
+        // was fabricated later by an unrelated endOverride(), or never sent at
+        // all -- pendingTools_ would not drain and the tool loop stalled.
+        if (file == walkPendingFile_) {
+            stopWalk();
+            abandonQueuedWalks(
+                QStringLiteral("walk 未执行：行程被其它表演抢占，计划中的这段行程取消。"));
+        }
         return;
     }
     const Wanted mode = wantedMode_;
@@ -1538,9 +1605,13 @@ void Pet::applySheet(const SpriteSheet& sheet)
             }
         } else {
             // Something else took the stage before the gait landed (an idle bit, or
-            // the user picking an action). Drop the pending trip instead of letting
-            // it arm later against an unrelated sheet.
-            walkPendingFile_.clear();
+            // the user picking an action). The leg must still be reported instead of
+            // silently dropped: stopWalk() sends the tool-loop note and clears the
+            // pending file, and the legs queued behind it are voided with their own
+            // reports -- otherwise pendingTools_ never drains and the loop stalls.
+            stopWalk();
+            abandonQueuedWalks(
+                QStringLiteral("walk 未执行：行程被其它表演抢占，计划中的这段行程取消。"));
         }
     }
     timer_->setInterval(qMax(1, 1000 / qMax(1, sheet_.action().fps)));
@@ -1817,6 +1888,17 @@ void Pet::onWalkTick()
     if (!walking_ || !playing_ || dragging_ || flinging_) {
         return;
     }
+    // A popup opened mid-trip (the reply bubble, the head buttons, the tray menu)
+    // pauses the integration instead of ending the trip: the tail must not be
+    // dragged across the screen while the user reads. Refreshing the baseline
+    // here freezes the clock for the popup's duration, so the budget is spent
+    // only while she walks -- closing the popup resumes the same trip without a
+    // clamped burst.
+    if ((menu_ && menu_->isVisible()) || (headMenu_ && headMenu_->isVisible())
+        || (chatBubble_ && chatBubble_->isVisible())) {
+        walkLastMs_ = walkClock_.elapsed();
+        return;
+    }
     const qint64 nowMs = walkClock_.elapsed();
     qint64 dt = nowMs - walkLastMs_;
     // The baseline is refreshed on every tick, standing or stepping. That is the whole point of
@@ -1909,6 +1991,14 @@ void Pet::setPlaying(bool playing)
     if (!playing) {
         endOverride();
         abandonQueuedWalks();  // a paused pet finishes no planned journey
+        // The parked trip is void for the same reason: the user took over, and a
+        // journey planned while the bubble was up must not fire after the pause.
+        if (hasParkedWalk_) {
+            hasParkedWalk_ = false;
+            conversation_->appendSystemNote(
+                QStringLiteral("walk 未执行：用户接管了她（被抓起或暂停），停靠的这段行程取消。"), true);
+            conversation_->toolFinished();
+        }
     }
     playing_ = playing;
     if (playing_ && sheet_.frameCount() > 1) {
@@ -1916,9 +2006,9 @@ void Pet::setPlaying(bool playing)
     } else {
         timer_->stop();
     }
-    // The countdown lives on its own timer, so resuming has to re-arm it explicitly: pausing
-    // ended any trip through endOverride() -> stopWalk(), and without a fresh countdown the
-    // walker would stay off for the rest of the session.
+    // noteUserAttention() re-arms the idle beat for this fresh stretch of
+    // attention; pausing had already ended any trip through
+    // endOverride() -> stopWalk() on the way in.
     noteUserAttention();
     refreshChecks();
 }
@@ -1952,6 +2042,15 @@ void Pet::mousePressEvent(QMouseEvent* event)
         // it -- the user took over, the planned journey is void.
         stopWalk();
         abandonQueuedWalks();
+        // The parked trip is void too: she was grabbed while her reply bubble was
+        // up, so the journey parked behind that bubble is cancelled with its own
+        // report instead of firing when the bubble next hides.
+        if (hasParkedWalk_) {
+            hasParkedWalk_ = false;
+            conversation_->appendSystemNote(
+                QStringLiteral("walk 未执行：用户接管了她（被抓起或暂停），停靠的这段行程取消。"), true);
+            conversation_->toolFinished();
+        }
         // The classifier runs on its own monotonic clock, armed once for the life of the
         // window (see the constructor) so the hold deadline, the double-tap interval and the
         // 1.5 s rub window all share a zero that never jumps. Re-arming it here would look
@@ -2294,10 +2393,14 @@ void Pet::noteFlingBounce()
 
 void Pet::scheduleIdleBeat()
 {
-    // Shared busy truth plus this beat's one extra: a gait still decoding keeps
+    // Shared busy truth plus this beat's extras: a gait still decoding keeps
     // overrideFile_ empty, and an idle bit landing in that window would steal the
-    // stage, so the trip never arms (Pet.h, isBehaviourBusy()).
-    const bool busy = isBehaviourBusy() || !walkPendingFile_.isEmpty();
+    // stage, so the trip never arms (Pet.h, isBehaviourBusy()). wantedMode_ covers
+    // the same window for EVERY pending decode -- a display round or a gesture
+    // reaction decoding for ~1.4 s used to be stolen by an idle bit the same way
+    // (2026-12-12 defect review, F6).
+    const bool busy = isBehaviourBusy() || !walkPendingFile_.isEmpty()
+        || wantedMode_ != Wanted::None;
     // Two exclusions, neither logged (§12.9): the sheet already on stage, and anything that
     // recently failed to decode (§10.9). Both leave the pool, so the scheduler can neither
     // draw them nor serve a parked beat that named one.
@@ -2756,7 +2859,15 @@ void Pet::onBubbleMic()
         chatBubble_->showStatus(tr("语音识别端点不可用：模型地址需要是 DashScope 兼容地址（…/compatible-mode/v1）。"));
         return;
     }
-    player_->stop();  // never talk over the microphone
+    // Barge-in, two layers: the playing voice stops above, and a synthesis still
+    // in flight is aborted here -- otherwise ttsFinished() would fire mid-recording
+    // and player_->play() would broadcast her voice into the microphone. The lines
+    // waiting to be spoken are dropped with it: pressing the mic is an explicit
+    // "be quiet and listen".
+    player_->stop();
+    voiceClient_->abort();
+    awaitingTts_ = false;
+    speakQueue_.clear();
     if (!recorder_->start()) {
         chatBubble_->showStatus(tr("没有可用的麦克风"));
         return;
@@ -2793,6 +2904,13 @@ void Pet::cancelRecording()
 
 void Pet::sendRecorded(const QByteArray& wav)
 {
+    // Every recording ends through here -- the release branch in onBubbleMic() and
+    // the 30 s cap inside the recorder alike -- so the state is released on this one
+    // path: the cap path bypassed onBubbleMic's release branch, which used to leave
+    // recording_ and the bubble's "listening" state on and swallow the next mic
+    // click.
+    recording_ = false;
+    chatBubble_->setRecording(false);
     // Barge-in: the user spoke, so her voice yields. The synthesis in flight
     // is abandoned and everything waiting to be spoken is dropped -- without
     // this the ASR would hit a busy voice channel and the recording would be

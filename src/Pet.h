@@ -80,7 +80,9 @@ struct WalkProfile {
     // How far one trip reaches, as a fraction of the work area width. The pair belongs to
     // the row's speed tier: a stroll crosses the screen, a dash is a short burst. Carrying
     // it per row (instead of picking a group from the speed at the call site) is what keeps
-    // a run-tier row from silently inheriting the stroll distance.
+    // a run-tier row from silently inheriting the stroll distance. Since the autonomous
+    // walk was removed (2026-12-12) the pair is consumed by the --gait-metrics report
+    // only; a model-called trip's budget is the distance the model names.
     qreal tripMinFraction;
     qreal tripMaxFraction;
     // Whether the gait may keep the stage across a round seam while its trip is still open.
@@ -258,10 +260,12 @@ public:
     // signal handler, the queue and the parked slot so no path can drop a
     // report and leave the tool loop waiting for ever.
     void dispatchToolWalk(int dx, int dy, int px, bool run);
-    // Reports every queued leg as not executed and empties the queue -- the
-    // user grabbed or paused her, the planned journey is void and the loop
-    // must hear about each leg it is still waiting for.
-    void abandonQueuedWalks();
+    // Reports every queued leg as not executed and empties the queue -- the loop
+    // must hear about each leg it is still waiting for. The reason names who
+    // killed the legs: a grab, a pause, a stage takeover by another performance,
+    // or the pending gait's watchdog.
+    void abandonQueuedWalks(
+        const QString& reason = QStringLiteral("walk 未执行：用户接管了她（被抓起或暂停），计划中的这段行程取消。"));
 
     // True while a trip is armed or a chosen gait is still decoding for one. The
     // --walk-tool self-check waits on this to know when the window has stopped moving
@@ -617,6 +621,11 @@ private:
     // how often a frame changes.
     QTimer* walkMoveTimer_ = nullptr;
     QString walkPendingFile_;
+    // Watchdog for the window above: a gait that neither decodes nor fails within
+    // kWalkPendingTimeoutMs closes its trip through stopWalk(). The old autonomous
+    // countdown used to police this window; since it is gone, this single-shot
+    // timer owns it.
+    QTimer* walkPendingTimer_ = nullptr;
     // The gait the current walk was armed against. walkPendingFile_ is empty once
     // the walk is running, so it cannot answer "is the sheet on screen still the one
     // this walk belongs to?" -- without this, picking another action from the menu

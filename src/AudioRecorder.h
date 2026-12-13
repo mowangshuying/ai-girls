@@ -53,4 +53,8 @@ private:
   QIODevice *sink_ = nullptr; // the push-mode stream QAudioSource hands out
   QByteArray pcm_;
   QTimer *capTimer_ = nullptr;
+  // One-second liveness poll: a device that disappears mid-capture fires no
+  // signal in Qt6, but error() leaves NoError -- this delivers the captured
+  // audio early instead of waiting out the cap with a dead device.
+  QTimer *errorTimer_ = nullptr;
 };

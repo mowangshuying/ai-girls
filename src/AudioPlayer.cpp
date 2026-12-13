@@ -1,6 +1,8 @@
 #include "AudioPlayer.h"
 
+#include <QDateTime>
 #include <QDebug>
+#include <QTimer>
 
 namespace {
 
@@ -82,10 +84,18 @@ constexpr int kMaxQueuedClips = 4;
 AudioPlayer::AudioPlayer(QObject *parent)
     : QObject(parent)
 {
+    // Low-frequency liveness check: one tick per second while a clip is on
+    // stage (armed per clip in startClip, stopped in stop).
+    watchdog_ = new QTimer(this);
+    watchdog_->setInterval(1000);
+    connect(watchdog_, &QTimer::timeout, this, &AudioPlayer::checkPlaybackAlive);
 }
 
 AudioPlayer::~AudioPlayer()
 {
+    // The gate closes before the reset: the WOM_DONE the reset generates is
+    // filtered at the callback's first line, on the audio thread.
+    alive_.store(false, std::memory_order_release);
     stop();
 }
 
@@ -106,7 +116,10 @@ bool AudioPlayer::buildClip(const QByteArray &pcm, Clip *clip) const
 
 bool AudioPlayer::play(const QByteArray &pcm)
 {
-    if (pcm.isEmpty()) {
+    // s16 PCM is two bytes per sample: an odd-sized payload is a corrupted or
+    // wrongly-decoded stream, and convertToFallback's qBound asserts on it in
+    // debug builds (and reads one byte out of bounds in release).
+    if (pcm.isEmpty() || (pcm.size() % 2) != 0) {
         return false;
     }
     Clip clip;
@@ -164,11 +177,22 @@ bool AudioPlayer::startClip(const Clip &clip)
     qInfo().noquote() << QStringLiteral("语音播放：开始播 %1 字节（%2 Hz %3 声道 s16，队列还有 %4 段）")
                              .arg(data_.size()).arg(clip.format.nSamplesPerSec)
                              .arg(int(clip.format.nChannels)).arg(queue_.size());
+    // The watchdog deadline is the clip's own play-out time plus a grace period:
+    // a healthy driver always beats it, a dead one never reaches WOM_DONE.
+    deadlineMs_ = QDateTime::currentMSecsSinceEpoch()
+        + qint64(data_.size()) * 1000 / qint64(clip.format.nAvgBytesPerSec) + 2000;
+    watchdog_->start(1000);
     return true;
 }
 
 void AudioPlayer::onWaveDone(HWAVEOUT hwo)
 {
+    // The destructor closes this gate before resetting the device, so the
+    // WOM_DONE the reset generates is filtered right here; the alive_ comment
+    // on the member covers the race this guards (2026-12-12 review, C-2).
+    if (!alive_.load(std::memory_order_acquire)) {
+        return;
+    }
     // A stream that was reset in stop() can still deliver its WOM_DONE after
     // a new clip started on another handle; by handle it is recognised as
     // stale and ignored -- closing `wave_` here would cut the new clip off.
@@ -193,6 +217,7 @@ void AudioPlayer::onWaveDone(HWAVEOUT hwo)
 
 void AudioPlayer::stop()
 {
+    watchdog_->stop();
     queue_.clear();
     if (!wave_) {
         return;
@@ -202,4 +227,15 @@ void AudioPlayer::stop()
     waveOutClose(wave_);
     wave_ = nullptr;
     data_.clear();
+}
+
+void AudioPlayer::checkPlaybackAlive()
+{
+    if (!wave_ || QDateTime::currentMSecsSinceEpoch() <= deadlineMs_) {
+        return;
+    }
+    qWarning().noquote() << QStringLiteral("语音播放：设备无响应（超过 %1 ms 无完成回调），强制收尾")
+                                .arg(QDateTime::currentMSecsSinceEpoch() - deadlineMs_ + 2000);
+    stop();
+    emit finished();
 }

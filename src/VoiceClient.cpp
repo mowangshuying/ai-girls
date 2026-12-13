@@ -20,10 +20,18 @@ constexpr int kVoiceTimeoutMs = 45000;
 // {"message": ...}, and this is only ever reached on a failed request.
 QString errorText(const QByteArray &body)
 {
-    const QJsonDocument doc = QJsonDocument::fromJson(body);
-    const QString message = doc.object().value(QLatin1String("message")).toString();
+    const QJsonObject root = QJsonDocument::fromJson(body).object();
+    const QString message = root.value(QLatin1String("message")).toString();
     if (!message.isEmpty()) {
         return message;
+    }
+    // The compatible-mode family wraps the reason one level down:
+    // {"error":{"message": ...}} -- without this the user only ever sees
+    // the plain fallback and the server's own explanation is lost.
+    const QString wrapped = root.value(QLatin1String("error")).toObject()
+                                .value(QLatin1String("message")).toString();
+    if (!wrapped.isEmpty()) {
+        return wrapped;
     }
     return QStringLiteral("请求失败");
 }
@@ -86,7 +94,9 @@ void VoiceClient::asr(const QString &baseUrl, const QString &key, const QString 
         input.insert(QLatin1String("messages"), nativeMessages);
         QJsonObject parameters;
         parameters.insert(QLatin1String("format"), QLatin1String("wav"));
-        parameters.insert(QLatin1String("sample_rate"), QLatin1String("16000"));
+        // Numeric, like the TTS path below: the DashScope native API defines the
+        // field as an integer, and a string risks being rejected or ignored.
+        parameters.insert(QLatin1String("sample_rate"), 16000);
         body.insert(QLatin1String("input"), input);
         body.insert(QLatin1String("parameters"), parameters);
     } else {

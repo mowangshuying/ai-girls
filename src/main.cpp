@@ -4,13 +4,11 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QRandomGenerator>
-#include <QDate>
 #include <QDebug>
 #include <QDir>
 #include <QLockFile>
 #include <QFile>
 #include <QFileInfo>
-#include <QGuiApplication>
 #include <QIcon>
 #include <QPixmap>
 #include <QScreen>

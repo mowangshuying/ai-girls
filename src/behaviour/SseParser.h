@@ -218,6 +218,13 @@ inline Event parseFrame(const QByteArray &frame)
     ev.kind = Event::Kind::Done;
     return ev;
   }
+  if (payload.isEmpty())
+  {
+    // An empty data field dispatches no event (SSE spec): some gateways send bare
+    // "data:" lines as keep-alives. Treating them as protocol errors used to kill
+    // a whole reply mid-stream.
+    return ev; // Kind::None
+  }
 
   const QJsonDocument doc = QJsonDocument::fromJson(payload);
   if (!doc.isObject())

@@ -62,6 +62,18 @@ AudioRecorder::AudioRecorder(QObject *parent)
     capTimer_ = new QTimer(this);
     capTimer_->setSingleShot(true);
     connect(capTimer_, &QTimer::timeout, this, &AudioRecorder::onCapTimeout);
+    // B-4: a device that disappears mid-capture (USB mic unplug, driver reset)
+    // fires no readyRead and no signal in Qt6 -- the only trace is error()
+    // leaving NoError. A one-second poll delivers the captured audio early
+    // instead of waiting out the 30 s cap with a dead device (2026-12-12
+    // defect review).
+    errorTimer_ = new QTimer(this);
+    errorTimer_->setInterval(1000);
+    connect(errorTimer_, &QTimer::timeout, this, [this] {
+        if (source_ && source_->error() != QtAudio::Error::NoError) {
+            stop();  // captured() follows into sendRecorded(), on this same stack
+        }
+    });
 }
 
 bool AudioRecorder::start()
@@ -93,13 +105,19 @@ bool AudioRecorder::start()
     connect(sink_, &QIODevice::readyRead, this, [this, stream] {
         pcm_.append(stream->readAll());
     });
+    // A device that disappears mid-capture (USB mic unplug, driver reset) puts
+    // the QAudioSource into ErrorState and nothing else will fire -- deliver
+    // what was captured early instead of waiting out the cap with a dead
+    // device. stop() hands the captured PCM to sendRecorded() as usual.
     capTimer_->start(kCapSeconds * 1000);
+    errorTimer_->start();
     return true;
 }
 
 QByteArray AudioRecorder::closeDevice()
 {
     capTimer_->stop();
+    errorTimer_->stop();
     if (sink_) {
         sink_->close();
     }

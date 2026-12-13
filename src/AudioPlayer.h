@@ -1,8 +1,12 @@
 #pragma once
 
+#include <atomic>
+
 #include <QByteArray>
 #include <QObject>
 #include <QVector>
+
+class QTimer;
 
 // windows.h ships min/max macros that break std::min/qMin in every
 // translation unit that includes this header (Pet.cpp measured).
@@ -74,9 +78,23 @@ private:
   // case nothing is playing and the caller decides whether the next clip is worth
   // trying -- the queue must not stall on one rejection.
   bool startClip(const Clip &clip);
+  // Watchdog tick: force-closes a clip whose deadline has passed with no
+  // WOM_DONE (a dead device never completes its buffer), then reports the
+  // queue as drained so the voice path does not wait for ever.
+  void checkPlaybackAlive();
 
   QVector<Clip> queue_;   // clips waiting for the one on stage
   HWAVEOUT wave_ = nullptr;
   QByteArray data_;       // the clip on stage; must outlive its header
   WAVEHDR header_ = {};
+  // Watchdog for a device that dies mid-clip: winmm has no error callback, so
+  // a WOM_DONE that never arrives is otherwise indistinguishable from a slow
+  // driver -- without this the player wedged until the process restarted
+  // (2026-12-12 defect review, C-1).
+  QTimer* watchdog_ = nullptr;
+  qint64 deadlineMs_ = 0;
+  // onWaveDone()'s entry checks this gate: the destructor stores false BEFORE
+  // resetting the device, so a WOM_DONE racing the destructor is filtered
+  // before any member is touched (2026-12-12 defect review, C-2).
+  std::atomic<bool> alive_{true};
 };
