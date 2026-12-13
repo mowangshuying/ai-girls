@@ -21,10 +21,9 @@ RolePage::RolePage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
 
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(35, 35, 35, 35);
-    root->setSpacing(8);
+    root->setSpacing(12);
 
-    hintLabel_ = new FluLabel(this);
-    hintLabel_->setLabelStyle(FluLabelStyle::BodyStrongTextBlockStyle);
+    hintLabel_ = new FluLabel(FluLabelStyle::BodyStrongTextBlockStyle, this);
     hintLabel_->setObjectName(QStringLiteral("roleHint"));
     root->addWidget(hintLabel_);
 
@@ -47,12 +46,11 @@ RolePage::RolePage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
 
     row->addStretch();
     root->addLayout(row);
-    root->addSpacing(6);
+    root->addSpacing(24);
 
     // Section title for the two window-behavior toggles below, mirroring the
     // size hint above (same FluLabel style and sentence form).
-    sectionLabel_ = new FluLabel(this);
-    sectionLabel_->setLabelStyle(FluLabelStyle::BodyStrongTextBlockStyle);
+    sectionLabel_ = new FluLabel(FluLabelStyle::BodyStrongTextBlockStyle, this);
     sectionLabel_->setObjectName(QStringLiteral("roleSection"));
     root->addWidget(sectionLabel_);
 
@@ -62,9 +60,9 @@ RolePage::RolePage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
     // only mirrors the preference.
     clickThroughCheck_ = new FluCheckBox(tr("点击穿透"), this);
     root->addWidget(clickThroughCheck_);
+    root->addSpacing(24);
     // Section title for the always-on-top toggle (same FluLabel style).
-    topmostLabel_ = new FluLabel(this);
-    topmostLabel_->setLabelStyle(FluLabelStyle::BodyStrongTextBlockStyle);
+    topmostLabel_ = new FluLabel(FluLabelStyle::BodyStrongTextBlockStyle, this);
     topmostLabel_->setObjectName(QStringLiteral("roleSection"));
     root->addWidget(topmostLabel_);
 
