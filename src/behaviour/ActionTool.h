@@ -8,10 +8,10 @@
 //   {{display:动作名}}      perform one of the pet's own actions (one per reply)
 //   {{where}}        report where the pet sits on the desktop (no argument)
 //   {{walk:方向,像素[,步态]}}     walk a real distance (user request 2026-12-12):
-//                    the direction and pixels the call names; the optional
-//                    third token picks 走 (slow stroll, default) or 跑 (fast
-//                    row). Self-motion is §13.1-whitelisted -- moving her own
-//                    window.
+//                    the direction and pixels the call names -- 左/右/上/下 all
+//                    walk or run with the walking gaits (no floating, user
+//                    decision 2026-12-12). Self-motion is §13.1-whitelisted --
+//                    moving her own window.
 //
 // The protocol is deliberately NOT a tool loop (§13.3/§13.4): no schema, no
 // registry, no automatic follow-up request. Exactly three names are hard-coded
@@ -38,23 +38,26 @@ constexpr char kDisplayName[] = "display";
 constexpr char kWhereName[] = "where";
 constexpr char kWalkName[] = "walk";
 
-// The walk call's argument, validated. The pack's gaits only travel
-// horizontally, so the direction is -1 (left) or +1 (right); anything else --
-// 上/下 (no gait can climb), zero, negative or non-numeric distance, a missing
-// token -- does not resolve, exactly like an empty display argument.
+// The walk call's argument, validated. Every direction walks or runs with the
+// pack's Translate gaits (2026-12-12 user decision: no floating -- vertical
+// trips use the same tiers). Anything else -- diagonals (no single token names
+// one), zero, negative or non-numeric distance, a missing token -- does not
+// resolve, exactly like an empty display argument.
 struct WalkSpec {
-    int direction = 0;   // -1 left, +1 right
+    int dx = 0;          // -1 left, +1 right, 0 when moving vertically
+    int dy = 0;          // -1 up, +1 down, 0 when moving horizontally
     int distancePx = 0;
     bool run = false;    // the optional third token named the fast tier
 };
 
-// Grammar: "方向,像素[,步态]" -- 左/右 (English left/right accepted, any
-// casing), a separator (ASCII or full-width comma), then a positive integer,
-// then an optional speed tier: 跑/run arms the fast row, 走/walk (or no third
-// token at all) arms the slow stroll. Both tokens
+// Grammar: "direction,pixels[,gait]" -- 左/右/上/下 (English left/right/up/down
+// accepted, any casing), a separator (ASCII or full-width comma), then a
+// positive integer, then an optional speed tier: 跑/run arms the fast row,
+// 走/walk (or no third token at all) arms the slow stroll -- the tier works on
+// every direction. Both tokens
 // trimmed. Three tolerances a Chinese-trained model needs (all still
 // fail-closed: anything beyond them does not resolve):
-//   - a leading 向/朝/往 on the direction (向右, 朝左, 往右);
+//   - a leading 向/朝/往 on the direction (向右, 朝左, 往上);
 //   - full-width digits Ｕ+FF10..FF19 in the distance, normalised to ASCII;
 //   - a trailing px / 像素 unit on the distance (150px, 150像素).
 // `out` may be null when only the verdict is needed.
@@ -117,14 +120,21 @@ inline bool walkSpec(const QString &argument, WalkSpec *out)
         distToken.chop(2);
         distToken = distToken.trimmed();
     }
-    // \u5DE6 = left, \u53F3 = right: numeric code points, so this header stays
-    // ASCII and compares the same characters under any source charset.
+    // \u5DE6 左 / \u53F3 右 / \u4E0A 上 / \u4E0B 下: numeric code points, so this
+    // header stays ASCII and compares the same characters under any source
+    // charset. Up is -y because screen y grows downward.
     if (dirToken.compare(QStringLiteral("\u5DE6")) == 0
         || dirToken.compare(QLatin1String("left"), Qt::CaseInsensitive) == 0) {
-        spec.direction = -1;
+        spec.dx = -1;
     } else if (dirToken.compare(QStringLiteral("\u53F3")) == 0
         || dirToken.compare(QLatin1String("right"), Qt::CaseInsensitive) == 0) {
-        spec.direction = 1;
+        spec.dx = 1;
+    } else if (dirToken.compare(QStringLiteral("\u4E0A")) == 0
+        || dirToken.compare(QLatin1String("up"), Qt::CaseInsensitive) == 0) {
+        spec.dy = -1;
+    } else if (dirToken.compare(QStringLiteral("\u4E0B")) == 0
+        || dirToken.compare(QLatin1String("down"), Qt::CaseInsensitive) == 0) {
+        spec.dy = 1;
     } else {
         return false;
     }

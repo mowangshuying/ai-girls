@@ -46,7 +46,13 @@ void setClickThrough(bool value);
 // with QJsonValue::fromVariant(), which has no QPoint case and would write a null member.
 // A missing or unparsable entry yields a null QPoint, the same "never saved" signal the
 // caller already branches on.
-QPoint windowPos();
+// The last resting spot, written by saveState and read back at launch. False when
+// nothing usable is stored. The value comes out through a pointer on purpose:
+// (0,0) is a legal spot -- the top-left of the primary screen, and the usual origin
+// of a joined multi-monitor set -- so the QPoint could not also mean "never saved".
+// Reading QPoint::isNull() for that made a pet parked there jump back to the
+// bottom-right corner on the next launch.
+bool windowPos(QPoint* pos);
 void setWindowPos(const QPoint& pos);
 
 // UI language ("zh-CN" / "en-US"). Independent of FluentUI's own language key, which the
@@ -88,6 +94,30 @@ void setAffinityEnabled(bool value);
 int affinitySettledDay(int fallback);
 int affinityTouchDay(int fallback);
 void setAffinityDays(int settledDay, int touchDay);
+
+// Voice conversation (2026-12-12). Same gates as the text chat: the endpoints are
+// the user's own connection, a blank model name reads as "feature off", and the
+// microphone is only ever opened while the user is holding the bubble's mic
+// control. The speak-back toggle is persisted so a restart keeps the choice.
+// The recognition (listening) model id; blank uses the built-in default. The
+// voice pipeline shares the unified 模型 connection (modelUrl + model.key) --
+// there is no separate voice URL/key any more (2026-12-12 user decision).
+QString voiceName(const QString& fallback);
+void setVoiceName(const QString& name);
+
+// Caps the characters a settled reply may hand to speech synthesis (the TTS
+// endpoint itself allows 600 per request).
+int voiceContextLen(int fallback);
+void setVoiceContextLen(int value);
+
+QString voiceTtsModel(const QString& fallback);
+void setVoiceTtsModel(const QString& name);
+
+QString voiceTtsVoice(const QString& fallback);
+void setVoiceTtsVoice(const QString& voice);
+
+bool voiceSpeak(bool fallback);
+void setVoiceSpeak(bool value);
 
 // The API key deliberately does NOT go into config.json: it gets its own file,
 // config/model.key beside it (AGENTS.md: token/key 保持独立存储). The value is never

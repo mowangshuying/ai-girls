@@ -29,8 +29,7 @@ QString resultBody(const QString &toolName, const QString &resultText)
         return resultText;
     }
     return toolName.compare(QLatin1String("walk"), Qt::CaseInsensitive) == 0
-               ? ToolCallChip::tr("结果：已沿指定方向走动这段距离，停在新位置后回到基础动作。"
-                                  "距离超过可用空间时停在屏幕边缘。")
+               ? ToolCallChip::tr("结果：已沿指定方向走动这段距离，停在新位置后回到基础动作；走完后她的实际位置会自动报告。距离超过可用空间时停在屏幕边缘。")
                : ToolCallChip::tr("结果：动作已在桌面当场表演一轮，结束后自动回到基础动作。");
 }
 

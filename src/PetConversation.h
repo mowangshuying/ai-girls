@@ -53,7 +53,17 @@ public:
   // the note rides along with the NEXT request, no second request is fired and
   // no turn continues automatically. Views skip the role; the budget trim
   // treats the note like any other turn, so a stale position ages out.
-  void appendSystemNote(const QString &text);
+  // `quiet` keeps the note for the model only: the 会话 page's chip fold
+  // pairing stays reserved for where's position note (a single parked slot),
+  // so display/walk result notes ride into history without touching it.
+  void appendSystemNote(const QString &text, bool quiet = false);
+
+  // Async tool completion (user report 2026-12-12: the next command must not
+  // arrive while she is still moving). display and walk report here when they
+  // actually finish -- a performance or a trip takes seconds -- and only when
+  // every tool of the round has reported does the turn continue. A refused
+  // call reports immediately.
+  void toolFinished();
 
 public slots:
   // Sends one turn. Silently drops an empty text or a send while a reply is in
@@ -86,12 +96,13 @@ signals:
   void positionRequested();
   // The model asked -- through the fixed `{{walk:方向,像素[,步态]}}` block --
   // to walk a real distance across the desktop (user request 2026-12-12). The
-  // triple is already validated by the parser: direction is -1 left / +1
-  // right, distancePx is positive, run selects the fast tier (false = the
-  // slow stroll, the default when the call names no gait). Self-motion is the
-  // §13.1 whitelist -- moving her own window. No result channel: the walk
-  // itself is the visible answer.
-  void walkRequested(int direction, int distancePx, bool run);
+  // tuple is already validated by the parser: (dx, dy) is a unit direction
+  // (-1/0/+1 on exactly one axis; up is -y because screen y grows downward),
+  // distancePx is positive, run selects the fast tier for every direction
+  // (no floating: vertical trips walk or run, 2026-12-12). Self-motion
+  // is the §13.1 whitelist -- moving her own window. No result channel: the
+  // walk itself is the visible answer.
+  void walkRequested(int dx, int dy, int distancePx, bool run);
   // Emitted by appendSystemNote: the text a tool produced this turn (currently
   // only where's position note). The 会话 page parks it and shows it in
   // the call chip's fold once the turn settles -- without this the user would
@@ -101,6 +112,11 @@ signals:
   // Views finalise whatever they have on screen; the text that belongs in history
   // was already committed here.
   void replySettled();
+  // The settled assistant text, for the voice path (2026-12-12): the same
+  // words commitAssistant stored -- the full reply, or the partial words of a
+  // stopped one. Emitted after the history write, before replySettled; empty
+  // never arrives. Pet speaks this aloud when the speaker control is on.
+  void replyTextSettled(const QString &text);
   // One request at a time was violated, or the endpoint is not configured: the
   // view should hand the draft back to its composer.
   void sendRejected(const QString &text);
@@ -118,12 +134,37 @@ private:
   QString personaText() const;
   // One parse per finished reply, on the full text only. display calls forward
   // to displayRequested; where calls forward to positionRequested; walk calls
-  // forward to walkRequested.
-  void emitToolCalls(const QString &reply);
+  // forward to walkRequested. Arms pendingTools_ with the async count BEFORE it
+  // emits anything: a refusal reports from inside its own signal, and a report
+  // that finds an empty ledger is dropped by toolFinished(), which used to leave
+  // the count stuck above zero for the rest of the process -- send() is gated on
+  // busy_ and abort() was gated on awaiting_, so one refused call silenced the
+  // pet permanently. `anyCall` says whether the reply carried any call at all,
+  // which is the loop's continue signal.
+  void dispatchToolCalls(const QString &reply, bool *anyCall);
+  // One step of the loop: cap check, then the follow-up request.
+  void continueTurn();
+  // The lite-harness-style tool loop (user decision 2026-12-12, amends
+  // §13.2-D): a reply that called any tool is followed by one more request
+  // carrying the results (every tool appends a system note), and the turn
+  // ends when a reply carries NO call -- or at kMaxToolRounds, whichever
+  // comes first. The counter resets on every user send; abort ends the chain.
+  void sendContinuation();
+  // The request body shared by send() and sendContinuation(): persona plus
+  // the budget-trimmed history.
+  QByteArray buildRequestBody() const;
 
   QVector<chathistory::Msg> history_;
   ChatClient *client_ = nullptr;
   bool busy_ = false;
+  // Continuation rounds used by the current user turn (see sendContinuation).
+  int toolRounds_ = 0;
+  // Async tools of the current round still running; the turn continues at 0.
+  int pendingTools_ = 0;
+  // True while a round's calls are being handed out. A refusal reports from
+  // inside its own signal, and continueTurn() must not fire halfway through the
+  // loop: the view has not settled the reply it belongs to yet.
+  bool dispatchingTools_ = false;
   QStringList displayActions_;
   // True between replyStarted and the terminal outcome. Guards every client
   // signal: a late delta or a stray terminal from a turn that was already

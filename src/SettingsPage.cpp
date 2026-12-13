@@ -172,7 +172,7 @@ SettingsPage::SettingsPage(QWidget* parent /*= nullptr*/) : QWidget(parent)
     connect(nameButton, &QPushButton::clicked, this, [this]() {
         // Seeded with the same fallback the chat request uses, so the dialog shows
         // what would actually go on the wire when nothing was stored.
-        ModelEditDialog dlg(ModelEditDialog::Field::Name, tr("修改模型名称"),
+        ModelEditDialog dlg(ModelEditDialog::Field::Name, tr("修改文本模型"),
                             tr("OpenAI 兼容接口的模型 ID，随每次请求发送。"),
                             appConfig::modelName(QStringLiteral("gpt-4o-mini")), 0, window());
         if (dlg.exec() == QDialog::Accepted) {
@@ -193,6 +193,49 @@ SettingsPage::SettingsPage(QWidget* parent /*= nullptr*/) : QWidget(parent)
     });
 
     updateModelValues();
+
+    // ---- voice model access (2026-12-12) ----
+    // The speech pipeline's voice-specific fields; the connection itself (URL +
+    // key) is the unified 模型 section above -- ASR (listening) posts there and
+    // TTS (speaking) derives its native path from it. The same display-then-edit
+    // shape keeps every mutation behind an explicit 确定.
+    voiceSectionLabel_ = new FluLabel(FluLabelStyle::BodyStrongTextBlockStyle, this);
+    layout->addWidget(voiceSectionLabel_);
+
+    auto* voiceNameButton = addModelRow(FluAwesomeType::Tag, voiceNameCard_, voiceNameValueLabel_);
+    connect(voiceNameButton, &QPushButton::clicked, this, [this]() {
+        ModelEditDialog dlg(ModelEditDialog::Field::Name, tr("修改语音识别模型"),
+                            tr("听你说话用的模型 ID；留空用内置默认。"),
+                            appConfig::voiceName(QString()), 0, window());
+        if (dlg.exec() == QDialog::Accepted) {
+            appConfig::setVoiceName(dlg.textValue());
+            updateVoiceValues();
+        }
+    });
+
+    auto* voiceTtsModelButton = addModelRow(FluAwesomeType::Tag, voiceTtsModelCard_, voiceTtsModelValueLabel_);
+    connect(voiceTtsModelButton, &QPushButton::clicked, this, [this]() {
+        ModelEditDialog dlg(ModelEditDialog::Field::Name, tr("修改语音合成模型"),
+                            tr("她开口说话用的模型 ID；留空用内置默认。"),
+                            appConfig::voiceTtsModel(QString()), 0, window());
+        if (dlg.exec() == QDialog::Accepted) {
+            appConfig::setVoiceTtsModel(dlg.textValue());
+            updateVoiceValues();
+        }
+    });
+
+    auto* voiceContextButton = addModelRow(FluAwesomeType::Calculator, voiceContextCard_, voiceContextValueLabel_);
+    connect(voiceContextButton, &QPushButton::clicked, this, [this]() {
+        ModelEditDialog dlg(ModelEditDialog::Field::Context, tr("修改语音上下文长度"),
+                            tr("朗读送合成前的最大字符数（语音服务单次上限 600）。"), QString(),
+                            appConfig::voiceContextLen(600), window());
+        if (dlg.exec() == QDialog::Accepted) {
+            appConfig::setVoiceContextLen(dlg.intValue());
+            updateVoiceValues();
+        }
+    });
+
+    updateVoiceValues();
 
     layout->addSpacing(24);
 
@@ -265,6 +308,31 @@ void SettingsPage::updateModelValues()
     modelContextValueLabel_->setText(QString::number(appConfig::modelContextLen(8192)));
 }
 
+void SettingsPage::updateVoiceValues()
+{
+    // Same empty-fallback convention as the text model row.
+    if (appConfig::voiceName(QString()).isEmpty()) {
+        voiceNameValueLabel_->setText(tr("跟随内置默认"));
+        voiceNameValueLabel_->setToolTip(QString());
+    } else {
+        const QFontMetrics metrics(voiceNameValueLabel_->font());
+        voiceNameValueLabel_->setText(metrics.elidedText(appConfig::voiceName(QString()), Qt::ElideRight, voiceNameValueLabel_->minimumWidth()));
+        voiceNameValueLabel_->setToolTip(appConfig::voiceName(QString()));
+    }
+
+    // Same empty-fallback convention: blank means the built-in qwen3-tts-flash.
+    if (appConfig::voiceTtsModel(QString()).isEmpty()) {
+        voiceTtsModelValueLabel_->setText(tr("跟随内置默认"));
+        voiceTtsModelValueLabel_->setToolTip(QString());
+    } else {
+        const QFontMetrics metrics(voiceTtsModelValueLabel_->font());
+        voiceTtsModelValueLabel_->setText(metrics.elidedText(appConfig::voiceTtsModel(QString()), Qt::ElideRight, voiceTtsModelValueLabel_->minimumWidth()));
+        voiceTtsModelValueLabel_->setToolTip(appConfig::voiceTtsModel(QString()));
+    }
+
+    voiceContextValueLabel_->setText(QString::number(appConfig::voiceContextLen(600)));
+}
+
 void SettingsPage::retranslateUi()
 {
     themeSectionLabel_->setText(tr("外观"));
@@ -276,13 +344,18 @@ void SettingsPage::retranslateUi()
     themeBox_->getComboBox()->setItemText(2, tr("暗色"));
     languageSectionLabel_->setText(tr("语言"));
     languageBox_->setTitleInfo(tr("界面语言"), tr("选择界面显示的语言。"));
-    modelSectionLabel_->setText(tr("模型"));
+    modelSectionLabel_->setText(tr("文本模型"));
     modelUrlCard_->setTitleInfo(tr("模型服务地址"), tr("兼容 OpenAI 格式的接口基地址，留空表示不连接。"));
     modelKeyCard_->setTitleInfo(tr("API 密钥"), tr("只保存在本地 model.key 文件中，不写入主配置也不写日志。"));
-    modelNameCard_->setTitleInfo(tr("模型名称"), tr("OpenAI 兼容接口的模型 ID，随每次请求发送。"));
+    modelNameCard_->setTitleInfo(tr("文本模型"), tr("OpenAI 兼容接口的模型 ID，随每次请求发送。"));
     modelContextCard_->setTitleInfo(tr("上下文长度"), tr("对话时携带的历史上下文 token 上限。"));
+    voiceSectionLabel_->setText(tr("语音模型"));
+    voiceNameCard_->setTitleInfo(tr("语音识别模型"), tr("听你说话用的模型 ID；留空用内置默认。"));
+    voiceTtsModelCard_->setTitleInfo(tr("语音合成模型"), tr("她开口说话用的模型 ID；留空用内置默认。"));
+    voiceContextCard_->setTitleInfo(tr("上下文长度"), tr("朗读送合成前的最大字符数（语音服务单次上限 600）。"));
     // "未设置" is translated, so the value labels ride the retranslation pass too.
     updateModelValues();
+    updateVoiceValues();
     aboutSectionLabel_->setText(tr("关于"));
     versionBox_->getTitleLabel()->setText(tr("ai娘 桌面宠物"));
     versionBox_->getInfoLabel()->setText(tr("素材与组件版权归各自所有者，详见仓库 ATTRIBUTION.md。"));

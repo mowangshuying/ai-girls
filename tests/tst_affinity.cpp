@@ -13,7 +13,9 @@
 // - the range: a long streak of gifts stops at 100, a long streak of throws stops at 0;
 // - the daily ledger: a missed day costs one point, a day with an interaction costs none,
 //   many missed days are settled in one pass, settling twice changes nothing, the first
-//   call ever makes up for nothing, and a clock that runs backwards unsettles nothing;
+//   call ever makes up for nothing, a clock that runs backwards unsettles nothing, and a
+//   clock that runs far FORWARDS costs the bound rather than the whole gap -- no burst in
+//   either direction;
 // - the hot switch: off freezes score AND bookkeeping, on restores the score without
 //   replaying the days spent off;
 // - the tilt: which group gains at which score, that the two mood groups never both gain,
@@ -156,6 +158,30 @@ void testTheDailyLedger()
     State low = planted;
     low.score = 1;
     CHECK_EQ(affinity::settle(low, kToday + 40).score, affinity::kMin);
+
+    // A gap up to the cap is honest decay: nothing legal is forgiven.
+    CHECK_EQ(affinity::settle(planted, kToday + affinity::kMaxSettleDays).score,
+             affinity::kInitial - affinity::kMaxSettleDays);
+
+    // Past the cap a gap is treated as a wrong clock, not as forty missed days: the
+    // score stops at the bound and the ledger still lands on yesterday, so ordinary
+    // decay resumes the next day instead of the relationship being erased in one call.
+    const State months = affinity::settle(planted, kToday + 40);
+    CHECK_EQ(months.score, affinity::kInitial - affinity::kMaxSettleDays);
+    CHECK_EQ(months.settledDay, kToday + 39);
+    // The forgiven days are forgiven once: the ledger still lands on yesterday, so
+    // decay resumes on the FOLLOWING day and never comes back to collect the gap.
+    CHECK_EQ(affinity::settle(months, kToday + 40).score, months.score);
+    CHECK_EQ(affinity::settle(months, kToday + 41).score, months.score - 1);
+
+    // The same case at Julian-day magnitude: a day pair written by an older build or
+    // edited by hand reads back as some small integer, and an uncapped pass over the
+    // two million days since would empty the score (and spin that long on every call).
+    State broken;
+    broken.settledDay = 0;
+    const State healed = affinity::settle(broken, kToday);
+    CHECK_EQ(healed.score, affinity::kInitial - affinity::kMaxSettleDays);
+    CHECK_EQ(healed.settledDay, kToday - 1);
 
     // A clock that went backwards unsettles nothing and does not move the ledger back.
     const State back = affinity::settle(planted, kToday - 5);

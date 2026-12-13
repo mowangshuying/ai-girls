@@ -1,6 +1,8 @@
 #include <QApplication>
 #include <QCommandLineOption>
 #include <QCommandLineParser>
+#include <QElapsedTimer>
+#include <QEventLoop>
 #include <QRandomGenerator>
 #include <QDate>
 #include <QDebug>
@@ -22,6 +24,7 @@
 #include "ActionLibrary.h"
 #include "AppConfig.h"
 #include "behaviour/ActionSemantics.h"
+#include "behaviour/ActionTool.h"
 #include "behaviour/Affinity.h"
 #include "behaviour/IdleSchedule.h"
 #include "Behavior.h"
@@ -375,10 +378,16 @@ int main(int argc, char** argv)
     const QCommandLineOption chatBubbleOption(QStringLiteral("chat-bubble"),
                                              QStringLiteral("只把头顶对话气泡渲染成图片后退出（校验气泡外形与指针；文字用内置样例，不发请求）。"),
                                              QStringLiteral("png"));
+    const QCommandLineOption walkToolOption(QStringLiteral("walk-tool"),
+                                            QStringLiteral("走动自检：真实窗口里按 walk 工具的调用语义走一段后退出，值为调用参数原文"
+                                                          "（语法 方向,像素[,步态]，方向 左/右/上/下，如 右,150 或 左,300,跑 或 上,120）"
+                                                          "——与模型回复同一解析器、同一分发槽。--out 报告起点/终点/位移，"
+                                                          "实走与余差见日志「行走结束」。"),
+                                            QStringLiteral("spec"));
 
     parser.addOptions({packOption, actionOption, scaleOption, decodeOption, resOption, listOption, dumpOption, outOption,
                        menuShotOption, menuTreeOption, menuRowsOption, verifyOption, gaitOption, trayIconOption,
-                       headMenuOption, chatBubbleOption,
+                       headMenuOption, chatBubbleOption, walkToolOption,
                         traceOption, affinityOption, seedOption});
     parser.process(app);
 
@@ -607,7 +616,13 @@ int main(int argc, char** argv)
     const int dumpFrame = parser.value(dumpOption).toInt();
     if (dumpFrame >= 0) {
         const int index = std::clamp(dumpFrame, 0, sheet.frameCount() - 1);
-        QString outPath = parser.value(outOption);
+        // The image and the report must not share a path: emitReport() opens Append,
+        // and a line of text written after a PNG's IEND chunk is precisely what the
+        // pixel tools --dump-frame exists to feed cannot tolerate. When --out named
+        // the image (the documented form, and what scripts/make_icon.ps1 passes), the
+        // report goes beside it instead of inside it.
+        const QString imagePath = parser.value(outOption);
+        QString outPath = imagePath;
         if (outPath.isEmpty()) {
             outPath = QStringLiteral("frame-%1.png").arg(index);
         }
@@ -618,6 +633,8 @@ int main(int argc, char** argv)
             qWarning().noquote() << QStringLiteral("导出帧图片失败：%1").arg(outPath);
             return 4;
         }
+        const QString reportPath = imagePath == outPath
+            ? outPath + QStringLiteral(".txt") : imagePath;
         emitReport(QStringLiteral("已导出 %1：%2 %3x%4，源矩形 %5")
                        .arg(QString::number(index), outPath)
                        .arg(image.width())
@@ -627,7 +644,7 @@ int main(int argc, char** argv)
                                 .arg(sheet.frameRect(index).y())
                                 .arg(sheet.frameRect(index).width())
                                 .arg(sheet.frameRect(index).height())),
-                   parser.value(outOption));
+                   reportPath);
         return 0;
     }
 
@@ -716,6 +733,57 @@ int main(int argc, char** argv)
         }
         emitReport(QStringLiteral("已导出对话气泡：%1").arg(shotPath), parser.value(outOption));
         return 0;
+    }
+
+    // Walk self-check: the walk tool's own grammar (walkSpec -- the exact parser the
+    // model's reply goes through) feeds the exact entry the model path dispatches to,
+    // on a real window, and the run reports where the window started and stopped.
+    // Displacement accuracy is measured on the window origin -- the sprite sits at a
+    // fixed offset inside it, so origin delta equals sprite delta. Unlike the other
+    // self-checks this one needs the screen and the work area (clamping is part of
+    // what is being verified), so offscreen tells nothing here.
+    if (parser.isSet(walkToolOption)) {
+        const QString specText = parser.value(walkToolOption);
+        action_tool::WalkSpec spec;
+        if (!action_tool::walkSpec(specText, &spec)) {
+            emitReport(QStringLiteral("walk-tool 参数无法解析：%1（语法 方向,像素[,步态]，如 右,150 或 左,300,跑）")
+                           .arg(specText),
+                       parser.value(outOption));
+            return 2;
+        }
+        const int startX = window.x();
+        const int startY = window.y();
+        window.walkToolRequested(spec.dx, spec.dy, spec.distancePx, spec.run);
+        if (!window.isWalkBusy()) {
+            // The slot logs the specific reason (占用 / 没有空间 / 没有可用的悬浮步态); the
+            // report only carries the verdict, so one channel stays factual.
+            emitReport(QStringLiteral("walk-tool 未成行：%1（原因见日志）").arg(specText),
+                       parser.value(outOption));
+            return 4;
+        }
+        // Pend -> decode (~1.4 s cold) -> arm -> integrate -> stop. 60 s is far above
+        // the longest honest trip (the pending window itself gives up at 6 s), and a
+        // budget this large means the process wedged somewhere else entirely.
+        QElapsedTimer wait;
+        wait.start();
+        while (window.isWalkBusy() && !wait.hasExpired(60000)) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+        }
+        const QString dirWord = spec.dy < 0 ? QStringLiteral("上")
+                                : spec.dy > 0 ? QStringLiteral("下")
+                                : spec.dx < 0 ? QStringLiteral("左")
+                                              : QStringLiteral("右");
+        const int endX = window.x();
+        const int endY = window.y();
+        emitReport(QStringLiteral("walk-tool 请求 %1（方向 %2，%3 px，%4）；起点 (%5,%6)，终点 (%7,%8)，位移 (%9,%10) px，用时 %11 ms")
+                       .arg(specText, dirWord)
+                       .arg(spec.distancePx)
+                       .arg(spec.run && spec.dy == 0 ? QStringLiteral("跑") : QStringLiteral("走"))
+                       .arg(startX).arg(startY).arg(endX).arg(endY)
+                       .arg(endX - startX).arg(endY - startY)
+                       .arg(wait.elapsed()),
+                   parser.value(outOption));
+        return wait.hasExpired(60000) ? 5 : 0;
     }
 
     return app.exec();

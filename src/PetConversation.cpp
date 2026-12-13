@@ -19,6 +19,11 @@ const char kSystemPersona[] =
 // a reply that keeps trickling in is never cut off -- only a silent server is.
 constexpr int kRequestTimeoutMs = 60000;
 
+// Tool-loop ceiling per user turn (user decision 2026-12-12: lite-harness
+// loop, cap 200). The loop ends on its own when a reply carries no call;
+// the cap only catches a model that never stops calling.
+constexpr int kMaxToolRounds = 200;
+
 QString userRole() { return QStringLiteral("user"); }
 QString assistantRole() { return QStringLiteral("assistant"); }
 
@@ -51,10 +56,30 @@ PetConversation::PetConversation(QObject *parent) : QObject(parent)
       emit statusNotice(tr("模型没有返回内容。"));
     } else {
       commitAssistant(fullText);
+      emit replyTextSettled(fullText);
     }
-    emitToolCalls(fullText);
-    setBusy(false);
+    bool anyCall = false;
+    dispatchToolCalls(fullText, &anyCall);  // arms pendingTools_ before it emits
     emit replySettled();
+    // The tool loop (user decision 2026-12-12, §13.2-D amended). The turn
+    // ends when a reply carries no call -- that is the stop condition -- or
+    // at the cap. busy_ stays true across the whole chain; the stop control
+    // aborts it. display/walk are ASYNC: they report through toolFinished()
+    // when they actually finish, and only then does the turn continue -- the
+    // model never plans the next step against a trip still in flight.
+    if (!anyCall || fullText.isEmpty()) {
+      toolRounds_ = 0;
+      pendingTools_ = 0;
+      setBusy(false);
+      return;
+    }
+    // A round whose calls were all refused has already reported every one of
+    // them from inside its own signal, so the ledger can be back at zero before
+    // this handler regains the stack; anything still counted is a performance or
+    // a trip actually running on stage.
+    if (pendingTools_ <= 0) {
+      continueTurn();  // where-only rounds land here too: their note is already in the history
+    }
   });
 
   connect(client_, &ChatClient::replyFailed, this, [this](const QString &reason) {
@@ -66,7 +91,15 @@ PetConversation::PetConversation(QObject *parent) : QObject(parent)
     // pet managed to say before the failure (user decision): a half-spoken
     // sentence is remembered rather than erased.
     commitAssistant(client_->partialText());
-    emitToolCalls(client_->partialText());
+    if (!client_->partialText().isEmpty()) {
+      emit replyTextSettled(client_->partialText());
+    }
+    // Deliberately no dispatchToolCalls() here: a round that fell over executes
+    // no tool. The half-written block stays in the history as what it is -- words
+    // she never got to act on -- and the loop ends instead of continuing on a
+    // result nobody produced.
+    toolRounds_ = 0;
+    pendingTools_ = 0;
     setBusy(false);
     emit replySettled();
     emit statusNotice(tr("发送失败：%1").arg(reason));
@@ -94,7 +127,20 @@ void PetConversation::send(const QString &text)
 
   history_.append({userRole(), text});
   emit userTurn(text);
+  toolRounds_ = 0;
+  pendingTools_ = 0;
 
+  const QByteArray body = buildRequestBody();
+  setBusy(true);
+  awaiting_ = true;
+  // replyStarted comes after busy so a view that flips its composer into stop
+  // mode is already ready when the assistant bubble appears.
+  emit replyStarted();
+  client_->send(baseUrl, appConfig::modelKey(), body, kRequestTimeoutMs);
+}
+
+QByteArray PetConversation::buildRequestBody() const
+{
   chathistory::Msg persona;
   persona.role = QStringLiteral("system");
   persona.text = personaText();
@@ -106,33 +152,56 @@ void PetConversation::send(const QString &text)
                                               chathistory::estimateTokens(persona.text),
                                               appConfig::modelContextLen(8192)));
 
-  const QByteArray body = chathistory::buildChatBody(appConfig::modelName(QStringLiteral("gpt-4o-mini")),
-                                                    withSystem);
+  return chathistory::buildChatBody(appConfig::modelName(QStringLiteral("gpt-4o-mini")),
+                                    withSystem);
+}
 
-  setBusy(true);
+void PetConversation::sendContinuation()
+{
+  // No user turn is added: the history already holds the assistant reply with
+  // its {{where}} block and the system note the where handler appended, so the
+  // model sees what it asked and what it got. busy_ is still true from the
+  // turn that opened this chain.
   awaiting_ = true;
-  // replyStarted comes after busy so a view that flips its composer into stop
-  // mode is already ready when the assistant bubble appears.
   emit replyStarted();
-  client_->send(baseUrl, appConfig::modelKey(), body, kRequestTimeoutMs);
+  client_->send(appConfig::modelUrl(QString()), appConfig::modelKey(),
+                buildRequestBody(), kRequestTimeoutMs);
 }
 
 void PetConversation::abort()
 {
-  if (!awaiting_) {
+  // The stop covers the whole chain, not just the bytes on the wire. Between one
+  // round settling and the next starting, awaiting_ is false while busy_ is still
+  // true -- she is mid-performance or mid-trip -- and the old !awaiting_ guard
+  // made the stop button a no-op exactly there, so the chain kept talking after
+  // the user asked her to stop.
+  if (!busy_ && !awaiting_) {
     return; // nothing in flight: a stop must not fabricate a turn
   }
+  const bool midStream = awaiting_;
   awaiting_ = false;
-
+  toolRounds_ = 0;
+  pendingTools_ = 0;
   // abort() detaches the reply, so no terminal signal arrives. partialText() is
   // preserved across the call, which is what makes the half-spoken reply
   // committable here.
   const QString spoken = client_->partialText();
   client_->abort();
-  commitAssistant(spoken);
-  emitToolCalls(spoken);
-  setBusy(false);
-  emit replySettled();
+  if (midStream) {
+    commitAssistant(spoken);
+    if (!spoken.isEmpty()) {
+      emit replyTextSettled(spoken);
+    }
+    // No tool dispatch on a stopped round either: the user asked for this turn to
+    // end, so a half-written {{walk:…}} must not still move the window.
+    setBusy(false);
+    emit replySettled();
+  } else {
+    // A chain stopped between rounds. Its reply is already in the history and
+    // already settled on screen; committing or settling it again would double the
+    // turn, because a view with no live bubble renders history.last() as a catch-up.
+    setBusy(false);
+  }
   emit statusNotice(tr("已停止。"));
 }
 
@@ -157,13 +226,16 @@ void PetConversation::setDisplayActions(const QStringList &names)
   displayActions_ = names;
 }
 
-void PetConversation::appendSystemNote(const QString &text)
+void PetConversation::appendSystemNote(const QString &text, bool quiet)
 {
   if (!text.isEmpty()) {
     history_.append({QStringLiteral("system"), text});
-    // Let the page park the note text: the 会话 chip's fold shows it (the raw
-    // note is otherwise invisible to the user -- it rides to the model only).
-    emit toolResultNote(text);
+    if (!quiet) {
+      // Let the page park the note text: the 会话 chip's fold shows it (the
+      // raw note is otherwise invisible to the user -- it rides to the model
+      // only).
+      emit toolResultNote(text);
+    }
   }
 }
 
@@ -183,40 +255,109 @@ QString PetConversation::personaText() const
     // back as a system note on the NEXT turn -- saying so keeps the model from
     // inventing a position inside the same reply it called from.
     text += QStringLiteral("\n你也可以用 {{where}} 查看自己当前坐在桌面的什么位置："
-                           "结果会在你的下一轮以系统注记出现，本轮不要编造位置。");
+                           "调用后你的位置会以系统注记自动提供，不要编造位置。");
+    // The loop contract: every tool's result comes back as a system note and
+    // the turn continues automatically, so the model plans in steps and says
+    // so when it is done.
+    text += QStringLiteral("\n你每次调用工具后，执行结果都会以系统注记自动告诉你，"
+                           "你可以据此继续下一步；事情做完后，用不带任何工具调用的一句话收尾。");
   }
   // The third fixed tool (user request 2026-12-12): a real walk. Advertised
   // unconditionally -- unlike display it has no catalogue to wait for -- and
   // with the exact grammar spelled out, because the parser only resolves a
-  // well-formed 方向,像素 pair. Horizontal only: no gait in this pack climbs.
-  // The optional gait token (2026-12-12, user decision: model-selectable
-  // speed) is taught with both choices spelled out -- anything else the model
-  // writes there fails the whole call, so the wording shows the exact words.
-  text += QStringLiteral("\n你也可以用 {{walk:方向,像素}} 让自己在桌面上走动一段："
-                         "方向写「左」或「右」，像素是正整数距离，如 {{walk:左,150}}。"
-                         "末尾可再加一段选步态：「走」（慢）或「跑」（快），"
-                         "如 {{walk:右,300,跑}}，不写就是走。");
+  // well-formed 方向,像素 pair. The gait token works on every direction (2026-12-12
+  // user decision: no floating -- vertical trips walk or run with the same tiers).
+  // The walk tool, described the way a tool schema would (there is no
+  // schema: the persona is the only description surface, user request
+  // 2026-12-12): what it does, every parameter, its limits, and what
+  // comes back.
+  text += QStringLiteral(
+      "\n【工具 walk】让自己在桌面上真实地移动一段。格式 {{walk:方向,像素[,步态]}}："
+      "方向写「左」「右」「上」或「下」；像素是要移动的距离（正整数，1 像素≈很小一步，"
+      "横穿整个屏幕通常是一千多像素）；步态可选「走」（慢，约每秒一百像素）或「跑」（快，约为走的三倍），"
+      "不写就是走。例如 {{walk:左,150}}、{{walk:右,300,跑}}。"
+      "她走到屏幕边缘就会停下，不会超出工作区；同一条回复里可以写多个 walk，会按顺序依次走完。"
+      "每段走完后系统会自动告诉你实际走了多少、停在哪（桌面坐标与屏幕工作区范围），"
+      "请据此确认是否到达目标，没到就继续规划下一段，到了就收尾。");
   return text;
 }
 
-void PetConversation::emitToolCalls(const QString &reply)
+void PetConversation::toolFinished()
+{
+  // A report that arrives after the turn already ended (abort, failure) or
+  // belongs to no round is ignored -- the flag pair below is the whole guard.
+  // Draining the ledger in the middle of dispatchToolCalls() must not start the
+  // next round either: that one belongs to the caller, after the reply settles.
+  if (!busy_ || pendingTools_ <= 0) {
+    return;
+  }
+  if (--pendingTools_ == 0 && !dispatchingTools_) {
+    continueTurn();
+  }
+}
+
+void PetConversation::continueTurn()
+{
+  if (toolRounds_ >= kMaxToolRounds) {
+    toolRounds_ = 0;
+    setBusy(false);
+    return;
+  }
+  ++toolRounds_;
+  sendContinuation();
+}
+
+void PetConversation::dispatchToolCalls(const QString &reply, bool *anyCall)
 {
   // One parse per finished reply, on the full text only. A half-streamed block
   // is unresolvable by design, and the tools have no mid-flight state.
   const auto parsed = action_tool::parse(reply);
+  // Pass one counts and settles the ledger; pass two hands the calls out. The
+  // order is the whole fix: display and walk report when they actually finish,
+  // but a REFUSAL reports from inside its own signal, so a ledger armed after the
+  // dispatch loop is armed too late for every call that was refused -- and the
+  // leftover count kept busy_ true with no way to drain it.
+  bool calledAnyTool = false;
+  int asyncTools = 0;
+  for (const action_tool::Call &call : parsed.calls) {
+    if (call.tool == QLatin1String(action_tool::kDisplayName)) {
+      calledAnyTool = true;
+      ++asyncTools;  // reports when the performance ends (or right away if refused)
+    } else if (call.tool == QLatin1String(action_tool::kWhereName)) {
+      calledAnyTool = true;  // synchronous: its note is in the history on return
+    } else if (call.tool == QLatin1String(action_tool::kWalkName)) {
+      // The parser already resolved the block, so this re-check is the
+      // dispatch-side half of the same rule and cannot fail; guarding anyway
+      // keeps walkRequested impossible to emit with an unvalidated tuple.
+      action_tool::WalkSpec spec;
+      if (action_tool::walkSpec(call.argument, &spec)) {
+        calledAnyTool = true;
+        ++asyncTools;  // reports when the trip ends (or right away if refused)
+      }
+    }
+  }
+  if (anyCall) {
+    *anyCall = calledAnyTool;
+  }
+  pendingTools_ = asyncTools;
+  if (!calledAnyTool) {
+    return;
+  }
+  // While this loop runs, a report that drains the ledger must not start the next
+  // round: the reply these calls belong to has not been settled on screen yet.
+  // The caller picks that round up once the loop is over.
+  dispatchingTools_ = true;
   for (const action_tool::Call &call : parsed.calls) {
     if (call.tool == QLatin1String(action_tool::kDisplayName)) {
       emit displayRequested(call.argument);
     } else if (call.tool == QLatin1String(action_tool::kWhereName)) {
       emit positionRequested();
     } else if (call.tool == QLatin1String(action_tool::kWalkName)) {
-      // The parser already resolved the block, so this re-check is the
-      // dispatch-side half of the same rule and cannot fail; guarding anyway
-      // keeps walkRequested impossible to emit with an unvalidated triple.
       action_tool::WalkSpec spec;
       if (action_tool::walkSpec(call.argument, &spec)) {
-        emit walkRequested(spec.direction, spec.distancePx, spec.run);
+        emit walkRequested(spec.dx, spec.dy, spec.distancePx, spec.run);
       }
     }
   }
+  dispatchingTools_ = false;
 }

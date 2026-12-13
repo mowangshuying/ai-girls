@@ -49,6 +49,9 @@ private:
     // (the API key only as a mask). Called after the constructor, after every
     // accepted edit dialog and from retranslateUi() ("未设置" is translated).
     void updateModelValues();
+    // Same rendering pass for the voice section: blank URL/key mean "follow
+    // the text model", which the labels say instead of 未设置.
+    void updateVoiceValues();
 
 private:
     FluLabel* themeSectionLabel_ = nullptr;
@@ -67,6 +70,16 @@ private:
     FluLabel* modelKeyValueLabel_ = nullptr;
     FluLabel* modelNameValueLabel_ = nullptr;
     FluLabel* modelContextValueLabel_ = nullptr;
+    // The voice section (2026-12-12): its own URL / key / recognition model /
+    // context length, so the speech pipeline can point at a different service
+    // than the text chat. Blank URL and key fall back to the text model's.
+    FluLabel* voiceSectionLabel_ = nullptr;
+    FluSettingsSelectBox* voiceNameCard_ = nullptr;
+    FluSettingsSelectBox* voiceTtsModelCard_ = nullptr;
+    FluSettingsSelectBox* voiceContextCard_ = nullptr;
+    FluLabel* voiceNameValueLabel_ = nullptr;
+    FluLabel* voiceTtsModelValueLabel_ = nullptr;
+    FluLabel* voiceContextValueLabel_ = nullptr;
     FluLabel* aboutSectionLabel_ = nullptr;
     FluSettingsVersionBox* versionBox_ = nullptr;
     FluHyperLinkButton* repoLink_ = nullptr;

@@ -88,6 +88,8 @@ PetChatBubble::PetChatBubble(Pet *pet, PetConversation *conversation)
   input_ = new QLineEdit(nullptr);
   input_->setObjectName(QStringLiteral("bubbleInput"));
   input_->setFrame(false);
+  mic_ = toolButton(QStringLiteral("bubbleMic"), nullptr);
+  speaker_ = toolButton(QStringLiteral("bubbleSpeaker"), nullptr);
   expand_ = toolButton(QStringLiteral("bubbleExpand"), nullptr);
   send_ = toolButton(QStringLiteral("bubbleSend"), nullptr);
   close_ = toolButton(QStringLiteral("bubbleClose"), nullptr);
@@ -95,6 +97,8 @@ PetChatBubble::PetChatBubble(Pet *pet, PetConversation *conversation)
   composerRow->setContentsMargins(0, 0, 0, 0);
   composerRow->setSpacing(6);
   composerRow->addWidget(input_, 1);
+  composerRow->addWidget(mic_);
+  composerRow->addWidget(speaker_);
   composerRow->addWidget(expand_);
   composerRow->addWidget(send_);
   composerRow->addWidget(close_);
@@ -134,6 +138,8 @@ PetChatBubble::PetChatBubble(Pet *pet, PetConversation *conversation)
       sendDraft();
     }
   });
+  connect(mic_, &QPushButton::clicked, this, &PetChatBubble::micClicked);
+  connect(speaker_, &QPushButton::clicked, this, &PetChatBubble::speakClicked);
   connect(expand_, &QPushButton::clicked, this, &PetChatBubble::expandRequested);
   connect(close_, &QPushButton::clicked, this, &PetChatBubble::closeBubble);
   input_->installEventFilter(this);
@@ -271,6 +277,43 @@ void PetChatBubble::applyToolGlyphs()
                                                          toolPen_, kToolGlyph, kToolGlyph)));
   send_->setToolTip(busy ? tr("停止") : tr("发送"));
   send_->setAccessibleName(busy ? tr("停止") : tr("发送"));
+  // The voice pair (2026-12-12). The mic flips while a capture runs; the
+  // speaker shows whether her replies are spoken aloud. Both swap through the
+  // same pen the other glyphs use.
+  mic_->setIcon(QIcon(FluIconUtils::getFluentIconPixmap(
+      recording_ ? FluAwesomeType::MicOff : FluAwesomeType::Microphone,
+      toolPen_, kToolGlyph, kToolGlyph)));
+  mic_->setToolTip(recording_ ? tr("停止录音") : tr("语音输入"));
+  mic_->setAccessibleName(recording_ ? tr("停止录音") : tr("语音输入"));
+  const bool speaking = speakOn_;
+  speaker_->setIcon(QIcon(FluIconUtils::getFluentIconPixmap(
+      speaking ? FluAwesomeType::Volume : FluAwesomeType::Mute,
+      toolPen_, kToolGlyph, kToolGlyph)));
+  speaker_->setToolTip(speaking ? tr("朗读开着，点按关闭") : tr("朗读关着，点按开启"));
+  speaker_->setAccessibleName(speaker_->toolTip());
+}
+
+void PetChatBubble::showStatus(const QString &text)
+{
+  setStatus(text);
+}
+
+void PetChatBubble::setRecording(bool on)
+{
+  if (recording_ == on) {
+    return;
+  }
+  recording_ = on;
+  applyToolGlyphs();
+}
+
+void PetChatBubble::setSpeaking(bool on)
+{
+  if (speakOn_ == on) {
+    return;
+  }
+  speakOn_ = on;
+  applyToolGlyphs();
 }
 
 void PetChatBubble::openComposer()

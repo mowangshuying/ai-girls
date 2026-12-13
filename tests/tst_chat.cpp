@@ -700,7 +700,7 @@ void testStreamErrorBody()
 //
 // The fixed tools the model can call (docs §13.2-D, user decisions
 // 2026-12-10, walk added 2026-12-12): a literal {{display:...}} / {{where}} /
-// {{walk:方向,像素}} block inside the reply. Pure parsing rules here -- the
+// {{walk:方\u5411,\u50CF\u7D20}} block inside the reply. Pure parsing rules here -- the
 // catalogue lookup, the geometry and the gait live in Pet, the loop lives
 // nowhere.
 
@@ -835,14 +835,14 @@ void testWalkResolvesDirectionAndDistance()
     CHECK(one.displayText == QStringLiteral(" \u53BB\u55BD"));
     action_tool::WalkSpec spec;
     CHECK(action_tool::walkSpec(one.calls.at(0).argument, &spec));
-    CHECK(spec.direction == -1);
+    CHECK(spec.dx == -1 && spec.dy == 0);
     CHECK(spec.distancePx == 150);
     // the other side, and a spec extracted without keeping the parse
     const action_tool::Parsed right = action_tool::parse(QStringLiteral("{{walk:\u53F3,80}}"));
     CHECK(right.calls.size() == 1);
     action_tool::WalkSpec rightSpec;
     CHECK(action_tool::walkSpec(right.calls.at(0).argument, &rightSpec));
-    CHECK(rightSpec.direction == 1);
+    CHECK(rightSpec.dx == 1 && rightSpec.dy == 0);
     CHECK(rightSpec.distancePx == 80);
     CHECK(action_tool::walkSpec(QStringLiteral("\u5DE6,1"), nullptr));
 }
@@ -858,44 +858,44 @@ void testWalkMatchingIsLooseWhereItShouldBe()
     CHECK(full.calls.size() == 1);
     action_tool::WalkSpec spec;
     CHECK(action_tool::walkSpec(full.calls.at(0).argument, &spec));
-    CHECK(spec.direction == 1 && spec.distancePx == 120);
+    CHECK(spec.dx == 1 && spec.dy == 0 && spec.distancePx == 120);
     // spaces around the tokens survive the split (both trimmed)
     const action_tool::Parsed spaced = action_tool::parse(QStringLiteral("{{walk: \u5DE6 , 25 }}"));
     CHECK(spaced.calls.size() == 1);
     CHECK(action_tool::walkSpec(spaced.calls.at(0).argument, &spec));
-    CHECK(spec.direction == -1 && spec.distancePx == 25);
+    CHECK(spec.dx == -1 && spec.dy == 0 && spec.distancePx == 25);
     // English directions, any casing
     action_tool::WalkSpec en;
     CHECK(action_tool::walkSpec(QStringLiteral("Left,40"), &en));
-    CHECK(en.direction == -1);
+    CHECK(en.dx == -1 && en.dy == 0);
     CHECK(action_tool::walkSpec(QStringLiteral("RIGHT,40"), &en));
-    CHECK(en.direction == 1);
+    CHECK(en.dx == 1 && en.dy == 0);
 }
 
 void testWalkToleratesChineseModelHabits()
 {
     // a Chinese model habitually writes a preposition, full-width digits or a
     // unit; all three resolve, anything beyond them still does not
-    // (\u5411 向, \u671D 朝, \u5F80 往, \uFF10.. full-width digits,
-    //  \u50CF\u7D20 = 像素, \u5929 = up-sky)
+    // (\u5411, \u671D, \u5F80, \uFF10.. full-width digits,
+    //  \u50CF\u7D20, \u5929 = up-sky)
     action_tool::WalkSpec spec;
     const action_tool::Parsed xiang = action_tool::parse(QStringLiteral("{{walk:\u5411\u53F3,120}}"));
     CHECK(xiang.calls.size() == 1);
     CHECK(action_tool::walkSpec(xiang.calls.at(0).argument, &spec));
-    CHECK(spec.direction == 1 && spec.distancePx == 120);
+    CHECK(spec.dx == 1 && spec.dy == 0 && spec.distancePx == 120);
     CHECK(action_tool::walkSpec(QStringLiteral("\u671D\u5DE6,80"), &spec));
-    CHECK(spec.direction == -1 && spec.distancePx == 80);
+    CHECK(spec.dx == -1 && spec.dy == 0 && spec.distancePx == 80);
     CHECK(action_tool::walkSpec(QStringLiteral("\u5F80\u53F3,55"), &spec));
-    CHECK(spec.direction == 1 && spec.distancePx == 55);
+    CHECK(spec.dx == 1 && spec.dy == 0 && spec.distancePx == 55);
     const action_tool::Parsed wide = action_tool::parse(
         QStringLiteral("{{walk:\u53F3\uFF0C\uFF11\uFF15\uFF10}}"));
     CHECK(wide.calls.size() == 1);
     CHECK(action_tool::walkSpec(wide.calls.at(0).argument, &spec));
-    CHECK(spec.direction == 1 && spec.distancePx == 150);
+    CHECK(spec.dx == 1 && spec.dy == 0 && spec.distancePx == 150);
     CHECK(action_tool::walkSpec(QStringLiteral("\u5DE6,200px"), &spec));
-    CHECK(spec.direction == -1 && spec.distancePx == 200);
+    CHECK(spec.dx == -1 && spec.dy == 0 && spec.distancePx == 200);
     CHECK(action_tool::walkSpec(QStringLiteral("\u53F3,300\u50CF\u7D20"), &spec));
-    CHECK(spec.direction == 1 && spec.distancePx == 300);
+    CHECK(spec.dx == 1 && spec.dy == 0 && spec.distancePx == 300);
     // the preposition strip must not rescue an unknown axis
     const action_tool::Parsed bad = action_tool::parse(QStringLiteral("{{walk:\u5411\u5929,100}}"));
     CHECK(bad.calls.isEmpty());
@@ -903,14 +903,46 @@ void testWalkToleratesChineseModelHabits()
     CHECK(!action_tool::walkSpec(QStringLiteral("\u5411,100"), &spec));
 }
 
+void testWalkVerticalDirections()
+{
+    // \u4E0A up = -y, \u4E0B down = +y (screen y grows downward): the same
+    // walking tiers, no floating (2026-12-12 user decision). The gait token
+    // selects the tier on every axis; diagonals do not exist at all.
+    // (\u4E0A, \u4E0B, 左\u4E0A = a diagonal, \u4E2D = middle)
+    action_tool::WalkSpec spec;
+    const action_tool::Parsed up = action_tool::parse(QStringLiteral("{{walk:\u4E0A,150}}"));
+    CHECK(up.calls.size() == 1);
+    CHECK(up.calls.at(0).argument == QStringLiteral("\u4E0A,150"));
+    CHECK(action_tool::walkSpec(up.calls.at(0).argument, &spec));
+    CHECK(spec.dx == 0 && spec.dy == -1);
+    CHECK(spec.distancePx == 150);
+    CHECK(action_tool::walkSpec(QStringLiteral("\u4E0B,100"), &spec));
+    CHECK(spec.dx == 0 && spec.dy == 1 && spec.distancePx == 100);
+    CHECK(action_tool::walkSpec(QStringLiteral("UP,60"), &spec));
+    CHECK(spec.dx == 0 && spec.dy == -1 && spec.distancePx == 60);
+    CHECK(action_tool::walkSpec(QStringLiteral("Down,70"), &spec));
+    CHECK(spec.dx == 0 && spec.dy == 1 && spec.distancePx == 70);
+    // the preposition strip composes with vertical too
+    CHECK(action_tool::walkSpec(QStringLiteral("\u5411\u4E0A,90"), &spec));
+    CHECK(spec.dx == 0 && spec.dy == -1 && spec.distancePx == 90);
+    // the gait token selects the fast tier on a vertical call too
+    CHECK(action_tool::walkSpec(QStringLiteral("\u4E0A,100,\u8DD1"), &spec));
+    CHECK(spec.dy == -1 && spec.run);
+    // diagonals are not a direction
+    const action_tool::Parsed diag = action_tool::parse(QStringLiteral("{{walk:左\u4E0A,100}}"));
+    CHECK(diag.calls.isEmpty());
+    CHECK(!action_tool::walkSpec(QStringLiteral("\u4E2D,100"), &spec));
+}
+
 void testWalkRejectsMalformedArguments()
 {
     // stripped like every recognised block, but resolving none of these:
     // no direction the pack can walk, no distance, not a positive number
-    // (\u4E0A up, \u4E0B down, \u5DE6 left, \u5411\u524D forward)
+    // (\u5DE6\u4E0A up-left and \u53F3\u4E0B down-right:
+    //  diagonals are not directions, \u5411\u524D forward)
     const QStringList bad = {
-        QStringLiteral("{{walk:\u4E0A,100}}"),
-        QStringLiteral("{{walk:\u4E0B,100}}"),
+        QStringLiteral("{{walk:\u5DE6\u4E0A,100}}"),
+        QStringLiteral("{{walk:\u53F3\u4E0B,100}}"),
         QStringLiteral("{{walk:\u5DE6}}"),
         QStringLiteral("{{walk:150}}"),
         QStringLiteral("{{walk:\u5DE6,0}}"),
@@ -928,7 +960,7 @@ void testWalkRejectsMalformedArguments()
     // each block still vanishes from what the user reads (one of the two
     // squeezed spaces goes with it)
     const action_tool::Parsed stripped = action_tool::parse(
-        QStringLiteral("\u8D70 {{walk:\u4E0A,100}} \u8D70"));
+        QStringLiteral("\u8D70 {{walk:\u5DE6\u4E0A,100}} \u8D70"));
     CHECK(stripped.calls.isEmpty());
     CHECK(stripped.displayText == QStringLiteral("\u8D70 \u8D70"));
 }
@@ -944,7 +976,7 @@ void testWalkGaitTokenSelectsTheTier()
     CHECK(run.calls.at(0).argument == QStringLiteral("\u53F3,100,\u8DD1"));
     CHECK(action_tool::walkSpec(run.calls.at(0).argument, &spec));
     CHECK(spec.run);
-    CHECK(spec.direction == 1 && spec.distancePx == 100);
+    CHECK(spec.dx == 1 && spec.dy == 0 && spec.distancePx == 100);
     CHECK(action_tool::walkSpec(QStringLiteral("\u5DE6,100,RUN"), &spec));
     CHECK(spec.run);
     CHECK(action_tool::walkSpec(QStringLiteral("\u5DE6,100,\u8D70"), &spec));
@@ -1047,6 +1079,7 @@ int tst_chat()
 
   testWalkResolvesDirectionAndDistance();
   testWalkMatchingIsLooseWhereItShouldBe();
+  testWalkVerticalDirections();
   testWalkToleratesChineseModelHabits();
   testWalkGaitTokenSelectsTheTier();
   testWalkRejectsMalformedArguments();

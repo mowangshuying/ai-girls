@@ -26,9 +26,13 @@
 //     * nothing here is a QObject, so AUTOMOC adds no unit to the test target.
 //
 // THE CLOCK IS INJECTED
-//   Every event carries `nowMs`, a monotonic millisecond reading the caller
-//   owns (Pet runs on QElapsedTimer, whose elapsed() is microseconds -- divide
-//   at the call site). Two intentional consequences:
+//   Every event carries `nowMs`, a monotonic MILLISECOND reading the caller owns
+//   (Pet runs on QElapsedTimer, whose elapsed() is already milliseconds -- do NOT
+//   divide it, and do not reach for nsecsElapsed()/1000 either). Two thresholds
+//   are stated in these units and nothing else: dividing here would turn a 500 ms
+//   hold into 500 s, a 350 ms double-tap window into 350 s and the 1.5 s rub
+//   window into 25 minutes, with no compile error and no log line to show for it.
+//   Two intentional consequences:
 //     - the caller keeps its QTimers. A real timer is what has to fire to enter
 //       Hold mid-press with no mouse traffic, so it calls tick(nowMs), which is
 //       idempotent and cheap. The classifier holds no timer of its own;

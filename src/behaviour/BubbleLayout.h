@@ -48,9 +48,11 @@ constexpr int kMaxTextWidth = 360;
 
 // The composer is a fixed-width row (input + three tool buttons), so it needs a wider
 // floor than a text bubble and a ceiling that survives a small screen. Both are 4/5 of
-// the first shipped numbers (user verdict 2026-12-09: the bubble read too long), and the
-// mapping is a fifth of the work area instead of a half so the reduction holds on every
-// display, not only where the ceiling was hit. The floor still leaves the line itself
+// the first shipped numbers (user verdict 2026-12-09: the bubble read too long). The
+// mapping is two fifths of the work area rather than a half, which is what keeps it
+// live between the two clamps: the floor takes over below a 540 px work area and the
+// ceiling above 760 px, so on a small window the composer narrows with the screen
+// instead of being cut by a constant. The floor still leaves the line itself
 // ~96 px after the three 26 px buttons, their spacing and the shape padding.
 constexpr int kMinComposerWidth = 216;
 constexpr int kMaxComposerWidth = 304;

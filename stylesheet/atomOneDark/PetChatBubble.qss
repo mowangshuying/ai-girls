@@ -32,6 +32,8 @@ PetChatBubble {
 }
 
 QPushButton#bubbleExpand,
+QPushButton#bubbleMic,
+QPushButton#bubbleSpeaker,
 QPushButton#bubbleSend,
 QPushButton#bubbleClose {
     background-color: transparent;
@@ -45,12 +47,16 @@ QPushButton#bubbleClose {
    qproperty-toolPen, which is this surface's own text colour: QSS cannot recolour
    a pixmap. */
 QPushButton#bubbleExpand:hover,
+QPushButton#bubbleMic:hover,
+QPushButton#bubbleSpeaker:hover,
 QPushButton#bubbleSend:hover,
 QPushButton#bubbleClose:hover {
     background-color: rgba(255, 255, 255, 34);
 }
 
 QPushButton#bubbleExpand:pressed,
+QPushButton#bubbleMic:pressed,
+QPushButton#bubbleSpeaker:pressed,
 QPushButton#bubbleSend:pressed,
 QPushButton#bubbleClose:pressed {
     background-color: rgba(255, 255, 255, 60);

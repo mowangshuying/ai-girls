@@ -62,6 +62,10 @@ private:
   void onStreamFinished();
   void onIdleTimeout();
   void handleFrame(const QByteArray &frame);
+  // Promotes every frame the stream left behind -- an event never sealed by a blank
+  // line, and a trailing line that never got its newline. Only the clean-end path
+  // calls it: on a failure the un-framed bytes are the error body instead.
+  void drainTail();
   void finishOk();
   void cleanupReply();
 

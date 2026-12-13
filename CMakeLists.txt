@@ -14,7 +14,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 # transitively by FluentUI::Controls, and the imported targets must be visible in
 # this directory scope too, otherwise CMake warns that Qt6::Core5Compat does not
 # exist while collecting our executable's dependencies.
-find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Network Svg Charts Core5Compat)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Network Svg Charts Core5Compat Multimedia)
 
 # FluentUI is used for the pet's context menu (FluMenu / FluAction).
 #
@@ -50,6 +50,9 @@ qt_add_executable(ai-girls
     src/RolePage.cpp
     src/ToolCallChip.cpp
     src/CollapsibleBlock.cpp
+    src/AudioRecorder.cpp
+    src/AudioPlayer.cpp
+    src/VoiceClient.cpp
 )
 
 set_target_properties(ai-girls PROPERTIES WIN32_EXECUTABLE TRUE)
@@ -62,7 +65,11 @@ target_include_directories(ai-girls PRIVATE src 3rdparty/FluentUI/controls 3rdpa
 # main.cpp and Pet.cpp), so depending on Controls to bring Utils in as a
 # PUBLIC transitive link would hide a real, used dependency. Qt6::Network is listed
 # for the same reason: src/ChatClient.cpp calls QNetworkAccessManager directly.
-target_link_libraries(ai-girls PRIVATE Qt6::Widgets Qt6::Network FluentUI::Controls FluentUI::Utils)
+# Qt6::Multimedia is the mic capture (AudioRecorder) and the speak-back playback
+# (AudioPlayer) behind the bubble's voice controls -- voice in/out of the same
+# user-brought model connection, nothing more.
+target_link_libraries(ai-girls PRIVATE Qt6::Widgets Qt6::Network Qt6::Multimedia
+    winmm FluentUI::Controls FluentUI::Utils)
 
 # The app's own QSS lives in stylesheet/<theme>/, mirroring FluentUI's layout,
 # embedded under the same :/stylesheet/ prefix main.cpp probes at startup, so
@@ -103,8 +110,17 @@ qt_add_resources(ai-girls "appIcon"
 # UI strings for the settings page language switch. zh-CN is the source
 # language (tr() falls back to the literals, no catalog needed); en-US loads
 # this compiled catalog. Regenerate after adding visible strings:
-#   lupdate src/AiGirls.cpp src/SettingsPage.cpp -ts i18n/ai-girls_en_US.ts
+#   lupdate -no-obsolete -source-language zh_CN -target-language en_US \
+#     src/AiGirls.cpp src/RolePage.cpp src/SettingsPage.cpp src/ModelEditDialog.cpp \
+#     src/ChatPage.cpp src/ChatMsgEdit.cpp src/SendMsgButton.cpp src/ActionsPage.cpp \
+#     src/MessageBubble.cpp src/ToolCallChip.cpp src/PetChatBubble.cpp src/Pet.cpp \
+#     src/PetConversation.cpp -ts i18n/ai-girls_en_US.ts
 #   lrelease i18n/ai-girls_en_US.ts -qm i18n/ai-girls_en_US.qm
+# THE LIST MUST BE COMPLETE. lupdate only scans the files it is given, and
+# -no-obsolete then treats every context it never saw as dead: this command
+# silently deleted 55 finished entries once. The thirteen files above are the
+# thirteen contexts in the .ts -- adding a class that calls tr() means adding it
+# here AND to the same list recorded in AGENTS.md.
 qt_add_resources(ai-girls "appI18n"
     PREFIX "/i18n"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}/i18n"

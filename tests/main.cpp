@@ -144,8 +144,12 @@ bool everyCompiledSuiteIsRegistered(QStringList* complaints)
 // floor keeps the same two-below rule. The Chinese-model tolerance pass (向/朝/
 // 往 prepositions, full-width digits, px/像素 units) adds 16 more the same day:
 // ASSERTS=7993, floor 7991. The model-selectable gait (optional third token
-// 走/跑) adds 21 more: ASSERTS=8014, floor 8012.
-constexpr int kMinAssertsFloor = 8012;
+// 走/跑) adds 21 more: ASSERTS=8014, floor 8012. The vertical hover (walkSpec
+// carries dx/dy now; 上/下 resolve, diagonals still rejected) adds 17 more the
+// same day: ASSERTS=8031, floor 8029. The affinity burst bound (a forward clock jump
+// costs kMaxSettleDays, never the whole gap, and the forgiven days stay forgiven)
+// pins 7 more: ASSERTS=8038, floor 8036.
+constexpr int kMinAssertsFloor = 8036;
 
 } // namespace
 

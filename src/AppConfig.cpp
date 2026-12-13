@@ -31,6 +31,11 @@ const char kModelContextLen[] = "pet/modelContextLen";
 const char kAffinity[] = "pet/affinity";
 const char kAffinityEnabled[] = "pet/affinityEnabled";
 const char kAffinityDays[] = "pet/affinityDays";
+const char kVoiceName[] = "pet/voiceName";
+const char kVoiceContextLen[] = "pet/voiceContextLen";
+const char kVoiceTtsModel[] = "pet/voiceTtsModel";
+const char kVoiceTtsVoice[] = "pet/voiceTtsVoice";
+const char kVoiceSpeak[] = "pet/voiceSpeak";
 
 // The API key lives outside the JSON document (AGENTS.md: token/key 保持独立存储), in a raw
 // single-line file beside it. Its path is derived from the same anchor init() uses, not from
@@ -139,18 +144,22 @@ void setClickThrough(bool value)
     write(kClickThrough, value);
 }
 
-QPoint windowPos()
+bool windowPos(QPoint* pos)
 {
     const QStringList parts =
         store()->value(QLatin1String(kWindowPos)).toString().split(QLatin1Char(','), Qt::SkipEmptyParts);
-    if (parts.size() != 2) {
-        return QPoint();
+    if (parts.size() != 2 || !pos) {
+        return false;
     }
     bool okX = false;
     bool okY = false;
     const int x = parts.at(0).trimmed().toInt(&okX);
     const int y = parts.at(1).trimmed().toInt(&okY);
-    return (okX && okY) ? QPoint(x, y) : QPoint();
+    if (!okX || !okY) {
+        return false;
+    }
+    *pos = QPoint(x, y);
+    return true;
 }
 
 void setWindowPos(const QPoint& pos)
@@ -276,6 +285,63 @@ void setModelKey(const QString& key)
         return;
     }
     file.write(trimmed.toUtf8());
+}
+
+QString voiceName(const QString& fallback)
+{
+    const QString value = store()->value(QLatin1String(kVoiceName)).toString().trimmed();
+    return value.isEmpty() ? fallback : value;
+}
+
+void setVoiceName(const QString& name)
+{
+    write(kVoiceName, name.trimmed());
+}
+
+int voiceContextLen(int fallback)
+{
+    const QVariant value = store()->value(QLatin1String(kVoiceContextLen));
+    bool ok = false;
+    const int len = value.toInt(&ok);
+    return (value.isValid() && ok && len > 0) ? len : fallback;
+}
+
+void setVoiceContextLen(int value)
+{
+    write(kVoiceContextLen, value);
+}
+
+QString voiceTtsModel(const QString& fallback)
+{
+    const QString value = store()->value(QLatin1String(kVoiceTtsModel)).toString().trimmed();
+    return value.isEmpty() ? fallback : value;
+}
+
+void setVoiceTtsModel(const QString& name)
+{
+    write(kVoiceTtsModel, name.trimmed());
+}
+
+QString voiceTtsVoice(const QString& fallback)
+{
+    const QString value = store()->value(QLatin1String(kVoiceTtsVoice)).toString().trimmed();
+    return value.isEmpty() ? fallback : value;
+}
+
+void setVoiceTtsVoice(const QString& voice)
+{
+    write(kVoiceTtsVoice, voice.trimmed());
+}
+
+bool voiceSpeak(bool fallback)
+{
+    const QVariant value = store()->value(QLatin1String(kVoiceSpeak));
+    return value.isValid() ? value.toBool() : fallback;
+}
+
+void setVoiceSpeak(bool value)
+{
+    write(kVoiceSpeak, value);
 }
 
 }

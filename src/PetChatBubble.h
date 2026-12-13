@@ -86,7 +86,17 @@ public:
   // No network and no model: the text is canned.
   bool captureTo(const QString &path);
 
+  // One status line in the reply shape (a quiet line of text, §13 style). The
+  // voice flow reports "listening / recognising / failed" through this.
+  void showStatus(const QString &text);
+
   void retranslateUi();
+
+  // The two voice glyphs, driven by Pet (it owns the truth): the mic swaps
+  // Microphone/MicOff while a capture is running, the speaker swaps
+  // Volume/Mute for the speak-back toggle.
+  void setRecording(bool on);
+  void setSpeaking(bool on);
 
   QColor assistantFill() const { return assistantFill_; }
   void setAssistantFill(const QColor &color) { assistantFill_ = color; update(); }
@@ -98,6 +108,12 @@ public:
 signals:
   // The expand control was used: a longer conversation belongs on the 会话 page.
   void expandRequested();
+  // The voice controls (2026-12-12). The mic toggles a push-to-talk capture --
+  // press once to open the microphone, again to stop and send. The speaker
+  // toggles whether her settled replies are spoken aloud. Both are pure
+  // signals: Pet owns the recorder, the endpoints and the config keys.
+  void micClicked();
+  void speakClicked();
 
 protected:
   void paintEvent(QPaintEvent *event) override;
@@ -152,9 +168,16 @@ private:
   MessageBubble *replyBubble_ = nullptr;
   MessageBubble *statusBubble_ = nullptr;
   QLineEdit *input_ = nullptr;
+  QPushButton *mic_ = nullptr;
+  QPushButton *speaker_ = nullptr;
   QPushButton *expand_ = nullptr;
   QPushButton *send_ = nullptr;
   QPushButton *close_ = nullptr;
+  // The mic control's second state: while true the glyph is MicOff and the
+  // tooltip says the recording stops on the next click.
+  bool recording_ = false;
+  // Mirrors the persisted speak-back toggle; Pet keeps it in sync.
+  bool speakOn_ = false;
 
   Mode mode_ = Mode::Hidden;
   // The only clock the dwell rule reads: monotonic elapsed milliseconds, never

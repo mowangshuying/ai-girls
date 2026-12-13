@@ -6,6 +6,7 @@
 #include <FluCheckBox.h>
 #include <FluRadioButton.h>
 
+#include <QCheckBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QVBoxLayout>
@@ -68,6 +69,17 @@ RolePage::RolePage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
         topmostCheck_->setChecked(pet_->isTopmost());
         connect(pet_, &Pet::topmostChanged, this,
                 [this](bool on) { topmostCheck_->setChecked(on); });
+        // The other half of the pair, and the half these two checkboxes were shipped
+        // without: a box that only ever reflects a preference is not a control.
+        // clicked(), not checkState/toggled -- the two lines above write the box with
+        // setChecked(), and only a real click may write back to Pet, or the mirror and
+        // the request would chase each other around the ring. Pet stays the one truth
+        // source: it persists the value, rebuilds the flags and echoes the result back
+        // through the change signals, so a refusal simply snaps the box back.
+        connect(clickThroughCheck_, &QCheckBox::clicked, this,
+                [this](bool on) { pet_->setClickThrough(on); });
+        connect(topmostCheck_, &QCheckBox::clicked, this,
+                [this](bool on) { pet_->setTopmost(on); });
     }
 
     retranslateUi();

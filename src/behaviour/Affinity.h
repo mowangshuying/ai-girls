@@ -146,8 +146,20 @@ inline State touch(const State& state, Event event, int today)
 // second call on the same day finds no unsettled day and returns an equal state.
 //
 // The first call ever only plants the ledger at yesterday: a fresh install has missed
-// nothing. A clock that went backwards unsettles nothing either (fail-safe: a wrong clock
-// may cost the pet a day of decay at worst, never a burst of it).
+// nothing. A clock that went backwards unsettles nothing either.
+//
+// The bound below is what makes the promise in the header hold in BOTH directions: a
+// wrong clock may cost the pet a day of decay at worst, never a burst of it. Without
+// it, a ledger left months behind -- a dead CMOS battery corrected by NTP, a hand-set
+// date, or a corrupted pet/affinityDays pair that reads back as some small integer --
+// charges one point per missing day and walks the score from 50 down to kMin in a
+// single call, permanently and with nothing in the log to explain it.
+//
+// Undercharging a genuinely long holiday is the deliberate cost of that bound: she
+// comes back a little warmer than pure decay would leave her, rather than a stranger.
+// The ledger still advances to the present, so normal decay resumes the next day.
+inline constexpr int kMaxSettleDays = 7;
+
 inline State settle(const State& state, int today)
 {
     if (!state.enabled) {
@@ -158,9 +170,11 @@ inline State settle(const State& state, int today)
         next.settledDay = today - 1;
         return next;
     }
-    for (int day = next.settledDay + 1; day < today; ++day) {
+    int charged = 0;
+    for (int day = next.settledDay + 1; day < today && charged < kMaxSettleDays; ++day) {
         if (day != next.touchDay) {
             next.score = clampScore(next.score + boundedDelta(Event::MissedDay));
+            ++charged;
         }
     }
     if (today - 1 > next.settledDay) {

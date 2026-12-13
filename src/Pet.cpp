@@ -33,7 +33,11 @@
 #include "HeadMenu.h"
 #include "AiGirls.h"
 #include "PetChatBubble.h"
+#include "AudioPlayer.h"
+#include "AudioRecorder.h"
 #include "PetConversation.h"
+#include "VoiceClient.h"
+#include "behaviour/ActionTool.h"
 #include "behaviour/Affinity.h"
 #include "behaviour/IdleSchedule.h"
 #include "behaviour/ScrollScale.h"
@@ -132,7 +136,7 @@ const WalkProfile kWalkProfiles[] = {
     {"move-crab-walk.webp", "螃蟹走路", WalkMotion::Translate, WalkFacing::Left, kStrollWidthsPerSecond,
      14, 102, kStrollTripMinFraction, kStrollTripMaxFraction, true},
     {"move-run-turn-left.webp", "原地左转奔跑", WalkMotion::Translate, WalkFacing::Left, kRunWidthsPerSecond,
-     6, 111, kRunTripMinFraction, kRunTripMaxFraction, false},
+     6, 111, kRunTripMinFraction, kRunTripMaxFraction, true},
     {"move-float-step.webp", "原地漂浮踏步", WalkMotion::InPlace, WalkFacing::None, 0.0, 0, 0, 0.0, 0.0,
      false},
     {"move-spin-360.webp", "小幅度原地360度旋转展示", WalkMotion::Pivot, WalkFacing::None, 0.0, 0, 0, 0.0,
@@ -144,6 +148,9 @@ const WalkProfile kWalkProfiles[] = {
 // A walk that cannot reach even this far in either direction means the pet is wedged against
 // a wall; skip the trip rather than grind against the clamp for one tick.
 constexpr int kWalkMinRoomPx = 60;
+// Cap for the sequential-leg queue: a reply planning a two-leg journey sends
+// two; three leaves room for a correction. Beyond it the leg is dropped.
+constexpr int kWalkQueueMax = 3;
 // Upper bound on how long a trip may wait for its gait to decode before the intent is
 // dropped. A cold decode is ~1.4 s, so this only fires when the sheet never arrives.
 constexpr qint64 kWalkPendingTimeoutMs = 6000;
@@ -305,13 +312,20 @@ FluAction* submenuRow(QWidget* owner, FluPMenu* subMenu, const QString& title, F
 // (memory order B,G,R,A on little-endian), null when the image is empty. Used
 // to trim the transparent padding of a 16:9 sheet frame down to the character
 // itself -- the same rule scripts/make_icon.ps1 applies to the exe icon.
+// Same floor the sheet loader uses (SpriteSheet's kOpaqueAlphaThreshold), and for the
+// same measured reason: WebP carries lossy edge debris at alpha 1-7. Treating "not
+// exactly zero" as opaque means one stray speck in the padding sets the box to the
+// whole 16:9 frame, and the character is then scaled down to a sliver inside the
+// 128 canvas -- the exact failure this crop exists to prevent, arriving silently.
+constexpr uchar kOpaqueAlphaThreshold = 8;
+
 QRect opaqueBoundingBox(const QImage& image)
 {
     int minX = image.width(), minY = image.height(), maxX = -1, maxY = -1;
     for (int y = 0; y < image.height(); ++y) {
         const uchar* line = image.constScanLine(y);
         for (int x = 0; x < image.width(); ++x) {
-            if (line[x * 4 + 3] != 0) {
+            if (line[x * 4 + 3] >= kOpaqueAlphaThreshold) {
                 minX = qMin(minX, x);
                 maxX = qMax(maxX, x);
                 minY = qMin(minY, y);
@@ -502,15 +516,52 @@ Pet::Pet(const SpriteSheet& sheet, const ActionLibrary* library, qreal displaySc
         }
         conversation_->setDisplayActions(displayNames);
         connect(conversation_, &PetConversation::displayRequested, this, [this](const QString& name) {
+            // Every branch feeds a result note back: the tool loop (user
+            // decision 2026-12-12) continues on any call, and the model's next
+            // round needs to know what happened. Quiet = history only; the
+            // chip fold stays reserved for where's position note.
+            // Refusals report now; a started performance reports from
+            // endOverride() when it is actually over, so the loop's next
+            // request never lands while she is still on stage.
             if (!playing_) {
-                return; // paused means quiet, also for a model-called performance
+                conversation_->appendSystemNote(
+                    QStringLiteral("display 未执行：她正暂停着（%1）。").arg(name), true);
+                conversation_->toolFinished();
+                return;
             }
             const PetAction* action = library_->find(name);
             if (!action) {
                 qInfo().noquote() << QStringLiteral("display 动作不在清单中，忽略：%1").arg(name);
+                conversation_->appendSystemNote(
+                    QStringLiteral("display 未执行：清单里没有动作「%1」。").arg(name), true);
+                conversation_->toolFinished();
                 return;
             }
+            // playOverride() hands the stage straight back when that action is already
+            // on it, so nothing will ever end and nobody would report this call. Say so
+            // now instead of registering an obligation the stage cannot honour -- that
+            // stale flag used to be settled by some later, unrelated endOverride(), which
+            // wrote a "表演已经结束" note for a performance that never happened.
+            if (action->file == sheet_.action().file) {
+                conversation_->appendSystemNote(
+                    QStringLiteral("display 未执行：她本来就在做「%1」。").arg(name), true);
+                conversation_->toolFinished();
+                return;
+            }
+            // One slot, so a second call in the same reply supersedes the first. The
+            // superseded one is owed its report right here: endOverride() can only ever
+            // settle the name that is actually on stage.
+            if (displayFromTool_) {
+                displayFromTool_ = false;
+                conversation_->appendSystemNote(
+                    QStringLiteral("display 未完成：「%1」的表演被同一条回复里的下一个调用顶掉了。")
+                        .arg(displayToolName_),
+                    true);
+                conversation_->toolFinished();
+            }
             playOverride(action->file, false, override_policy::OverridePolicy::ambient());
+            displayFromTool_ = true;
+            displayToolName_ = action->id;
             // A model-called performance is attention, same as a gesture: the idle
             // and walk beats must not land on top of it.
             noteUserAttention();
@@ -527,19 +578,58 @@ Pet::Pet(const SpriteSheet& sheet, const ActionLibrary* library, qreal displaySc
             if (!screen) {
                 return;
             }
-            const QRect sprite = visibleSpriteRect();
-            const QPoint topLeft = mapToGlobal(sprite.topLeft());
-            const QRect avail = screen->availableGeometry();
-            const QString note = QStringLiteral(
-                                     "（系统注记：我现在位于桌面坐标 (%1, %2)，所在屏幕工作区为 %3×%4，"
-                                     "右下角坐标 (%5, %6)。）")
-                                     .arg(topLeft.x()).arg(topLeft.y())
-                                     .arg(avail.width()).arg(avail.height())
-                                     .arg(avail.right()).arg(avail.bottom());
-            conversation_->appendSystemNote(note);
+            // Measured, not predicted: the note is built from the geometry as it is
+// at this moment (shared with the walk result, which must say where she
+// really stopped).
+const QString position = positionNoteText();
+if (position.isEmpty()) {
+    return;
+}
+conversation_->appendSystemNote(
+    QStringLiteral("（系统注记：%1）").arg(position));
         });
-        connect(conversation_, &PetConversation::walkRequested, this, &Pet::walkToolRequested);
+        connect(conversation_, &PetConversation::walkRequested, this,
+                [this](int dx, int dy, int px, bool run) { dispatchToolWalk(dx, dy, px, run); });
     }
+    // The voice path (2026-12-12): one recorder, one player, one endpoint client,
+    // owned by the pet -- the bubble's mic and speaker controls reach the same
+    // objects whether the conversation runs in the bubble or on the 会话 page.
+    // Nothing here touches a device or a network endpoint: the recorder opens the
+    // microphone only between a mic click and the next one, and the client only
+    // speaks when a configured reply has actually settled.
+    voiceClient_ = new VoiceClient(this);
+    recorder_ = new AudioRecorder(this);
+    player_ = new AudioPlayer(this);
+    connect(recorder_, &AudioRecorder::captured, this, &Pet::sendRecorded);
+    connect(voiceClient_, &VoiceClient::asrFinished, this, [this](const QString& text) {
+        awaitingAsr_ = false;
+        // A spoken command is attention, exactly like a typed one: the idle and
+        // walk beats must not land on top of the answer.
+        noteUserAttention();
+        conversation_->send(text);
+    });
+    connect(voiceClient_, &VoiceClient::asrFailed, this, [this](const QString& reason) {
+        awaitingAsr_ = false;
+        if (chatBubble_) {
+            chatBubble_->showStatus(tr("识别失败：%1").arg(reason));
+        }
+    });
+    connect(voiceClient_, &VoiceClient::ttsFinished, this, [this](const QByteArray& pcm) {
+        awaitingTts_ = false;
+        if (!player_->play(pcm) && chatBubble_) {
+            chatBubble_->showStatus(tr("播放失败：没有可用的扬声器"));
+        }
+        pumpSpeakQueue();
+    });
+    connect(voiceClient_, &VoiceClient::ttsFailed, this, [this](const QString& reason) {
+        awaitingTts_ = false;
+        if (chatBubble_) {
+            chatBubble_->showStatus(tr("语音合成失败：%1").arg(reason));
+        }
+        pumpSpeakQueue();
+    });
+    connect(conversation_, &PetConversation::replyTextSettled, this, &Pet::speakReply);
+
     // Before any surface that carries tr() strings exists: the saved choice has to
     // be in effect for the bubble and for the main window whenever they are built.
     applyLanguage(appConfig::language(QStringLiteral("zh-CN")));
@@ -590,8 +680,8 @@ void Pet::restoreState()
         setClickThrough(through);
     }
 
-    const QPoint saved = appConfig::windowPos();
-    if (!saved.isNull() && reachableOnSomeScreen(saved, size())) {
+    QPoint saved;
+    if (appConfig::windowPos(&saved) && reachableOnSomeScreen(saved, size())) {
         move(saved);
         return;
     }
@@ -686,6 +776,10 @@ PetChatBubble* Pet::ensureChatBubble()
         presentMainWindow();
         ensureMainWindow()->openChatPage();
     });
+    connect(chatBubble_, &PetChatBubble::micClicked, this, &Pet::onBubbleMic);
+    connect(chatBubble_, &PetChatBubble::speakClicked, this, &Pet::onBubbleSpeak);
+    chatBubble_->setSpeaking(appConfig::voiceSpeak(false));
+
     return chatBubble_;
 }
 
@@ -904,7 +998,10 @@ void Pet::startWalk()
         // the process, so drop it here and fall through to a fresh intent.
         qWarning().noquote() << QStringLiteral("行走动作未在 %1 ms 内就位，取消本次行程：%2")
                                     .arg(kWalkPendingTimeoutMs).arg(walkPendingFile_);
-        walkPendingFile_.clear();
+        // Same reason as the decode-failure branch in onSheetDecoded(): dropping the
+        // pending file alone would orphan the leg's tool-loop report, so the trip is
+        // ended properly. stopWalk() clears walkPendingFile_ on its way out.
+        stopWalk();
     }
 
     // Same third exclusion as the idle draw: a gait that failed to decode is not a
@@ -970,12 +1067,13 @@ void Pet::startWalk()
                                                                    : (QRandomGenerator::global()->bounded(2) == 0 ? -1 : 1);
     const int preferredRoom = (preferred < 0) ? roomLeft : roomRight;
     const int otherRoom = (preferred < 0) ? roomRight : roomLeft;
-    walkDir_ = (preferredRoom < kWalkMinRoomPx && otherRoom > preferredRoom) ? -preferred : preferred;
+    walkStepX_ = (preferredRoom < kWalkMinRoomPx && otherRoom > preferredRoom) ? -preferred : preferred;
+    walkStepY_ = 0;
 
     // Everything after the draw -- the room clamp, the speed tier, the arming --
     // is shared with the model-called trip and lives in beginTrip().
     const PetAction* picked = library_->find(gait);
-    if (!beginTrip(gait, *profile, walkDir_, nominal, bounds)) {
+    if (!beginTrip(gait, *profile, walkStepX_, 0, nominal, bounds)) {
         restartWalkCountdown();
         return;
     }
@@ -983,7 +1081,7 @@ void Pet::startWalk()
         << QStringLiteral(
                "自主行走：%1（%2，%3，%4 px/s，预算 %5 px，行程档 %6-%7 屏宽，迈步段 %8-%9）")
                .arg(picked ? picked->id : QString::fromUtf8(profile->name), gait,
-                    walkDir_ < 0 ? QStringLiteral("向左") : QStringLiteral("向右"),
+                    walkStepX_ < 0 ? QStringLiteral("向左") : QStringLiteral("向右"),
                     QString::number(walkSpeedPxPerSecond_, 'f', 0),
                     QString::number(walkRemainingPx_),
                     QString::number(profile->tripMinFraction, 'f', 2),
@@ -993,33 +1091,38 @@ void Pet::startWalk()
     restartWalkCountdown();
 }
 
-bool Pet::beginTrip(const QString& gait, const WalkProfile& profile, int direction,
-                    int nominalPx, const QRect& bounds)
+bool Pet::beginTrip(const QString& gait, const WalkProfile& profile, int stepX,
+                    int stepY, int nominalPx, const QRect& bounds)
 {
     // The room is measured from where she stands, so a call that names more
     // pixels than the desktop has simply ends at the edge -- the clamp the
     // random draw has always applied. A wedge (less than one step of room) is
     // a refusal, not a reversal: whoever named the direction meant that side.
-    const int room = qMax(0, (direction < 0) ? pos().x() - bounds.left()
-                                             : bounds.right() - pos().x());
+    // Vertical trips room off the work area's top and bottom the same way.
+    const int room = qMax(0, stepX != 0 ? (stepX < 0 ? pos().x() - bounds.left()
+                                                     : bounds.right() - pos().x())
+                                        : (stepY < 0 ? pos().y() - bounds.top()
+                                                     : bounds.bottom() - pos().y()));
     if (room < kWalkMinRoomPx) {
         return false;
     }
-    walkDir_ = direction;
+    walkStepX_ = stepX;
+    walkStepY_ = stepY;
     walkRemainingPx_ = qMin(nominalPx, room);
     // Pixels per second, normalised by the width the pet is drawn at so the size menu scales
     // the stride with the body. displaySize() and not the ink box: it is identical for every
-    // sheet in this pack, whereas the opaque bounds differ from sheet to sheet.
+    // sheet in this pack, whereas the opaque bounds differ from sheet to sheet. Vertical trips
+    // use the same tiers -- she walks or runs upward, she does not drift.
     walkSpeedPxPerSecond_ = profile.widthsPerSecond * displaySize().width();
     walkTravelledPx_ = 0;
     walkClock_.restart();
     walkLastMs_ = 0;
 
     if (gait == sheet_.action().file) {
-        // The Translate sheet is already on stage, which is the case whenever the user picks
-        // a walking action as the base. Walking is what this sheet is for, so there is nothing
-        // to borrow: no override, and baseFile_, the window title and the menu check mark stay
-        // untouched.
+        // The gait is already on stage, which for a Translate sheet is the case whenever the
+        // user picks a walking action as the base. Walking is what this sheet is for, so there
+        // is nothing to borrow: no override, and baseFile_, the window title and the menu
+        // check mark stay untouched.
         armWalk(profile, gait);
     }
     else {
@@ -1027,38 +1130,77 @@ bool Pet::beginTrip(const QString& gait, const WalkProfile& profile, int directi
         // over a second, and translating during it would slide whatever is on screen with its
         // feet planted. applySheet() arms the trip the moment this exact sheet lands.
         walkPendingFile_ = gait;
-        // Looping for the stroll: an override that hands the stage back after one round would
-        // drop the pet onto the base action mid-trip. The dash that turns back is single-round
-        // instead, and its budget is short enough to be spent inside one cycle.
+        // Looping for the stroll and the run: an override that hands the stage back after one
+        // round would end a trip that outlives that round -- endOverride() stops the walk, so
+        // the model's distance would silently truncate at ~one cycle (~3100 px for a run).
+        // With the loop the stride gate's own cycle seam (settle + wind-up, 32 frames) turns
+        // a longer trip into run-pause-run, the exact pattern the crab's long-trip trace
+        // verified. The autonomous dash still ends inside its first cycle, so nothing changes
+        // for the random draw.
         playOverride(gait, profile.loops, override_policy::OverridePolicy::ambient());
     }
     return true;
 }
 
-void Pet::walkToolRequested(int direction, int distancePx, bool run)
+bool Pet::walkToolRequested(int dx, int dy, int distancePx, bool run)
 {
     // Paused means quiet, also for a model-called trip -- the same gate the display
     // lambda applies two connects up.
     if (!playing_) {
-        return;
+        return false;
     }
+    const QString dirWord = dy < 0 ? QStringLiteral("上")
+                            : dy > 0 ? QStringLiteral("下")
+                            : dx < 0 ? QStringLiteral("左")
+                                     : QStringLiteral("右");
     // The shared busy truth, plus the pending window and an empty pool: a model call
     // never interrupts a gesture, another trip, or a gait still decoding. The bubble
-    // case is deliberate -- a trip would carry her speech tail across the screen
-    // (§10.2), so she answers with words and stays put.
+    // case is the one exception: her reply bubble is anchored to her head and a trip
+    // would drag its tail across the screen (§10.2), so the intent is PARKED in the
+    // single slot and flushes from the bubble's Hide event -- the two real bubble calls
+    // that were silently lost here (2026-12-12 log) are what turned the drop into a
+    // park. Newest intent wins; a flush re-checks everything, so anything else that
+    // keeps her busy at that moment is still the plain drop.
     if (isBehaviourBusy() || !walkPendingFile_.isEmpty() || walkPool_.isEmpty()) {
+        // A trip (or its gait decode) already owns the stage: queue this leg
+        // instead of dropping it, so a reply that plans "right then down"
+        // walks both legs in order.
+        if ((walking_ || !walkPendingFile_.isEmpty()) && walkQueue_.size() < kWalkQueueMax) {
+            walkQueue_.append({dx, dy, distancePx, run});
+            qInfo().noquote() << QStringLiteral("模型行走排队：方向 %1，%2 px（队列长 %3）")
+                                        .arg(dirWord).arg(distancePx).arg(walkQueue_.size());
+            return true;
+        }
+        if (chatBubble_ && chatBubble_->isVisible() && !walkPool_.isEmpty()) {
+            // One slot, newest intent wins -- but the leg being overwritten is still
+            // owed its report, and flushParkedWalk() only ever runs the survivor.
+            if (hasParkedWalk_) {
+                conversation_->appendSystemNote(
+                    QStringLiteral("walk 未完成：停靠的那段行程被同一条回复里的下一个调用顶掉了。"), true);
+                conversation_->toolFinished();
+            }
+            hasParkedWalk_ = true;
+            parkedWalkDx_ = dx;
+            parkedWalkDy_ = dy;
+            parkedWalkPx_ = distancePx;
+            parkedWalkRun_ = run;
+            qInfo().noquote() << QStringLiteral("模型行走：气泡开着，收起后自动出发：方向 %1，%2 px")
+                                        .arg(dirWord).arg(distancePx);
+            return true;
+        }
         qInfo().noquote() << QStringLiteral("模型行走暂不可用，忽略：方向 %1，%2 px")
-                                    .arg(direction < 0 ? QStringLiteral("左") : QStringLiteral("右"))
-                                    .arg(distancePx);
-        return;
+                                    .arg(dirWord).arg(distancePx);
+        return false;
     }
-    // The speed tier the call named (run picks the fastest row, the default stroll the
-    // slowest), minus sheets that failed to decode (§10.9) -- the same exclusion the
-    // random draw applies. Distance stays the call's business; only speed comes from
-    // the tier.
-    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
-    const WalkProfile* picked = nullptr;
+    // The gait the call asks for: the speed tier it names (run picks the fastest row,
+    // the default stroll the slowest), minus sheets that failed to decode (§10.9) --
+    // the same exclusion the random draw applies. The tier applies to every direction:
+    // she walks or runs up and down with the same gaits she walks left and right with
+    // (2026-12-12 user decision: no floating -- the word and the drift are both out).
+    // Distance stays the call's business; only speed comes from the tier.
     QString gait;
+    const WalkProfile* picked = nullptr;
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
     for (const QString& file : walkPool_) {
         if (decodeFailures_.isBlocked(file, nowMs)) {
             continue;
@@ -1076,34 +1218,83 @@ void Pet::walkToolRequested(int direction, int distancePx, bool run)
     }
     if (!picked) {
         qInfo().noquote() << QStringLiteral("模型行走没有可用步态，忽略：方向 %1，%2 px")
-                                    .arg(direction < 0 ? QStringLiteral("左") : QStringLiteral("右"))
-                                    .arg(distancePx);
-        return;
+                                    .arg(dirWord).arg(distancePx);
+        return false;
     }
     QScreen* screen = QGuiApplication::screenAt(frameGeometry().center());
     if (!screen) {
         screen = QGuiApplication::primaryScreen();
     }
     if (!screen) {
-        return;
+        return false;
     }
     const QRect bounds = visibleOriginBounds(screen->availableGeometry(), visibleSpriteRect());
-    if (!beginTrip(gait, *picked, direction, distancePx, bounds)) {
+    if (!beginTrip(gait, *picked, dx, dy, distancePx, bounds)) {
         qInfo().noquote() << QStringLiteral("模型行走没有空间，忽略：方向 %1，%2 px")
-                                    .arg(direction < 0 ? QStringLiteral("左") : QStringLiteral("右"))
-                                    .arg(distancePx);
-        return;
+                                    .arg(dirWord).arg(distancePx);
+        return false;
     }
+    walkFromTool_ = true;  // the trip reports to the loop when it ends
     const PetAction* action = library_ ? library_->find(gait) : nullptr;
-    qInfo().noquote() << QStringLiteral("模型行走：%1（%2，%3，%4 px，%5 px/s）")
+    qInfo().noquote() << QStringLiteral("模型行走：%1（%2，向%3，%4 px，%5 px/s）")
                                 .arg(action ? action->id : QString::fromUtf8(picked->name), gait,
-                                     walkDir_ < 0 ? QStringLiteral("向左") : QStringLiteral("向右"),
+                                     dirWord,
                                      QString::number(walkRemainingPx_),
                                      QString::number(walkSpeedPxPerSecond_, 'f', 0));
     // A model-called trip is attention, same as a gesture or a display round: the
     // idle and walk beats must not land on top of it. This also re-arms the walk
     // countdown the trip's end will not re-arm through startWalk().
     noteUserAttention();
+    return true;
+}
+
+// The parked trip flushes when the bubble that blocked it hides (Pet::eventFilter,
+// QEvent::Hide on chatBubble_). Everything is re-checked inside walkToolRequested:
+// the bubble is gone, but a drag, another trip or a pending decode may own the stage
+// instead, and a paused pet stays quiet -- a refusal here is the plain drop, not an
+// error. One slot, newest intent wins, so parking over a parked trip only overwrites.
+void Pet::dispatchToolWalk(int dx, int dy, int px, bool run)
+{
+    // An accepted leg reports from stopWalk() when its trip ends; a refused
+    // one has no trip, so the result goes back right here. Either way the
+    // loop hears exactly once per call.
+    if (!walkToolRequested(dx, dy, px, run)) {
+        conversation_->appendSystemNote(
+            QStringLiteral("walk 未执行：她正被占用，或那个方向没有足够空间。"), true);
+        conversation_->toolFinished();
+    }
+}
+
+void Pet::abandonQueuedWalks()
+{
+    // The user grabbed or paused her: every leg still in the queue is dead,
+    // and each one owes the loop a report.
+    for (int i = 0; i < walkQueue_.size(); ++i) {
+        conversation_->appendSystemNote(
+            QStringLiteral("walk 未执行：用户接管了她（被抓起或暂停），计划中的这段行程取消。"), true);
+        conversation_->toolFinished();
+    }
+    walkQueue_.clear();
+}
+
+void Pet::startNextQueuedWalk()
+{
+    if (walkQueue_.isEmpty()) {
+        return;
+    }
+    const QueuedWalk next = walkQueue_.takeFirst();
+    // Re-enters the full gate: a drag or a pause that started in between
+    // drops the leg exactly like a fresh call -- and reports like one.
+    dispatchToolWalk(next.dx, next.dy, next.px, next.run);
+}
+
+void Pet::flushParkedWalk()
+{
+    if (!hasParkedWalk_) {
+        return;
+    }
+    hasParkedWalk_ = false;
+    dispatchToolWalk(parkedWalkDx_, parkedWalkDy_, parkedWalkPx_, parkedWalkRun_);
 }
 
 void Pet::armWalk(const WalkProfile& profile, const QString& file)
@@ -1121,8 +1312,10 @@ void Pet::armWalk(const WalkProfile& profile, const QString& file)
     // left, so a leftward trip uses the art as drawn and a rightward one is flipped. That is the
     // only way to travel right without the moonwalk of a body that clearly looks left. WalkFacing
     // ::Front exists for a sheet nobody annotated, so no row here is ever exempt from mirroring.
-    mirrored_ = (profile.facing == WalkFacing::Left && walkDir_ > 0)
-        || (profile.facing == WalkFacing::Right && walkDir_ < 0);
+    // A vertical trip (walkStepX_ == 0) reads neither condition: the walk rows are never flipped
+    // when she walks up or down.
+    mirrored_ = (profile.facing == WalkFacing::Left && walkStepX_ > 0)
+        || (profile.facing == WalkFacing::Right && walkStepX_ < 0);
     walkCarry_ = 0.0;
     // The stride window travels with the trip: onWalkTick() only integrates while frame_ is
     // inside it, so the wind-up before the first step and the settle after the last one leave
@@ -1153,14 +1346,53 @@ void Pet::stopWalk()
         const PetAction* gait = library_ ? library_->find(walkFile_) : nullptr;
         // 用时 spans the whole trip, including the frames the stride window held the pet still
         // for, so on a stroll it is longer than the time the window was open and the pet moved.
+        const QString dirWord = walkStepY_ < 0 ? QStringLiteral("向上")
+                                : walkStepY_ > 0 ? QStringLiteral("向下")
+                                : walkStepX_ < 0 ? QStringLiteral("向左")
+                                                 : QStringLiteral("向右");
         qInfo().noquote() << QStringLiteral("行走结束：%1（%2），走了 %3 px，还差 %4 px，用时 %5 ms")
                                  .arg(gait ? gait->id : walkFile_,
-                                      walkDir_ < 0 ? QStringLiteral("向左") : QStringLiteral("向右"),
+                                      dirWord,
                                       QString::number(walkTravelledPx_),
                                       QString::number(qMax(0, walkRemainingPx_)),
                                       QString::number(walkClock_.isValid() ? walkClock_.elapsed() : 0));
     }
     walking_ = false;
+    // Async tool-loop report (see PetConversation::toolFinished): a trip that
+    // a model call started reports here -- finished, cut at an edge, or
+    // interrupted by a grab/pause/menu -- and only then does the loop plan
+    // the next step. The numbers are still valid; the resets come below.
+    if (walkFromTool_) {
+        walkFromTool_ = false;
+        const QString dirWord = walkStepY_ < 0 ? QStringLiteral("上")
+                                : walkStepY_ > 0 ? QStringLiteral("下")
+                                : walkStepX_ < 0 ? QStringLiteral("左")
+                                                 : QStringLiteral("右");
+        QString note;
+        if (walkRemainingPx_ <= 0) {
+            note = QStringLiteral("walk 完成：向%1走了 %2 px，已经停在新位置。")
+                       .arg(dirWord).arg(walkTravelledPx_);
+        } else if (walkTravelledPx_ <= 0) {
+            note = QStringLiteral("walk 未完成：向%1 %2 px 的行程还没出发就被打断了。")
+                       .arg(dirWord).arg(walkTravelledPx_ + walkRemainingPx_);
+        } else {
+            note = QStringLiteral("walk 中途结束：向%1走了 %2 px 后停下（还差 %3 px：碰到了屏幕边缘，或者被用户打断）。")
+                       .arg(dirWord).arg(walkTravelledPx_).arg(walkRemainingPx_);
+        }
+        // User requirement 2026-12-12: a finished walk always confirms the
+        // position. The model reads where she really stopped and whether an
+        // edge blocks further travel, without spending a where call on it.
+        const QString position = positionNoteText();
+        if (!position.isEmpty()) {
+            note += position;
+        }
+        const QString edge = edgeClampText();
+        if (!edge.isEmpty()) {
+            note += edge;
+        }
+        conversation_->appendSystemNote(note, true);
+        conversation_->toolFinished();
+    }
     // The trip is over, so the head is reachable again: hand the hover stream back to the
     // gesture classifier. Only when the pet is really parked -- a stopWalk() that happens
     // during a throw (an override truncation, say) must not reopen hover while the pet is
@@ -1176,6 +1408,8 @@ void Pet::stopWalk()
     // Every trip quantity is cleared here as well as set in startWalk(): a walk cut short by
     // the menu, an edge or a drag must not leave distance outstanding for the next one.
     walkSpeedPxPerSecond_ = 0.0;
+    walkStepX_ = 1;
+    walkStepY_ = 0;
     walkStepFirstFrame_ = 0;
     walkStepLastFrame_ = 0;
     walkRemainingPx_ = 0;
@@ -1300,6 +1534,14 @@ void Pet::onSheetDecoded(const QString& file, const SpriteSheet& sheet, bool ok,
             wantedFile_.clear();
             wantedMode_ = Wanted::None;
         }
+        // A trip is armed against its gait, so a gait that cannot decode ends the
+        // trip. Ending it through stopWalk() is what gives the tool loop its report
+        // and writes the honest note; leaving walkPendingFile_ set kept isWalkBusy()
+        // true for the rest of the process and leaked walkFromTool_ into whichever
+        // trip ended next, fabricating a note about a leg nobody walked.
+        if (file == walkPendingFile_) {
+            stopWalk();
+        }
         return;
     }
     qInfo().noquote() << QStringLiteral("后台解码 %1：%2 ms").arg(file).arg(elapsedMs);
@@ -1406,6 +1648,9 @@ void Pet::applySheet(const SpriteSheet& sheet)
     // change passes through, which is why the guard lives here and not in setSheet().
     if (walking_ && sheet.action().file != walkFile_) {
         stopWalk();
+        // The gait this journey was planned against is gone with the trip, so the
+        // legs behind it are void -- and every one of them is still owed its report.
+        abandonQueuedWalks();
     }
     sheet_ = sheet;
     frame_ = 0;
@@ -1466,7 +1711,15 @@ void Pet::endOverride()
     // this only ends it because handing the stage back means the pet is no longer out
     // walking. On the base-walk path overrideFile_ is empty and the early return below
     // leaves the base alone.
+    // A trip that ends here ends by force, so the legs still planned behind it are
+    // void and every one of them owes the tool loop a report. The guard is what
+    // keeps a natural leg end working: that path calls stopWalk() first and then
+    // needs its queue intact for startNextQueuedWalk().
+    const bool tripCut = walking_ || !walkPendingFile_.isEmpty();
     stopWalk();
+    if (tripCut) {
+        abandonQueuedWalks();
+    }
     // A drag can end before its reaction finished decoding. That pending override
     // has to be dropped, otherwise it would take the stage after the button is
     // already gone.
@@ -1479,6 +1732,14 @@ void Pet::endOverride()
     // and the stage stops being busy right here. §4.5 -- the request is deferred, not
     // dropped -- so it is taken out of the slot whether or not there was an override to
     // hand back.
+    // Async tool-loop report for display: the performance is over the moment
+    // the stage goes back -- played out, or cut short by a grab/pause/menu.
+    if (displayFromTool_) {
+        displayFromTool_ = false;
+        conversation_->appendSystemNote(
+            QStringLiteral("display 结束：动作「%1」的表演已经结束。").arg(displayToolName_), true);
+        conversation_->toolFinished();
+    }
     const bool parkedArmed = pendingGestureArmed_;
     const QString parkedFile = pendingGestureFile_;
     pendingGestureArmed_ = false;
@@ -1709,32 +1970,49 @@ void Pet::onWalkTick()
     }
     // Stride phase gate. Outside the row's window the character has no foot on the ground --
     // move-crab-walk winds up with the fan until f13 and settles from f103 on -- so nothing is
-    // integrated, nothing is charged to the budget and the trip simply waits. This is NOT the
-    // blocked case: the blocked case is a decided step whose clamped target equals the current
-    // position, and that test lives further down where only an open gate can reach it. Treating
-    // a closed gate as blocked would end every trip on its first wind-up tick, which is the
-    // one-tick bug again.
-    if (frame_ < walkStepFirstFrame_ || frame_ > walkStepLastFrame_) {
+    // integrated, nothing is charged to the budget and the trip simply waits. A 0-0 window (a
+    // row without a stride phase) would gate nothing; no armed trip carries one today.
+    // This is NOT the blocked case: the blocked case is a decided step whose clamped target
+    // equals the current position, and that test lives further down where only an open gate can
+    // reach it. Treating a closed gate as blocked would end every trip on its first wind-up
+    // tick, which is the one-tick bug again.
+    if (walkStepFirstFrame_ != walkStepLastFrame_
+        && (frame_ < walkStepFirstFrame_ || frame_ > walkStepLastFrame_)) {
         return;
     }
-    walkCarry_ += qreal(walkDir_) * walkSpeedPxPerSecond_ * (qreal(dt) / 1000.0);
-    // Truncate toward zero and keep the remainder's sign, so a leftward walk accumulates
-    // fractional pixels exactly as a rightward one does.
-    const int step = (walkCarry_ >= 0.0) ? int(walkCarry_) : -int(-walkCarry_);
+    // The carry is a magnitude now: the unit direction (walkStepX_, walkStepY_) is applied
+    // where the step is spent, exactly one axis of it.
+    walkCarry_ += walkSpeedPxPerSecond_ * (qreal(dt) / 1000.0);
+    int step = int(walkCarry_);
     walkCarry_ -= qreal(step);
     if (step == 0) {
         return;
     }
-    QPoint target = pos() + QPoint(step, 0);
+    // The last stride is truncated to what the budget still owes, so a finished trip lands
+    // exactly on its distance -- at 511 px/s a full tick is 8 px, and an untruncated last
+    // stride used to overshoot by up to that much (measured +5 on a 150 px vertical run).
+    // Short is still impossible: the truncation only bites on the final tick.
+    if (step > walkRemainingPx_) {
+        step = walkRemainingPx_;
+    }
+    QPoint target = pos() + QPoint(walkStepX_ * step, walkStepY_ * step);
     QScreen* screen = QGuiApplication::screenAt(frameGeometry().center());
     if (!screen) {
         screen = QGuiApplication::primaryScreen();
     }
     if (screen) {
         // Same clamp the fling bounce and the tray recall use: the character's visible box,
-        // not the window rect.
+        // not the window rect. Only the MOVING axis is clamped -- the bounds derive from the
+        // gait's own sprite rect, and a trip that just switched sheets would otherwise snap
+        // the stationary axis by the few pixels the two sheets' opaque boxes differ (measured
+        // 3 px between the crab and the run, 2026-12-12: a pure vertical run drifted +3 in x).
+        // The stationary coordinate is the user's/window's, not this trip's business.
         const QRect bounds = visibleOriginBounds(screen->availableGeometry(), visibleSpriteRect());
-        target.setX(qBound(bounds.left(), target.x(), bounds.right()));
+        if (walkStepX_ != 0) {
+            target.setX(qBound(bounds.left(), target.x(), bounds.right()));
+        } else {
+            target.setY(qBound(bounds.top(), target.y(), bounds.bottom()));
+        }
     }
     // The budget is spent on pixels the window actually covered, so it has to be measured
     // against where the pet stood BEFORE the move. Deriving `moved` from the clamped target
@@ -1742,7 +2020,7 @@ void Pet::onWalkTick()
     // unconditionally true, so every trip closed on its first non-zero step: one 83 ms tick,
     // 17 px at 211 px/s, 55 px at 669 px/s. That is the "walks one stride and stops" report.
     const QPoint before = pos();
-    const int moved = qAbs(target.x() - before.x());
+    const int moved = qAbs(target.x() - before.x()) + qAbs(target.y() - before.y());
     walkTravelledPx_ += moved;
     walkRemainingPx_ -= moved;
     if (moved > 0) {
@@ -1754,6 +2032,7 @@ void Pet::onWalkTick()
     if (walkRemainingPx_ <= 0 || moved == 0) {
         stopWalk();
         endOverride();
+        startNextQueuedWalk();  // the next leg of a planned journey, if any
         return;
     }
     update();
@@ -1765,6 +2044,7 @@ void Pet::setPlaying(bool playing)
     // user chose rather than whatever idle bit happened to be mid-cycle.
     if (!playing) {
         endOverride();
+        abandonQueuedWalks();  // a paused pet finishes no planned journey
     }
     playing_ = playing;
     if (playing_ && sheet_.frameCount() > 1) {
@@ -1804,8 +2084,10 @@ void Pet::mousePressEvent(QMouseEvent* event)
         // mouseMoveEvent, and only if the hand actually travels far enough.
         stopFling(false);
         // Grabbing the pet cancels a walk in progress: a walk that keeps translating
-        // under the user's cursor would fight the drag.
+        // under the user's cursor would fight the drag. The queued legs go with
+        // it -- the user took over, the planned journey is void.
         stopWalk();
+        abandonQueuedWalks();
         // The classifier runs on its own monotonic clock, armed once for the life of the
         // window (see the constructor) so the hold deadline, the double-tap interval and the
         // 1.5 s rub window all share a zero that never jumps. Re-arming it here would look
@@ -1817,7 +2099,13 @@ void Pet::mousePressEvent(QMouseEvent* event)
         // which is why every single click flashed the "being dragged" sheet; it now waits
         // behind the 6 px boundary in mouseMoveEvent(), so a tap stays a tap. The call is
         // still made on press because that is where the origin and the deadline live.
-        classifier_.press(gesturePoint(event->localPos()), nowMs);
+        // GLOBAL, and that is not a style choice: the window chases the cursor during a
+        // drag (see move() below, whose offset is exactly pressGlobal - pressTopLeft), so
+        // in local coordinates every sample during a drag is the press point itself -- the
+        // 6 px boundary could never be crossed, the fling speed was always 0, and Drag and
+        // Fling were unreachable. Hover samples stay LOCAL on purpose: the head zone is
+        // about the sprite sliding under a still cursor, which is the other question.
+        classifier_.press(gesturePoint(event->globalPosition()), nowMs);
         dragging_ = true;
         dragOverrideStarted_ = false;
         dragOffset_ = event->globalPosition().toPoint() - frameGeometry().topLeft();
@@ -1847,7 +2135,7 @@ void Pet::mouseMoveEvent(QMouseEvent* event)
         // classifier reports that edge once, so the reaction is grabbed exactly per gesture
         // instead of on every button-down.
         if (!dragOverrideStarted_ &&
-            classifier_.move(gesturePoint(event->localPos()), nowMs) == gesture::Gesture::Drag) {
+            classifier_.move(gesturePoint(event->globalPosition()), nowMs) == gesture::Gesture::Drag) {
             dragOverrideStarted_ = true;
             qInfo().noquote() << QStringLiteral("手势：拖拽");
             // The manifest ships a dedicated "being dragged" reaction; loop it while the
@@ -2567,6 +2855,250 @@ void Pet::closeEvent(QCloseEvent* event)
     qApp->quit();
 }
 
+// The voice path (2026-12-12). Push-to-talk: the first mic click opens the
+// microphone, the second closes it and sends the recording through the SAME
+// conversation send the keyboard uses -- so voice commands reach the tools and
+// the memory exactly like typed ones. Every refusal is a quiet status line in
+// the bubble, never a dialog (§13).
+void Pet::onBubbleMic()
+{
+    if (recording_) {
+        recording_ = false;
+        chatBubble_->setRecording(false);
+        recorder_->stop();  // captured() follows into sendRecorded(), on this same stack
+        // A push-to-talk with nothing said has no audio to transcribe, and stop()
+        // deliberately emits nothing for it. Without this line the bubble would just
+        // sit on "正在听…" with no explanation and no way to tell it ended.
+        if (!awaitingAsr_) {
+            chatBubble_->showStatus(tr("没听到什么，再说一次试试。"));
+        }
+        return;
+    }
+    if (awaitingAsr_) {
+        chatBubble_->showStatus(tr("还在识别上一句…"));
+        return;
+    }
+    if (conversation_->isBusy()) {
+        chatBubble_->showStatus(tr("她还在回话，稍后再说"));
+        return;
+    }
+    const QString baseUrl = appConfig::modelUrl(QString());
+    if (baseUrl.isEmpty()) {
+        chatBubble_->showStatus(tr("还没有配置模型地址：请先在「设置 → 模型」填写地址、密钥与模型名称。"));
+        return;
+    }
+    if (nativeVoiceBase(baseUrl).isEmpty()) {
+        chatBubble_->showStatus(tr("语音识别端点不可用：模型地址需要是 DashScope 兼容地址（…/compatible-mode/v1）。"));
+        return;
+    }
+    player_->stop();  // never talk over the microphone
+    if (!recorder_->start()) {
+        chatBubble_->showStatus(tr("没有可用的麦克风"));
+        return;
+    }
+    recording_ = true;
+    chatBubble_->setRecording(true);
+    chatBubble_->showStatus(tr("正在听…"));
+}
+
+void Pet::onBubbleSpeak()
+{
+    const bool next = !appConfig::voiceSpeak(false);
+    appConfig::setVoiceSpeak(next);
+    chatBubble_->setSpeaking(next);
+}
+
+// The bubble is the only surface that ever holds the microphone, so its dismissal
+// has to end the capture. This is a cancellation rather than a stop: audio gathered
+// behind a window the user already closed is neither worth sending nor worth
+// keeping, and the 30 s cap used to deliver it anyway -- a transcript of whatever the
+// room said after the user hung the bubble up, sent as if it had just been asked.
+void Pet::cancelRecording()
+{
+    if (!recording_) {
+        return;
+    }
+    recording_ = false;
+    recorder_->cancel();
+    if (chatBubble_) {
+        chatBubble_->setRecording(false);
+    }
+    qInfo().noquote() << QStringLiteral("语音：气泡收起，本次录音已取消（未发送）");
+}
+
+void Pet::sendRecorded(const QByteArray& wav)
+{
+    // Barge-in: the user spoke, so her voice yields. The synthesis in flight
+    // is abandoned and everything waiting to be spoken is dropped -- without
+    // this the ASR would hit a busy voice channel and the recording would be
+    // lost with no feedback. abort() emits nothing, so the flags are cleared
+    // here rather than by a terminal signal.
+    player_->stop();
+    voiceClient_->abort();
+    awaitingTts_ = false;
+    speakQueue_.clear();
+    awaitingAsr_ = true;
+    chatBubble_->showStatus(tr("识别中…"));
+    voiceClient_->asr(appConfig::modelUrl(QString()), appConfig::modelKey(),
+                      appConfig::voiceName(QStringLiteral("qwen3-asr-flash")), wav);
+}
+
+namespace {
+
+// Waiting lines cap for the synthesis queue (see Pet::speakQueue_).
+constexpr int kSpeakQueueMax = 4;
+
+// Markdown -> plain speech. The bubble renders Markdown, so that is what the
+// user reads; the markup itself must not reach the synthesizer.
+QString spokenPlainText(QString text)
+{
+    static const QRegularExpression link(QStringLiteral("\\[([^\\]]+)\\]\\([^)]*\\)"));
+    text.replace(link, QStringLiteral("\\1"));
+    static const QRegularExpression lineMarker(
+        QStringLiteral("(?m)^\\s*(?:#{1,6}\\s+|>\\s?|[-*+]\\s+|\\d+[.)]\\s+)"));
+    text.replace(lineMarker, QString());
+    static const QRegularExpression emphasis(QStringLiteral("\\*\\*|__|~~|`|\\*"));
+    text.replace(emphasis, QString());
+    return text.simplified();
+}
+
+// The context-length cap cuts at a sentence boundary when it can: a hard
+// left(n) would chop mid-word and the synthesizer would read half a thought.
+QString cutAtSentenceBoundary(const QString& text, int limit)
+{
+    if (limit <= 0 || text.size() <= limit) {
+        return limit <= 0 ? QString() : text;
+    }
+    QString head = text.left(limit);
+    int cut = -1;
+    for (const QChar mark : QStringLiteral("。！？!?…\n")) {
+        cut = qMax(cut, head.lastIndexOf(mark));
+    }
+    if (cut >= limit / 2) {
+        head = head.left(cut + 1);
+    }
+    return head.trimmed();
+}
+
+} // namespace
+
+void Pet::pumpSpeakQueue()
+{
+    if (awaitingTts_ || speakQueue_.isEmpty()) {
+        return;
+    }
+    speakReply(speakQueue_.takeFirst());
+}
+
+void Pet::speakReply(const QString& text)
+{
+    qInfo().noquote() << QStringLiteral("朗读：回复定稿进入 speakReply（%1 字）").arg(text.size());
+    if (!appConfig::voiceSpeak(false)) {
+        qInfo().noquote() << QStringLiteral("朗读：开关关闭，跳过");
+        return;
+    }
+    if (awaitingTts_) {
+        // Serialize instead of dropping: the reply is kept and spoken right
+        // after the synthesis in flight. Cap drops the OLDEST waiting line so
+        // the newest words are never the ones lost.
+        if (speakQueue_.size() >= kSpeakQueueMax) {
+            speakQueue_.removeFirst();
+            qInfo().noquote() << QStringLiteral("朗读：排队已满，丢弃最早一条");
+        }
+        speakQueue_.append(text);
+        qInfo().noquote() << QStringLiteral("朗读：合成进行中，排队（队列长 %1）").arg(speakQueue_.size());
+        return;
+    }
+    const QString baseUrl = appConfig::modelUrl(QString());
+    const QString native = nativeVoiceBase(baseUrl);
+    if (native.isEmpty()) {
+        return;  // not a DashScope-compatible URL: the voice half stays off
+    }
+    // She reads what the user reads: tool-call blocks come out, and so does
+    // the markup the bubble renders away -- asterisks and heading hashes read
+    // aloud are not her words.
+    const QString spokenFull = spokenPlainText(action_tool::displayText(text));
+    if (spokenFull.isEmpty()) {
+        qInfo().noquote() << QStringLiteral("朗读：剥离工具调用后无正文，跳过");
+        return;
+    }
+    // The default voice belongs to a family: Cherry is a qwen3-tts voice and is
+    // INVALID on the qwen-audio-3.0 TTS models (measured: InvalidParameter
+    // "Request voice is invalid"). Pick the family-matching default unless the
+    // user stored a voice of their own.
+    const bool ttsAudioFamily = appConfig::voiceTtsModel(
+        QStringLiteral("qwen3-tts-flash")).startsWith(QLatin1String("qwen-audio"));
+    const QString fallbackVoice = ttsAudioFamily
+        ? QStringLiteral("longanlingxin")   // qwen-audio-3.0 system voice
+        : QStringLiteral("Cherry");
+    qInfo().noquote() << QStringLiteral("朗读：开始合成（%1 字，端点 %2）")
+                              .arg(spokenFull.size()).arg(native);
+    awaitingTts_ = true;
+    const QString spokenText = cutAtSentenceBoundary(spokenFull, appConfig::voiceContextLen(600));
+    voiceClient_->tts(native, appConfig::modelKey(),
+                      appConfig::voiceTtsModel(QStringLiteral("qwen3-tts-flash")),
+                      appConfig::voiceTtsVoice(fallbackVoice), spokenText);
+}
+
+QString Pet::positionNoteText() const
+{
+    QScreen* screen = QGuiApplication::screenAt(frameGeometry().center());
+    if (!screen) {
+        screen = QGuiApplication::primaryScreen();
+    }
+    if (!screen) {
+        return QString();
+    }
+    const QPoint topLeft = mapToGlobal(visibleSpriteRect().topLeft());
+    const QRect avail = screen->availableGeometry();
+    return QStringLiteral("我现在位于桌面坐标 (%1, %2)，所在屏幕工作区为 %3×%4，右下角坐标 (%5, %6)。")
+        .arg(topLeft.x()).arg(topLeft.y())
+        .arg(avail.width()).arg(avail.height())
+        .arg(avail.right()).arg(avail.bottom());
+}
+
+QString Pet::edgeClampText() const
+{
+    QScreen* screen = QGuiApplication::screenAt(frameGeometry().center());
+    if (!screen) {
+        screen = QGuiApplication::primaryScreen();
+    }
+    if (!screen) {
+        return QString();
+    }
+    const QRect bounds = visibleOriginBounds(screen->availableGeometry(), visibleSpriteRect());
+    QStringList edges;
+    if (pos().x() <= bounds.left()) {
+        edges << QStringLiteral("左");
+    }
+    if (pos().x() >= bounds.right()) {
+        edges << QStringLiteral("右");
+    }
+    if (pos().y() <= bounds.top()) {
+        edges << QStringLiteral("上");
+    }
+    if (pos().y() >= bounds.bottom()) {
+        edges << QStringLiteral("下");
+    }
+    if (edges.isEmpty()) {
+        return QString();
+    }
+    return QStringLiteral("已经贴着屏幕%1边缘，往那边走不动了。").arg(edges.join(QString()));
+}
+
+QString Pet::nativeVoiceBase(const QString& baseUrl) const
+{
+    // The TTS generation endpoint lives on the DashScope-native /api/v1 tree,
+    // one level away from the compatible-mode tree the text chat uses. Deriving
+    // keeps ONE configured address; a URL without the marker gets no voice at
+    // all rather than a guessed endpoint.
+    const int marker = baseUrl.lastIndexOf(QLatin1String("/compatible-mode/v1"));
+    if (marker < 0) {
+        return QString();
+    }
+    return baseUrl.left(marker) + QLatin1String("/api/v1");
+}
+
 // Qt 6.9 has no QWidget::hidden signal, so the surfaces that suspend click-through (tray
 // menu, head buttons, speech bubble) report their dismissal through this filter instead.
 // QEvent::Hide is dispatched after isVisible() has already turned false, which is the
@@ -2580,6 +3112,13 @@ bool Pet::eventFilter(QObject* watched, QEvent* event)
             applyClickThrough(QStringLiteral("头顶按钮关闭"));
         } else if (watched == chatBubble_) {
             applyClickThrough(QStringLiteral("对话气泡关闭"));
+            // The microphone belongs to this surface and to nothing else: closing it
+            // ends the capture, as a cancellation rather than a finished sentence.
+            cancelRecording();
+            // The walk a model call parked while the bubble was open leaves with the
+            // bubble: flushParkedWalk() re-checks everything, so this is a no-op
+            // unless she is actually free to walk now.
+            flushParkedWalk();
         }
     }
     return QWidget::eventFilter(watched, event);

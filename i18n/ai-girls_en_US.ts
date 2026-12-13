@@ -6,7 +6,7 @@
     <message>
         <location filename="../src/ActionsPage.cpp" line="169"/>
         <source>动作库</source>
-        <translation>Action Library</translation>
+        <translation>Action library</translation>
     </message>
     <message>
         <location filename="../src/ActionsPage.cpp" line="170"/>
@@ -18,31 +18,31 @@
     <name>AiGirls</name>
     <message>
         <location filename="../src/AiGirls.cpp" line="37"/>
-        <location filename="../src/AiGirls.cpp" line="198"/>
+        <location filename="../src/AiGirls.cpp" line="208"/>
         <source>ai娘</source>
         <translation>ai娘</translation>
     </message>
     <message>
         <location filename="../src/AiGirls.cpp" line="77"/>
-        <location filename="../src/AiGirls.cpp" line="199"/>
+        <location filename="../src/AiGirls.cpp" line="209"/>
         <source>角色</source>
         <translation>Role</translation>
     </message>
     <message>
         <location filename="../src/AiGirls.cpp" line="78"/>
-        <location filename="../src/AiGirls.cpp" line="200"/>
+        <location filename="../src/AiGirls.cpp" line="210"/>
         <source>动作</source>
         <translation>Actions</translation>
     </message>
     <message>
         <location filename="../src/AiGirls.cpp" line="83"/>
-        <location filename="../src/AiGirls.cpp" line="201"/>
+        <location filename="../src/AiGirls.cpp" line="211"/>
         <source>会话</source>
         <translation>Chat</translation>
     </message>
     <message>
         <location filename="../src/AiGirls.cpp" line="84"/>
-        <location filename="../src/AiGirls.cpp" line="202"/>
+        <location filename="../src/AiGirls.cpp" line="212"/>
         <source>设置</source>
         <translation>Settings</translation>
     </message>
@@ -52,7 +52,7 @@
     <message>
         <location filename="../src/ChatMsgEdit.cpp" line="116"/>
         <source>输入消息，Enter 发送，Shift+Enter 换行。</source>
-        <translation>Type a message. Enter sends, Shift+Enter starts a new line.</translation>
+        <translation>Type a message; Enter sends, Shift+Enter breaks a line.</translation>
     </message>
     <message>
         <location filename="../src/ChatMsgEdit.cpp" line="186"/>
@@ -82,20 +82,20 @@
     <message>
         <location filename="../src/ChatMsgEdit.cpp" line="215"/>
         <source>全选</source>
-        <translation>Select All</translation>
+        <translation>Select all</translation>
     </message>
 </context>
 <context>
     <name>ChatPage</name>
     <message>
-        <location filename="../src/ChatPage.cpp" line="174"/>
-        <source>还没有聊天。配置好「设置 → 模型」后，就能在这里和 ai娘 说话。</source>
-        <translation>No chat yet. Configure &quot;Settings → Model&quot; and you can talk to ai娘 here.</translation>
-    </message>
-    <message>
         <location filename="../src/ChatPage.cpp" line="81"/>
         <source>处理中…</source>
-        <translation>Processing…</translation>
+        <translation>Working…</translation>
+    </message>
+    <message>
+        <location filename="../src/ChatPage.cpp" line="174"/>
+        <source>还没有聊天。配置好「设置 → 模型」后，就能在这里和 ai娘 说话。</source>
+        <translation>No conversation yet. Once Settings - Model is configured, you can talk to ai娘 here.</translation>
     </message>
 </context>
 <context>
@@ -108,7 +108,7 @@
     <message>
         <location filename="../src/MessageBubble.cpp" line="95"/>
         <source>全选</source>
-        <translation>Select All</translation>
+        <translation>Select all</translation>
     </message>
 </context>
 <context>
@@ -125,59 +125,134 @@
     </message>
 </context>
 <context>
+    <name>Pet</name>
+    <message>
+        <location filename="../src/Pet.cpp" line="585"/>
+        <source>识别失败：%1</source>
+        <translation>Recognition failed: %1</translation>
+    </message>
+    <message>
+        <location filename="../src/Pet.cpp" line="591"/>
+        <source>播放失败：没有可用的扬声器</source>
+        <translation>Playback failed: no usable speaker.</translation>
+    </message>
+    <message>
+        <location filename="../src/Pet.cpp" line="598"/>
+        <source>语音合成失败：%1</source>
+        <translation>Speech synthesis failed: %1</translation>
+    </message>
+    <message>
+        <location filename="../src/Pet.cpp" line="2808"/>
+        <source>还在识别上一句…</source>
+        <translation>Still recognising the previous line…</translation>
+    </message>
+    <message>
+        <location filename="../src/Pet.cpp" line="2812"/>
+        <source>她还在回话，稍后再说</source>
+        <translation>She is still replying; try again shortly.</translation>
+    </message>
+    <message>
+        <location filename="../src/Pet.cpp" line="2817"/>
+        <source>还没有配置模型地址：请先在「设置 → 模型」填写地址、密钥与模型名称。</source>
+        <translation>No model address yet: fill in the address, key and model name under Settings - Model first.</translation>
+    </message>
+    <message>
+        <location filename="../src/Pet.cpp" line="2821"/>
+        <source>语音识别端点不可用：模型地址需要是 DashScope 兼容地址（…/compatible-mode/v1）。</source>
+        <translation>Speech endpoint unavailable: the model address must be a DashScope compatible URL (.../compatible-mode/v1).</translation>
+    </message>
+    <message>
+        <location filename="../src/Pet.cpp" line="2826"/>
+        <source>没有可用的麦克风</source>
+        <translation>No usable microphone.</translation>
+    </message>
+    <message>
+        <location filename="../src/Pet.cpp" line="2831"/>
+        <source>正在听…</source>
+        <translation>Listening…</translation>
+    </message>
+    <message>
+        <location filename="../src/Pet.cpp" line="2853"/>
+        <source>识别中…</source>
+        <translation>Recognising…</translation>
+    </message>
+</context>
+<context>
     <name>PetChatBubble</name>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="177"/>
+        <location filename="../src/PetChatBubble.cpp" line="183"/>
         <source>处理中…</source>
-        <translation>Processing…</translation>
+        <translation>Working…</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="240"/>
+        <location filename="../src/PetChatBubble.cpp" line="246"/>
         <source>输入想说的话…</source>
-        <translation>Say something…</translation>
+        <translation>Type what you want to say…</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="241"/>
+        <location filename="../src/PetChatBubble.cpp" line="247"/>
         <source>在会话页继续</source>
-        <translation>Continue in the chat page</translation>
+        <translation>Continue on the Chat page</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="242"/>
+        <location filename="../src/PetChatBubble.cpp" line="248"/>
         <source>关闭</source>
         <translation>Close</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="272"/>
-        <location filename="../src/PetChatBubble.cpp" line="273"/>
+        <location filename="../src/PetChatBubble.cpp" line="278"/>
+        <location filename="../src/PetChatBubble.cpp" line="279"/>
         <source>停止</source>
         <translation>Stop</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="272"/>
-        <location filename="../src/PetChatBubble.cpp" line="273"/>
+        <location filename="../src/PetChatBubble.cpp" line="278"/>
+        <location filename="../src/PetChatBubble.cpp" line="279"/>
         <source>发送</source>
         <translation>Send</translation>
+    </message>
+    <message>
+        <location filename="../src/PetChatBubble.cpp" line="286"/>
+        <location filename="../src/PetChatBubble.cpp" line="287"/>
+        <source>停止录音</source>
+        <translation>Stop recording</translation>
+    </message>
+    <message>
+        <location filename="../src/PetChatBubble.cpp" line="286"/>
+        <location filename="../src/PetChatBubble.cpp" line="287"/>
+        <source>语音输入</source>
+        <translation>Voice input</translation>
+    </message>
+    <message>
+        <location filename="../src/PetChatBubble.cpp" line="292"/>
+        <source>朗读开着，点按关闭</source>
+        <translation>Speak-back is on; click to turn it off</translation>
+    </message>
+    <message>
+        <location filename="../src/PetChatBubble.cpp" line="292"/>
+        <source>朗读关着，点按开启</source>
+        <translation>Speak-back is off; click to turn it on</translation>
     </message>
 </context>
 <context>
     <name>PetConversation</name>
     <message>
-        <location filename="../src/PetConversation.cpp" line="51"/>
+        <location filename="../src/PetConversation.cpp" line="56"/>
         <source>模型没有返回内容。</source>
-        <translation>The model returned no content.</translation>
+        <translation>The model returned nothing.</translation>
     </message>
     <message>
-        <location filename="../src/PetConversation.cpp" line="72"/>
+        <location filename="../src/PetConversation.cpp" line="99"/>
         <source>发送失败：%1</source>
         <translation>Send failed: %1</translation>
     </message>
     <message>
-        <location filename="../src/PetConversation.cpp" line="91"/>
+        <location filename="../src/PetConversation.cpp" line="118"/>
         <source>还没有配置模型地址：请先在「设置 → 模型」填写地址、密钥与模型名称。</source>
-        <translation>No model URL configured yet: fill in the URL, API key and model name under &quot;Settings → Model&quot; first.</translation>
+        <translation>No model address yet: fill in the address, key and model name under Settings - Model first.</translation>
     </message>
     <message>
-        <location filename="../src/PetConversation.cpp" line="136"/>
+        <location filename="../src/PetConversation.cpp" line="186"/>
         <source>已停止。</source>
         <translation>Stopped.</translation>
     </message>
@@ -204,7 +279,7 @@
     <message>
         <location filename="../src/RolePage.cpp" line="79"/>
         <source>选择桌宠的显示大小。</source>
-        <translation>Choose how large the pet shows up.</translation>
+        <translation>Choose the pet&apos;s display size.</translation>
     </message>
 </context>
 <context>
@@ -232,19 +307,19 @@
     <name>SettingsPage</name>
     <message>
         <location filename="../src/SettingsPage.cpp" line="62"/>
-        <location filename="../src/SettingsPage.cpp" line="274"/>
+        <location filename="../src/SettingsPage.cpp" line="342"/>
         <source>浅色</source>
         <translation>Light</translation>
     </message>
     <message>
         <location filename="../src/SettingsPage.cpp" line="63"/>
-        <location filename="../src/SettingsPage.cpp" line="275"/>
+        <location filename="../src/SettingsPage.cpp" line="343"/>
         <source>深色</source>
         <translation>Dark</translation>
     </message>
     <message>
         <location filename="../src/SettingsPage.cpp" line="66"/>
-        <location filename="../src/SettingsPage.cpp" line="276"/>
+        <location filename="../src/SettingsPage.cpp" line="344"/>
         <source>暗色</source>
         <translation>Atom One Dark</translation>
     </message>
@@ -264,13 +339,8 @@
         <translation>Edit API key</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="175"/>
-        <source>修改模型名称</source>
-        <translation>Edit model name</translation>
-    </message>
-    <message>
         <location filename="../src/SettingsPage.cpp" line="176"/>
-        <location filename="../src/SettingsPage.cpp" line="282"/>
+        <location filename="../src/SettingsPage.cpp" line="350"/>
         <source>OpenAI 兼容接口的模型 ID，随每次请求发送。</source>
         <translation>Model ID for the OpenAI-compatible endpoint, sent with every request.</translation>
     </message>
@@ -280,122 +350,173 @@
         <translation>Edit context length</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="238"/>
-        <location filename="../src/SettingsPage.cpp" line="251"/>
+        <location filename="../src/SettingsPage.cpp" line="207"/>
+        <source>修改语音识别模型</source>
+        <translation>Edit speech recognition model</translation>
+    </message>
+    <message>
+        <location filename="../src/SettingsPage.cpp" line="208"/>
+        <location filename="../src/SettingsPage.cpp" line="353"/>
+        <source>听你说话用的模型 ID；留空用内置默认。</source>
+        <translation>The model ID that listens to you; leave blank for the built-in default.</translation>
+    </message>
+    <message>
+        <location filename="../src/SettingsPage.cpp" line="218"/>
+        <source>修改语音合成模型</source>
+        <translation>Edit speech synthesis model</translation>
+    </message>
+    <message>
+        <location filename="../src/SettingsPage.cpp" line="219"/>
+        <location filename="../src/SettingsPage.cpp" line="354"/>
+        <source>她开口说话用的模型 ID；留空用内置默认。</source>
+        <translation>The model ID she speaks with; leave blank for the built-in default.</translation>
+    </message>
+    <message>
+        <location filename="../src/SettingsPage.cpp" line="229"/>
+        <source>修改语音上下文长度</source>
+        <translation>Edit voice context length</translation>
+    </message>
+    <message>
+        <location filename="../src/SettingsPage.cpp" line="230"/>
+        <location filename="../src/SettingsPage.cpp" line="355"/>
+        <source>朗读送合成前的最大字符数（语音服务单次上限 600）。</source>
+        <translation>Maximum characters of a reply handed to synthesis (the speech service allows 600 per request).</translation>
+    </message>
+    <message>
+        <location filename="../src/SettingsPage.cpp" line="281"/>
+        <location filename="../src/SettingsPage.cpp" line="294"/>
         <source>未设置</source>
         <translation>Not set</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="258"/>
+        <location filename="../src/SettingsPage.cpp" line="301"/>
         <source>已保存于本地 model.key 文件</source>
         <translation>Stored in the local model.key file</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="270"/>
+        <location filename="../src/SettingsPage.cpp" line="315"/>
+        <location filename="../src/SettingsPage.cpp" line="325"/>
+        <source>跟随内置默认</source>
+        <translation>Follow built-in default</translation>
+    </message>
+    <message>
+        <location filename="../src/SettingsPage.cpp" line="338"/>
         <source>外观</source>
         <translation>Appearance</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="271"/>
+        <location filename="../src/SettingsPage.cpp" line="339"/>
         <source>应用主题</source>
         <translation>App theme</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="271"/>
+        <location filename="../src/SettingsPage.cpp" line="339"/>
         <source>选择应用显示的配色主题。</source>
         <translation>Choose which color theme the app displays.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="277"/>
+        <location filename="../src/SettingsPage.cpp" line="345"/>
         <source>语言</source>
         <translation>Language</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="278"/>
+        <location filename="../src/SettingsPage.cpp" line="346"/>
         <source>界面语言</source>
         <translation>Display language</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="278"/>
+        <location filename="../src/SettingsPage.cpp" line="346"/>
         <source>选择界面显示的语言。</source>
         <translation>Choose which language the interface uses.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="279"/>
-        <source>模型</source>
-        <translation>Model</translation>
-    </message>
-    <message>
-        <location filename="../src/SettingsPage.cpp" line="280"/>
+        <location filename="../src/SettingsPage.cpp" line="348"/>
         <source>模型服务地址</source>
         <translation>Model base URL</translation>
     </message>
     <message>
         <location filename="../src/SettingsPage.cpp" line="150"/>
-        <location filename="../src/SettingsPage.cpp" line="280"/>
+        <location filename="../src/SettingsPage.cpp" line="348"/>
         <source>兼容 OpenAI 格式的接口基地址，留空表示不连接。</source>
         <translation>OpenAI-compatible base URL. Leave blank to disable.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="281"/>
+        <location filename="../src/SettingsPage.cpp" line="175"/>
+        <source>修改文本模型</source>
+        <translation>Edit text model</translation>
+    </message>
+    <message>
+        <location filename="../src/SettingsPage.cpp" line="349"/>
         <source>API 密钥</source>
         <translation>API key</translation>
     </message>
     <message>
         <location filename="../src/SettingsPage.cpp" line="163"/>
-        <location filename="../src/SettingsPage.cpp" line="281"/>
+        <location filename="../src/SettingsPage.cpp" line="349"/>
         <source>只保存在本地 model.key 文件中，不写入主配置也不写日志。</source>
         <translation>Stored only in the local model.key file, never in the main config or in logs.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="283"/>
+        <location filename="../src/SettingsPage.cpp" line="351"/>
+        <location filename="../src/SettingsPage.cpp" line="355"/>
         <source>上下文长度</source>
         <translation>Context length</translation>
     </message>
     <message>
         <location filename="../src/SettingsPage.cpp" line="187"/>
-        <location filename="../src/SettingsPage.cpp" line="283"/>
+        <location filename="../src/SettingsPage.cpp" line="351"/>
         <source>对话时携带的历史上下文 token 上限。</source>
         <translation>Maximum history tokens carried into a conversation.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="282"/>
-        <source>模型名称</source>
-        <translation>Model name</translation>
+        <location filename="../src/SettingsPage.cpp" line="347"/>
+        <location filename="../src/SettingsPage.cpp" line="350"/>
+        <source>文本模型</source>
+        <translation>Text model</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="286"/>
+        <location filename="../src/SettingsPage.cpp" line="352"/>
+        <source>语音模型</source>
+        <translation>Voice model</translation>
+    </message>
+    <message>
+        <location filename="../src/SettingsPage.cpp" line="353"/>
+        <source>语音识别模型</source>
+        <translation>Speech recognition model</translation>
+    </message>
+    <message>
+        <location filename="../src/SettingsPage.cpp" line="354"/>
+        <source>语音合成模型</source>
+        <translation>Speech synthesis model</translation>
+    </message>
+    <message>
+        <location filename="../src/SettingsPage.cpp" line="359"/>
         <source>关于</source>
         <translation>About</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="287"/>
+        <location filename="../src/SettingsPage.cpp" line="360"/>
         <source>ai娘 桌面宠物</source>
         <translation>ai娘 Desktop Pet</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="288"/>
+        <location filename="../src/SettingsPage.cpp" line="361"/>
         <source>素材与组件版权归各自所有者，详见仓库 ATTRIBUTION.md。</source>
         <translation>Assets and components belong to their respective owners; see ATTRIBUTION.md in the repository.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="294"/>
+        <location filename="../src/SettingsPage.cpp" line="367"/>
         <source>项目仓库</source>
         <translation>Project repository</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPage.cpp" line="295"/>
+        <location filename="../src/SettingsPage.cpp" line="368"/>
         <source>UI 组件：FluentUI</source>
         <translation>UI components: FluentUI</translation>
     </message>
 </context>
 <context>
     <name>ToolCallChip</name>
-    <message>
-        <location filename="../src/ToolCallChip.cpp" line="21"/>
-        <source>已表演</source>
-        <translation>Performed</translation>
-    </message>
     <message>
         <location filename="../src/ToolCallChip.cpp" line="16"/>
         <source>已查询</source>
@@ -407,12 +528,17 @@
         <translation>Walked</translation>
     </message>
     <message>
-        <location filename="../src/ToolCallChip.cpp" line="32"/>
-        <source>结果：已沿指定方向走动这段距离，停在新位置后回到基础动作。距离超过可用空间时停在屏幕边缘。</source>
-        <translation>Result: she walked the given distance in the given direction, went back to the base action when done, and stops at the screen edge when the distance exceeds the room there.</translation>
+        <location filename="../src/ToolCallChip.cpp" line="21"/>
+        <source>已表演</source>
+        <translation>Performed</translation>
     </message>
     <message>
-        <location filename="../src/ToolCallChip.cpp" line="34"/>
+        <location filename="../src/ToolCallChip.cpp" line="32"/>
+        <source>结果：已沿指定方向走动这段距离，停在新位置后回到基础动作；走完后她的实际位置会自动报告。距离超过可用空间时停在屏幕边缘。</source>
+        <translation>Result: she walked the given distance in the given direction and went back to the base action when done; her measured position is reported automatically afterwards. She stops at the screen edge when the distance exceeds the room there.</translation>
+    </message>
+    <message>
+        <location filename="../src/ToolCallChip.cpp" line="33"/>
         <source>结果：动作已在桌面当场表演一轮，结束后自动回到基础动作。</source>
         <translation>Result: the action was performed on the desktop once, and it went back to the base action when done.</translation>
     </message>

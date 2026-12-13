@@ -25,6 +25,9 @@ class FluPMenu;
 class HeadMenu;
 class AiGirls;
 class PetChatBubble;
+class AudioPlayer;
+class AudioRecorder;
+class VoiceClient;
 class PetConversation;
 class QTranslator;
 class QTimer;
@@ -81,8 +84,10 @@ struct WalkProfile {
     qreal tripMinFraction;
     qreal tripMaxFraction;
     // Whether the gait may keep the stage across a round seam while its trip is still open.
-    // A looping stride sheet can be held indefinitely; a sheet that dashes and turns back is
-    // single-round, so its budget has to be reachable within one cycle.
+    // A looping stride sheet can be held indefinitely -- the stride gate's cycle seam
+    // (settle + wind-up) reads as a pause between stretches, so a trip longer than one round
+    // becomes run-pause-run instead of being cut. The tool-triggered trips need this: their
+    // budgets are the model's, not tuned to fit one cycle like the random draw's.
     bool loops;
 };
 
@@ -196,6 +201,75 @@ public:
     // self-check (see PetChatBubble::captureTo). Canned text, no network.
     bool captureChatBubbleTo(const QString& path);
 
+    // The model-called trip ({{walk:方向,像素[,步态]}}, user request 2026-12-12): the same
+    // machinery as startWalk() with the gait picked by the call -- the stroll or the fast row,
+    // for every direction: she walks or runs up and down with the same gaits she walks left
+    // and right with (user decisions 2026-12-12: 上/下 supported, and no floating -- the
+    // word and the drift are both out) -- and the direction/distance taken from the call
+    // instead of drawn. Never interrupts anything: busy, a pending decode or no room
+    // means the call is dropped with a log line -- she answers with words and stays put.
+    // THE BUBBLE IS THE ONE EXCEPTION (2026-12-12, after two real calls were lost): a call
+    // that lands while her reply bubble is open is PARKED in the single slot below and
+    // flushes from the bubble's Hide event. Returns true when a trip was accepted or
+    // parked; public so the --walk-tool self-check drives the exact entry the model path
+    // uses.
+    bool walkToolRequested(int dx, int dy, int distancePx, bool run);
+
+    // The voice controls behind the bubble (2026-12-12). Pet owns the recorder,
+    // the player and the endpoint client, so the bubble and the 会话 page drive
+    // the same voice path. The mic toggles a push-to-talk capture: the
+    // microphone opens on the click and closes on the next one -- never at
+    // launch, never in the background.
+    void onBubbleMic();
+    void onBubbleSpeak();
+    void sendRecorded(const QByteArray& wav);
+    // Drops a capture that nobody is waiting for any more: the bubble the user
+    // held the microphone in has been dismissed. Nothing is sent and no request
+    // is made -- a recording taken after the surface went away is not a message.
+    void cancelRecording();
+    // Speaks a settled reply when the speak-back toggle is on. Tool-call
+    // blocks are stripped first: she reads what the user reads.
+    void speakReply(const QString& text);
+    void pumpSpeakQueue();
+    // The voice features need the DashScope-native generation path, which is
+    // derived from the configured compatible-mode URL; empty when the URL does
+    // not carry that marker.
+    QString nativeVoiceBase(const QString& baseUrl) const;
+    // The measured position sentence shared by the where note and the walk
+    // result: the window geometry read RIGHT NOW, never a prediction -- a
+    // walk result has to say where she really stopped (user requirement
+    // 2026-12-12: after a walk, always confirm the position).
+    QString positionNoteText() const;
+    // Non-empty when she sits flush against a work-area edge: the model
+    // learns that that direction is exhausted instead of walking into it.
+    QString edgeClampText() const;
+
+    // The parked intent's flush: re-runs the trip request now that the bubble is gone,
+    // with everything re-checked (a drag, another trip, a pending decode or a pause may
+    // own the stage instead -- a refusal at flush time is the plain drop, not an error).
+    // Newest intent wins: parking over an existing parked trip just overwrites it.
+    void flushParkedWalk();
+    // Starts the next queued leg after a trip ends naturally (see walkQueue_).
+    void startNextQueuedWalk();
+    // The walkRequested handler body: dispatch one model-called leg and, when
+    // it is refused, report the result to the conversation right away (an
+    // accepted leg reports from stopWalk when the trip ends). Shared by the
+    // signal handler, the queue and the parked slot so no path can drop a
+    // report and leave the tool loop waiting for ever.
+    void dispatchToolWalk(int dx, int dy, int px, bool run);
+    // Reports every queued leg as not executed and empties the queue -- the
+    // user grabbed or paused her, the planned journey is void and the loop
+    // must hear about each leg it is still waiting for.
+    void abandonQueuedWalks();
+
+    // True while a trip is armed or a chosen gait is still decoding for one. The
+    // --walk-tool self-check waits on this to know when the window has stopped moving
+    // and the displacement can be measured.
+    bool isWalkBusy() const
+    {
+        return walking_ || !walkPendingFile_.isEmpty();
+    }
+
     // Install (en-US) or remove (zh-CN) the ONE application translator. Owned here
     // rather than by the main window because the pet is alive from the first moment
     // while AiGirls is created on demand: the speech bubble is a translated surface
@@ -252,6 +326,18 @@ protected:
     // suspension lifts exactly when they are gone. Qt 6.9 has no QWidget::hidden signal.
     bool eventFilter(QObject* watched, QEvent* event) override;
 
+public slots:
+    // The two window-flag toggles. They used to be private because only the tray and
+    // head menus reached them, but the 角色 page carries the same two preferences and a
+    // page may not call into a private slot -- a checkbox that cannot write its own
+    // value is a dead control, which is exactly what the two on that page were. Both
+    // still operate on the pet's OWN window only (§13.1), so widening access widens
+    // nothing the boundary cares about.
+    void setTopmost(bool topmost);
+    // Click-through toggle (docs/ai娘设计.md §10.2). Orthogonal to setTopmost(): this decides
+    // whether a click lands on the pet or passes to the window under it.
+    void setClickThrough(bool enabled);
+
 private slots:
     void onTick();
     // Integrates one walk step on its own ~60 Hz clock, independent of the animation
@@ -261,10 +347,6 @@ private slots:
     void onFlingTick();
     // Loads another action from the library; keeps the current one on failure.
     void switchAction(const QString& key);
-    void setTopmost(bool topmost);
-    // Click-through toggle (docs/ai娘设计.md §10.2). Orthogonal to setTopmost(): this decides
-    // whether a click lands on the pet or passes to the window under it.
-    void setClickThrough(bool enabled);
 
 private:
     void setPlaying(bool playing);
@@ -376,20 +458,15 @@ private:
     // Begins the translation once the gait sheet is on screen: takes the facing/speed row,
     // sets the mirroring and the trip budget, and logs the trip in Chinese.
     void armWalk(const WalkProfile& profile, const QString& file);
-    // The model-called trip ({{walk:方向,像素[,步态]}}, user request 2026-12-12): the same
-    // machinery as startWalk() with the gait picked by the call -- the slow stroll row by
-    // default, the fastest row when the call says run (user decision 2026-12-12: the model
-    // may choose the gait) -- and the direction/distance taken from the call instead of
-    // drawn. Never interrupts anything: busy, a pending decode or no room means the call is
-    // dropped with a log line -- she answers with words and stays put.
-    void walkToolRequested(int direction, int distancePx, bool run);
     // Shared tail of both walk entries: clamps the nominal distance to the room in
-    // `direction`, refuses when wedged (kWalkMinRoomPx), then sets the trip quantities and
-    // arms the gait -- directly when it is the base sheet, otherwise through the pending
-    // window applySheet() completes. Returns false when there is no room for even one step;
-    // the log line stays with the caller, which knows the source of the trip.
-    bool beginTrip(const QString& gait, const WalkProfile& profile, int direction,
-                   int nominalPx, const QRect& bounds);
+    // the unit direction (stepX, stepY) -- horizontal rooms off the work-area edges,
+    // vertical off top/bottom --, refuses when wedged (kWalkMinRoomPx), then sets the
+    // trip quantities and arms the gait -- directly when it is the base sheet,
+    // otherwise through the pending window applySheet() completes. Returns false when
+    // there is no room for even one step; the log line stays with the caller, which
+    // knows the source of the trip.
+    bool beginTrip(const QString& gait, const WalkProfile& profile, int stepX,
+                   int stepY, int nominalPx, const QRect& bounds);
 
     // Fling. A drag that is released while still moving keeps its velocity: the
     // sprite skitters across the desktop, bounces off the work area and bleeds
@@ -536,7 +613,7 @@ private:
     QTimer* idleTimer_ = nullptr;
     // Walking. The pool is exactly the Translate rows of the semantic table, so who can walk
     // is an annotation rather than a guess from pixels; a base action that is itself Translate
-    // stays in the pool and can be walked without grabbing an override at all. walkDir_ is 1
+    // stays in the pool and can be walked without grabbing an override at all. walkStepX_ is 1
     // for right and -1 for left, while mirrored_ follows the sheet's own facing: both walking
     // sheets in this pack are drawn three-quarter to the left, so each is flipped only on the
     // trips that go right. walkPendingFile_ is the gait chosen but not yet on screen: a cold
@@ -557,7 +634,12 @@ private:
     QString walkFile_;
     bool walking_ = false;
     bool mirrored_ = false;
-    int walkDir_ = 1;
+    // The trip's unit direction: exactly one of the two is non-zero. Horizontal trips
+    // keep walkStepY_ at 0; a vertical hover keeps walkStepX_ at 0 (and, with the float
+    // sheet's Facing::None, never mirrors). walkStepX_ = 1 is right, -1 left;
+    // walkStepY_ = 1 is down, -1 up -- screen y grows downward.
+    int walkStepX_ = 1;
+    int walkStepY_ = 0;
     // Trip parameters, decided in startWalk(): pixels per second (the table's speed tier
     // times the displayed sprite width, so displayScale_ rescales the walk for free), the
     // distance still owed, and the distance covered so far. A trip ends when the budget is
@@ -567,7 +649,8 @@ private:
     // The stride window, copied from the armed row by armWalk(). onWalkTick() integrates
     // displacement only while frame_ is inside it, so the frames where the character stands its
     // ground -- a wind-up before the first step, a settle after the last one -- do not slide the
-    // window across the floor. Inclusive indices of the gait actually on stage (walkFile_).
+    // window across the floor. Inclusive indices of the gait actually on stage (walkFile_). A
+    // 0-0 window (a row with no stride phase) would gate nothing; no armed trip carries one.
     int walkStepFirstFrame_ = 0;
     int walkStepLastFrame_ = 0;
     int walkRemainingPx_ = 0;
@@ -579,6 +662,49 @@ private:
     // Sub-pixel remainder of the integration, so a modest speed still accumulates whole
     // pixels instead of truncating to zero on every tick.
     qreal walkCarry_ = 0.0;
+    // The model-called trip parked because her reply bubble was open (§10.2 -- a trip
+    // would drag the bubble's tail across the screen). One slot, newest intent wins;
+    // the bubble's Hide event flushes it through flushParkedWalk(). hasParkedWalk_ is
+    // the truth; the other four fields only matter while it is set.
+    VoiceClient* voiceClient_ = nullptr;
+    AudioRecorder* recorder_ = nullptr;
+    AudioPlayer* player_ = nullptr;
+    // The mic capture and the ASR round trip are one at a time: a second click
+    // while recording stops the capture, and a click while recognising is a
+    // polite refusal, not a queue.
+    bool recording_ = false;
+    bool awaitingAsr_ = false;
+    bool awaitingTts_ = false;
+    // Replies that settled while a synthesis was in flight, oldest first;
+    // drained by pumpSpeakQueue() as each synthesis finishes. With the tool
+    // loop every round speaks, and two rounds can settle inside one request.
+    QStringList speakQueue_;
+    // Sequential walk legs from ONE model reply (2026-12-12, with the bounded
+    // continuation): a reply that plans "right 300 then down 200" dispatches
+    // both calls back to back, and the second used to die on the busy check.
+    // Legs queue here (cap kWalkQueueMax) and start when the previous trip
+    // ends naturally; a user grab or pause clears the queue -- the user took
+    // over, the plan is void.
+    struct QueuedWalk
+    {
+        int dx = 0;
+        int dy = 0;
+        int px = 0;
+        bool run = false;
+    };
+    QVector<QueuedWalk> walkQueue_;
+    // Async tool-loop bookkeeping (see PetConversation::toolFinished). A trip
+    // or a performance started by a model call reports its result exactly once
+    // -- the walk flag when the trip ends (stopWalk), the display flag when the
+    // stage is handed back (endOverride) -- including interruptions.
+    bool walkFromTool_ = false;
+    bool displayFromTool_ = false;
+    QString displayToolName_;
+    bool hasParkedWalk_ = false;
+    int parkedWalkDx_ = 0;
+    int parkedWalkDy_ = 0;
+    int parkedWalkPx_ = 0;
+    bool parkedWalkRun_ = false;
     QSystemTrayIcon* tray_ = nullptr;
     HeadMenu* headMenu_ = nullptr;
     AiGirls* mainWindow_ = nullptr;

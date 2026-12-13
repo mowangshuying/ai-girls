@@ -214,7 +214,26 @@ void ChatClient::onStreamFinished()
 
   // 4) A clean end without ever seeing [DONE] (server closed the stream).  Treat the
   //    accumulated text as the final reply - the same outcome finishOk() produces.
+  //    The tail has to be harvested first: nextFrame() only yields events the server
+  //    sealed with a blank line, so a last frame that rode in without one -- and
+  //    therefore the last words, and possibly the {{walk:…}} block at the end of the
+  //    sentence -- used to be dropped while the turn still reported success. The
+  //    voice client got this fix; the text one was the path that shipped the bug.
+  drainTail();
   finishOk();
+}
+
+void ChatClient::drainTail()
+{
+  QByteArray frame;
+  while (splitter_.flush(&frame))
+  {
+    handleFrame(frame);
+    if (done_)
+    {
+      return; // [DONE] or a protocol error inside the tail already closed the stream
+    }
+  }
 }
 
 void ChatClient::onIdleTimeout()
