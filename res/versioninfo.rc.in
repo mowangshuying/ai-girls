@@ -33,12 +33,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "ai-girls"
             VALUE "FileDescription", "ai娘 桌面宠物"
-            VALUE "FileVersion", "@PROJECT_VERSION@"
+            VALUE "FileVersion", "s@PROJECT_VERSION@"
             VALUE "InternalName", "ai-girls"
             VALUE "LegalCopyright", "非商业分发；素材禁止商用，须署名 dsh-pet 与 hunmer/aboutme-pets（见 res/pets/qwen/ATTRIBUTION.md）"
             VALUE "OriginalFilename", "ai-girls.exe"
             VALUE "ProductName", "ai娘"
-            VALUE "ProductVersion", "@PROJECT_VERSION@"
+            VALUE "ProductVersion", "s@PROJECT_VERSION@"
         END
     END
     BLOCK "VarFileInfo"

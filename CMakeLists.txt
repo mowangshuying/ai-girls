@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(AiGirls VERSION 0.1.0 LANGUAGES CXX)
+project(AiGirls VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -146,7 +146,7 @@ target_compile_definitions(ai-girls PRIVATE AIG_RESOURCE_DIR="${CMAKE_CURRENT_SO
 # One source of truth for the version string: the runtime (QCoreApplication
 # version, --version) and the PE version resource below both read
 # PROJECT_VERSION, so the file metadata can never drift from the app.
-target_compile_definitions(ai-girls PRIVATE AIG_APP_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(ai-girls PRIVATE AIG_APP_VERSION="s${PROJECT_VERSION}")
 
 if(WIN32)
     # exe icon + PE version metadata. res/app.ico is the original designed
