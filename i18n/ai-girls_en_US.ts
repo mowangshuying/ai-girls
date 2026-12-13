@@ -2,19 +2,6 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="en_US" sourcelanguage="zh_CN">
 <context>
-    <name>ActionsPage</name>
-    <message>
-        <location filename="../src/ActionsPage.cpp" line="169"/>
-        <source>动作库</source>
-        <translation>Action library</translation>
-    </message>
-    <message>
-        <location filename="../src/ActionsPage.cpp" line="170"/>
-        <source>点击方块即可播放该动作。</source>
-        <translation>Click a tile to play that action.</translation>
-    </message>
-</context>
-<context>
     <name>AiGirls</name>
     <message>
         <location filename="../src/AiGirls.cpp" line="79"/>
@@ -264,29 +251,50 @@
 <context>
     <name>RolePage</name>
     <message>
-        <location filename="../src/RolePage.cpp" line="61"/>
-        <location filename="../src/RolePage.cpp" line="105"/>
+        <location filename="../src/RolePage.cpp" line="62"/>
+        <location filename="../src/RolePage.cpp" line="130"/>
         <source>点击穿透</source>
         <translation>Click-through</translation>
     </message>
     <message>
-        <location filename="../src/RolePage.cpp" line="72"/>
-        <location filename="../src/RolePage.cpp" line="107"/>
+        <location filename="../src/RolePage.cpp" line="73"/>
+        <location filename="../src/RolePage.cpp" line="132"/>
         <source>始终置顶</source>
         <translation>Always on top</translation>
     </message>
     <message>
-        <location filename="../src/RolePage.cpp" line="104"/>
+        <location filename="../src/RolePage.cpp" line="83"/>
+        <location filename="../src/RolePage.cpp" line="134"/>
+        <source>好感度</source>
+        <translation>Affinity</translation>
+    </message>
+    <message>
+        <location filename="../src/RolePage.cpp" line="129"/>
         <source>开启后，点击会穿过她落到桌面。</source>
         <translation>When on, clicks pass through her to the desktop.</translation>
     </message>
     <message>
-        <location filename="../src/RolePage.cpp" line="106"/>
+        <location filename="../src/RolePage.cpp" line="131"/>
         <source>开启后，她始终浮在其它窗口之上。</source>
         <translation>When on, she stays above all other windows.</translation>
     </message>
     <message>
-        <location filename="../src/RolePage.cpp" line="103"/>
+        <location filename="../src/RolePage.cpp" line="133"/>
+        <source>开启后，日常互动会攒亲近值，几天不理她会慢慢回落。</source>
+        <translation>When on, everyday interactions build closeness; neglected days fade it slowly.</translation>
+    </message>
+    <message>
+        <location filename="../src/RolePage.cpp" line="161"/>
+        <source>当前好感度：%1 / %2</source>
+        <translation>Current affinity: %1 / %2</translation>
+    </message>
+    <message>
+        <location filename="../src/RolePage.cpp" line="163"/>
+        <source>已关闭（分数保持在 %1）。</source>
+        <translation>Off (score kept at %1).</translation>
+    </message>
+    <message>
+        <location filename="../src/RolePage.cpp" line="128"/>
         <source>选择桌宠的显示大小。</source>
         <translation>Choose the pet&apos;s display size.</translation>
     </message>
