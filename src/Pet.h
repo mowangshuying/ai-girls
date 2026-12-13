@@ -599,11 +599,10 @@ private:
     QStringList cacheOrder_;
 
     QString dragFile_;
+    // The idle beat draws ONLY from the pack's own idle sheets (2026-12-12 user
+    // decision: standby plays standby-kind actions) -- IdleSchedule.h's two mood
+    // groups stay wired but are no longer filled from the manifest.
     QStringList idlePool_;
-    // §10.7's two mood groups, filled from the manifest by the same name lists the
-    // scheduler draws from.
-    QStringList warmPool_;
-    QStringList aloofPool_;
     QTimer* idleTimer_ = nullptr;
     // Walking. The pool is exactly the Translate rows of the semantic table, so who can walk
     // is an annotation rather than a guess from pixels; a base action that is itself Translate

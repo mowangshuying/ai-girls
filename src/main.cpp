@@ -27,7 +27,6 @@
 #include "behaviour/ActionTool.h"
 #include "behaviour/Affinity.h"
 #include "behaviour/IdleSchedule.h"
-#include "Behavior.h"
 #include "FluStyleSheetUtils.h"
 #include "Pet.h"
 #include "SpriteSheet.h"
@@ -181,7 +180,7 @@ void prepareFluentUiResources()
 // --schedule-trace: the idle scheduler run offline for N beats, so §10.6's "no four
 // self-initiated acts in a row" is a command-line check rather than something to watch the
 // desktop for. No window is created. The pool is built from the manifest with the same
-// three groups Pet::scheduleIdleBeat() uses, every seventh beat is busy so the parking slot
+// pool Pet::scheduleIdleBeat() uses, every seventh beat is busy so the parking slot
 // is exercised, and the random stream is seeded, so a run is reproducible. This checks the
 // scheduler and the pool -- NOT the window stack, which stays on the real-window channel.
 int runScheduleTrace(ActionLibrary& library, const QString& baseAction, int beats, int affinityArg,
@@ -198,11 +197,9 @@ int runScheduleTrace(ActionLibrary& library, const QString& baseAction, int beat
     idle_schedule::Pool pool;
     for (const PetAction& action : library.actions()) {
         const QString& file = action.file;
-        if (idle_schedule::isWarmSheet(file)) {
-            pool.warm.append(file);
-        } else if (idle_schedule::isAloofSheet(file)) {
-            pool.aloof.append(file);
-        } else if (file.startsWith(QLatin1String("idle-")) && file != baseFile) {
+        // Same pool as Pet::scheduleIdleBeat(): standby plays standby-kind sheets only
+        // (2026-12-12 user decision) -- the mood groups stay empty here too.
+        if (file.startsWith(QLatin1String("idle-")) && file != baseFile) {
             pool.neutral.append(file);
         }
     }
@@ -586,20 +583,12 @@ int main(int argc, char** argv)
         return 0;
     }
 
-    // Without an explicit --action the pet opens on whatever the season table owns
-    // today, so the 时节 entries are reachable without the user hunting for them.
-    // An explicit choice always wins: the user asked for a specific action.
+    // The pet opens on the shipped resting action (kDefaultAction = idle-breathing).
+    // 2026-12-12 user decision: standby shows standby-kind sheets only, so the season
+    // table no longer claims the base -- season-* actions stay reachable through the
+    // actions page, the tray menu and the display tool, but never own the resting
+    // spot. An explicit --action still wins.
     QString requestedAction = parser.value(actionOption);
-    // --dump-frame is a deterministic self-check (AGENTS.md: verify the 8x15 crop
-    // math), so it must keep resolving the documented default action instead of
-    // whatever the season table happens to own today.
-    if (!parser.isSet(actionOption) && !parser.isSet(dumpOption)) {
-        const SeasonalPick seasonal = seasonalPickForDate(QDate::currentDate());
-        if (seasonal.isValid() && library.find(seasonal.slug)) {
-            qInfo().noquote() << QStringLiteral("时节动作：%1（%2）").arg(seasonal.slug, seasonal.festival);
-            requestedAction = seasonal.slug;
-        }
-    }
 
     const PetAction* action = library.find(requestedAction);
     if (!action) {

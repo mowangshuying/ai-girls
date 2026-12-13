@@ -913,11 +913,10 @@ void Pet::collectBehaviourActions()
         if (action.file.startsWith(QLatin1String("drag-"))) {
             dragFile_ = action.file;
         } else if (action.file.startsWith(QLatin1String("idle-"))) {
+            // Standby draws only standby-kind sheets (2026-12-12 user decision): the
+            // mood groups (play-petting-cat / emotion-*) are NOT collected any more,
+            // so the idle beat can never put them on stage.
             idlePool_.append(action.file);
-        } else if (idle_schedule::isWarmSheet(action.file)) {
-            warmPool_.append(action.file);
-        } else if (idle_schedule::isAloofSheet(action.file)) {
-            aloofPool_.append(action.file);
         } else if (const WalkProfile* profile = walkProfileFor(action.file)) {
             // The walk pool is the table's Translate rows -- nothing else may move the
             // window (docs/ai娘设计.md:131). An unannotated sheet is InPlace by
@@ -2312,8 +2311,9 @@ void Pet::scheduleIdleBeat()
         }
     };
     take(idlePool_, pool.neutral);
-    take(warmPool_, pool.warm);
-    take(aloofPool_, pool.aloof);
+    // The mood groups stay empty since 2026-12-12 (user decision: standby plays
+    // standby-kind actions only) -- an empty group contributes zero candidates in
+    // buildCandidates(), so the draw is idle sheets plus rest, nothing else.
 
     const std::vector<idle_schedule::Candidate> candidates =
         idle_schedule::buildCandidates(pool, affinity::orchestratorScore(affinity_));
