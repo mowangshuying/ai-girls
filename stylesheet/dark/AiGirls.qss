@@ -80,6 +80,15 @@ AiGirls {
     border-top-left-radius: 8px;
 }
 
+#categoryCard {
+    background-color: rgb(45, 45, 45);
+    border-width: 1px;
+    border-style: solid;
+    border-color: rgb(55, 55, 55);
+    border-radius: 8px;
+}
+
+
 #roleTitle {
     color: rgb(255, 255, 255);
 }

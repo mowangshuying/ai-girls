@@ -5,21 +5,24 @@
 
 class FluVScrollView;
 class FluRadioButton;
+class QButtonGroup;
 class Pet;
 
-// The 动作 page: every action of the pack as one text row (FluRadioButton), flowing
-// inside a per-category section of the scroll view. Clicking a radio hands the
-// action's file name to Pet::playAction() -- the same path the tray menu uses, so
-// this page owns no playback logic: no decoding, no override priority, no state
-// machine (docs/ai娘设计.md §13 -- the pet plays, it does not operate).
+// The 动作 page: every action of the pack as one text row (FluRadioButton), grouped
+// into per-category cards inside the scroll view. Each card is a styled QWidget with
+// the category header on top and the radios in a fixed-column grid at a uniform
+// width -- the flat flow layout this replaced read as one undifferentiated wall of
+// ragged-edged names. Clicking a radio hands the action's file name to
+// Pet::playAction() -- the same path the tray menu uses, so this page owns no
+// playback logic: no decoding, no override priority, no state machine
+// (docs/ai娘设计.md §13 -- the pet plays, it does not operate).
 //
 // The radio whose file equals the pet's current base action is the checked one.
-// The radio's native checked state replaced the 96x96 tile's dynamic-property
-// highlight: refreshCurrent() just setChecked()s, and QRadioButton's autoExclusive
-// (all radios share one parent widget through the flow layouts) keeps exactly one
-// checked without a QButtonGroup. A click checks the clicked radio immediately --
-// good instant feedback, because requestSheet() only emits baseActionChanged after
-// the sheet is decoded and on the stage.
+// Because a radio's parent is now its card, QRadioButton's autoExclusive-by-parent
+// no longer spans the page: an explicit QButtonGroup keeps "exactly one checked"
+// across all 106, and refreshCurrent() just setChecked()s. A click checks the
+// clicked radio immediately -- good instant feedback, because requestSheet() only
+// emits baseActionChanged after the sheet is decoded and on the stage.
 //
 // Radio labels and category headers come from behaviour/ActionSemantics.h, which is
 // generated from the asset manifest. They are data, not UI strings: deliberately not
@@ -53,6 +56,9 @@ private:
     Pet* pet_ = nullptr;
 
     FluVScrollView* scroll_ = nullptr;
+    // One group for all 106 radios: cards split their parents, so the exclusive
+    // behaviour must come from here, not from autoExclusive-by-parent.
+    QButtonGroup* group_ = nullptr;
 
     // file (as in the manifest, with the .webp suffix) -> radio. Insertion order does
     // not matter: the flow order comes from the layouts, this map only drives the
