@@ -147,42 +147,42 @@
         <translation>Speech synthesis failed: %1</translation>
     </message>
     <message>
-        <location filename="../src/Pet_voice.cpp" line="35"/>
+        <location filename="../src/Pet_voice.cpp" line="36"/>
         <source>没听到什么，再说一次试试。</source>
         <translation>Nothing was heard; try saying it again.</translation>
     </message>
     <message>
-        <location filename="../src/Pet_voice.cpp" line="40"/>
+        <location filename="../src/Pet_voice.cpp" line="41"/>
         <source>还在识别上一句…</source>
         <translation>Still recognising the previous line…</translation>
     </message>
     <message>
-        <location filename="../src/Pet_voice.cpp" line="44"/>
+        <location filename="../src/Pet_voice.cpp" line="45"/>
         <source>她还在回话，稍后再说</source>
         <translation>She is still replying; try again shortly.</translation>
     </message>
     <message>
-        <location filename="../src/Pet_voice.cpp" line="49"/>
+        <location filename="../src/Pet_voice.cpp" line="50"/>
         <source>还没有配置模型地址：请先在「设置 → 模型」填写地址、密钥与模型名称。</source>
         <translation>No model address yet: fill in the address, key and model name under Settings - Model first.</translation>
     </message>
     <message>
-        <location filename="../src/Pet_voice.cpp" line="53"/>
+        <location filename="../src/Pet_voice.cpp" line="54"/>
         <source>语音识别端点不可用：模型地址需要是 DashScope 兼容地址（…/compatible-mode/v1）。</source>
         <translation>Speech endpoint unavailable: the model address must be a DashScope compatible URL (.../compatible-mode/v1).</translation>
     </message>
     <message>
-        <location filename="../src/Pet_voice.cpp" line="66"/>
+        <location filename="../src/Pet_voice.cpp" line="67"/>
         <source>没有可用的麦克风</source>
         <translation>No usable microphone.</translation>
     </message>
     <message>
-        <location filename="../src/Pet_voice.cpp" line="71"/>
+        <location filename="../src/Pet_voice.cpp" line="72"/>
         <source>正在听…</source>
         <translation>Listening…</translation>
     </message>
     <message>
-        <location filename="../src/Pet_voice.cpp" line="118"/>
+        <location filename="../src/Pet_voice.cpp" line="119"/>
         <source>识别中…</source>
         <translation>Recognising…</translation>
     </message>
@@ -245,26 +245,54 @@
     </message>
 </context>
 <context>
+    <name>PetConversation</name>
+    <message>
+        <location filename="../src/PetConversation.cpp" line="56"/>
+        <source>模型没有返回内容。</source>
+        <translation>The model returned nothing.</translation>
+    </message>
+    <message>
+        <location filename="../src/PetConversation.cpp" line="105"/>
+        <source>发送失败：%1</source>
+        <translation>Send failed: %1</translation>
+    </message>
+    <message>
+        <location filename="../src/PetConversation.cpp" line="124"/>
+        <source>还没有配置模型地址：请先在「设置 → 模型」填写地址、密钥与模型名称。</source>
+        <translation>No model address yet: fill in the address, key and model name under Settings - Model first.</translation>
+    </message>
+    <message>
+        <location filename="../src/PetConversation.cpp" line="205"/>
+        <source>已停止。</source>
+        <translation>Stopped.</translation>
+    </message>
+</context>
+<context>
     <name>RolePage</name>
     <message>
-        <location filename="../src/RolePage.cpp" line="54"/>
-        <location filename="../src/RolePage.cpp" line="92"/>
+        <location filename="../src/RolePage.cpp" line="63"/>
+        <location filename="../src/RolePage.cpp" line="107"/>
         <source>点击穿透</source>
         <translation>Click-through</translation>
     </message>
     <message>
-        <location filename="../src/RolePage.cpp" line="59"/>
-        <location filename="../src/RolePage.cpp" line="93"/>
+        <location filename="../src/RolePage.cpp" line="74"/>
+        <location filename="../src/RolePage.cpp" line="109"/>
         <source>始终置顶</source>
         <translation>Always on top</translation>
     </message>
     <message>
-        <location filename="../src/RolePage.cpp" line="90"/>
-        <source>角色</source>
-        <translation>Role</translation>
+        <location filename="../src/RolePage.cpp" line="106"/>
+        <source>开启后，点击会穿过她落到桌面。</source>
+        <translation>When on, clicks pass through her to the desktop.</translation>
     </message>
     <message>
-        <location filename="../src/RolePage.cpp" line="91"/>
+        <location filename="../src/RolePage.cpp" line="108"/>
+        <source>开启后，她始终浮在其它窗口之上。</source>
+        <translation>When on, she stays above all other windows.</translation>
+    </message>
+    <message>
+        <location filename="../src/RolePage.cpp" line="105"/>
         <source>选择桌宠的显示大小。</source>
         <translation>Choose the pet&apos;s display size.</translation>
     </message>

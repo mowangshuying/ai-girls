@@ -49,12 +49,25 @@ RolePage::RolePage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
     root->addLayout(row);
     root->addSpacing(6);
 
+    // Section title for the two window-behavior toggles below, mirroring the
+    // size hint above (same FluLabel style and sentence form).
+    sectionLabel_ = new FluLabel(this);
+    sectionLabel_->setLabelStyle(FluLabelStyle::BodyStrongTextBlockStyle);
+    sectionLabel_->setObjectName(QStringLiteral("roleSection"));
+    root->addWidget(sectionLabel_);
+
     // Click-through toggle: the same preference as the tray toggle
     // (isClickThroughRequested()), the same setClickThrough() path -- the
     // grace window and the exception suspensions live in Pet, this page
     // only mirrors the preference.
     clickThroughCheck_ = new FluCheckBox(tr("点击穿透"), this);
     root->addWidget(clickThroughCheck_);
+    // Section title for the always-on-top toggle (same FluLabel style).
+    topmostLabel_ = new FluLabel(this);
+    topmostLabel_->setLabelStyle(FluLabelStyle::BodyStrongTextBlockStyle);
+    topmostLabel_->setObjectName(QStringLiteral("roleSection"));
+    root->addWidget(topmostLabel_);
+
     // Always-on-top: the same preference as the tray toggle (isTopmost());
     // rebuildWindowFlags()'s native-handle recreation and the bubble z-band
     // sync live in Pet, this page only mirrors the preference.
@@ -90,7 +103,9 @@ RolePage::RolePage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
 void RolePage::retranslateUi()
 {
     hintLabel_->setText(tr("选择桌宠的显示大小。"));
+    sectionLabel_->setText(tr("开启后，点击会穿过她落到桌面。"));
     clickThroughCheck_->setText(tr("点击穿透"));
+    topmostLabel_->setText(tr("开启后，她始终浮在其它窗口之上。"));
     topmostCheck_->setText(tr("始终置顶"));
 }
 

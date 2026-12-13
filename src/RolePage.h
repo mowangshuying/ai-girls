@@ -38,6 +38,8 @@ private:
 
     Pet* pet_ = nullptr;
     FluLabel* hintLabel_ = nullptr;
+    FluLabel* sectionLabel_ = nullptr;
+    FluLabel* topmostLabel_ = nullptr;
     // One button per Pet::sizeValues() rung, same order; scales_ caches the
     // values clicked() hands back (the ladder is a constant table).
     QVector<qreal> scales_;
