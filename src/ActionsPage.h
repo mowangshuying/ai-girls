@@ -4,54 +4,58 @@
 #include <QWidget>
 
 class FluVScrollView;
-class QLabel;
+class FluRadioButton;
 class Pet;
 
-// The 动作 page: every action of the pack as a 96x96 square, laid out in a wrapping
-// grid and split into one section per manifest category. Clicking a square hands the
-// action's file name to Pet::playAction(), i.e. the very same path the tray menu uses,
-// so this page owns no playback logic: no decoding, no override priority, no state
+// The 动作 page: every action of the pack as one text row (FluRadioButton), flowing
+// inside a per-category section of the scroll view. Clicking a radio hands the
+// action's file name to Pet::playAction() -- the same path the tray menu uses, so
+// this page owns no playback logic: no decoding, no override priority, no state
 // machine (docs/ai娘设计.md §13 -- the pet plays, it does not operate).
 //
-// The tile whose file equals the pet's current base action is marked through the
-// dynamic "current" property; the paint lives in stylesheet/<theme>/AiGirls.qss.
+// The radio whose file equals the pet's current base action is the checked one.
+// The radio's native checked state replaced the 96x96 tile's dynamic-property
+// highlight: refreshCurrent() just setChecked()s, and QRadioButton's autoExclusive
+// (all radios share one parent widget through the flow layouts) keeps exactly one
+// checked without a QButtonGroup. A click checks the clicked radio immediately --
+// good instant feedback, because requestSheet() only emits baseActionChanged after
+// the sheet is decoded and on the stage.
 //
-// Tile labels and category headers come from behaviour/ActionSemantics.h, which is
+// Radio labels and category headers come from behaviour/ActionSemantics.h, which is
 // generated from the asset manifest. They are data, not UI strings: deliberately not
-// wrapped in tr() and never entered in i18n/ai-girls_en_US.ts. The only translatable
-// strings here are the two lines of page chrome.
+// wrapped in tr() and never entered in i18n/ai-girls_en_US.ts. The page chrome
+// (title + hint line) was removed on 2026-12-14, so there is no translatable string
+// left here at all; retranslateUi() stays as an empty hook for AiGirls.
 class ActionsPage : public QWidget
 {
     Q_OBJECT
 
 public:
     // pet may be null (the page then builds itself but never plays anything and never
-    // highlights); the main window always passes the pet that owns it.
+    // checks a radio); the main window always passes the pet that owns it.
     explicit ActionsPage(Pet* pet, QWidget* parent = nullptr);
 
-    // Re-applies the page chrome. Called by AiGirls on language change: Qt's
-    // LanguageChange broadcast does not reach hand-built UI. The action names and
-    // category headers stay untouched because they are not translatable.
+    // Empty since the page chrome was removed (2026-12-14): the radio labels and the
+    // category headers are manifest data and were never translated. The hook stays
+    // because AiGirls calls it on language change.
     void retranslateUi();
 
 protected:
     // The base action also moves through paths this page does not participate in
-    // (tray menu, head buttons), so the highlight is re-read whenever the page
+    // (tray menu, head buttons), so the checked radio is re-read whenever the page
     // becomes visible rather than trusting the last signal we happened to catch.
     void showEvent(QShowEvent* event) override;
 
 private:
-    // Pushes the pet's current base file onto every tile's "current" property.
+    // Checks the radio whose file matches the pet's current base file, clears the rest.
     void refreshCurrent();
 
     Pet* pet_ = nullptr;
 
     FluVScrollView* scroll_ = nullptr;
-    QLabel* titleLabel_ = nullptr;
-    QLabel* hintLabel_ = nullptr;
 
-    // file (as in the manifest, with the .webp suffix) -> tile. Insertion order does
-    // not matter: the grid order comes from the layout, this map only drives the
-    // highlight pass.
-    QHash<QString, QWidget*> tiles_;
+    // file (as in the manifest, with the .webp suffix) -> radio. Insertion order does
+    // not matter: the flow order comes from the layouts, this map only drives the
+    // checked pass.
+    QHash<QString, FluRadioButton*> radios_;
 };

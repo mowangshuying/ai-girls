@@ -4,86 +4,12 @@
 #include "behaviour/ActionSemantics.h"
 
 #include <FluFlowLayout.h>
+#include <FluRadioButton.h>
 #include <FluVScrollView.h>
 
 #include <QLabel>
-#include <QFontMetrics>
-#include <QPushButton>
 #include <QShowEvent>
-#include <QStyle>
 #include <QVBoxLayout>
-
-namespace {
-// Square size and the grid gaps. Both are geometry, not palette, so they live here
-// instead of in the stylesheets (the repo keeps colours out of C++). Declared before
-// ActionTile because the inline constructor body already uses them.
-constexpr int kTileSize = 96;
-constexpr int kTileSpacing = 8;
-// Must agree with QPushButton#actionTile in stylesheet/<theme>/AiGirls.qss: 12px glyph
-// size, and 96 less the 1px border and the 4px padding on both sides, minus slack for a
-// trailing glyph. Only the label geometry is repeated here -- colours stay in the qss.
-constexpr int kTileFontPixelSize = 12;
-constexpr int kTileTextWidth = 84;
-
-// One square per action. A QPushButton rather than a bare QWidget: clicked(),
-// keyboard activation and the :hover/:pressed pseudo-states come for free, and a
-// button honours a QSS background without WA_StyledBackground. file_ is the manifest
-// file name (with the .webp suffix) -- the exact string Pet::switchAction() matches
-// and the key the highlight pass looks up.
-class ActionTile : public QPushButton
-{
-public:
-    ActionTile(const QString& name, const QString& file, QWidget* parent = nullptr)
-        : QPushButton(QString(), parent), file_(file)
-    {
-        setObjectName(QStringLiteral("actionTile"));
-        setFixedSize(kTileSize, kTileSize);
-        // The manifest names are up to a dozen Chinese characters, so the label has to
-        // break inside the square instead of being elided. Qt 6.9 offers no knob for
-        // this: QPushButton has no word-wrap (QAbstractButton and QToolButton headers
-        // both lack it) and no setAlignment() either. Breaking the text here is also
-        // what the qss text-align: center then centres -- one wrapped block, not a
-        // single clipped line.
-        setText(wrapLabel(name));
-        setCursor(Qt::PointingHandCursor);
-        // Spoken by assistive tech; the visible text is the same string.
-        setAccessibleName(name);
-        // Full name on hover, in case the wrapped label reads awkwardly.
-        setToolTip(name);
-    }
-
-    const QString& file() const { return file_; }
-
-private:
-    // Greedy per-character break: Chinese action names have no word boundaries, so the
-    // only sane unit is the glyph. Measured against the box the stylesheet paints
-    // (96 less the 1px border and the 4px padding, with a glyph of slack) using the same
-    // pixel size the stylesheet sets -- the widget's own font is still the application
-    // default at this point, so it cannot be trusted for metrics.
-    static QString wrapLabel(const QString& name)
-    {
-        QFont font;
-        font.setPixelSize(kTileFontPixelSize);
-        const QFontMetrics metrics(font);
-
-        QString wrapped;
-        int used = 0;
-        for (const QChar& glyph : name) {
-            const int width = metrics.horizontalAdvance(glyph);
-            if (!wrapped.isEmpty() && wrapped.back() != QLatin1Char('\n')
-                && used + width > kTileTextWidth) {
-                wrapped += QLatin1Char('\n');
-                used = 0;
-            }
-            wrapped += glyph;
-            used += width;
-        }
-        return wrapped;
-    }
-
-    QString file_;
-};
-} // namespace
 
 ActionsPage::ActionsPage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
 {
@@ -94,16 +20,11 @@ ActionsPage::ActionsPage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
     scroll_ = new FluVScrollView(this);
     scroll_->setObjectName(QStringLiteral("actionsScroll"));
 
-    titleLabel_ = new QLabel(this);
-    titleLabel_->setObjectName(QStringLiteral("actionsTitle"));
-    hintLabel_ = new QLabel(this);
-    hintLabel_->setObjectName(QStringLiteral("actionsHint"));
-
+    // No page chrome (2026-12-14): the title and the hint line are gone, the radio
+    // sections start right away. The category headers carry the manifest's own names.
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(35, 35, 35, 35);
     root->setSpacing(8);
-    root->addWidget(titleLabel_);
-    root->addWidget(hintLabel_);
     root->addWidget(scroll_, 1);
 
     auto* column = scroll_->getMainLayout();
@@ -114,8 +35,13 @@ ActionsPage::ActionsPage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
     // generated from the manifest and keeps a category's rows together, so a change
     // of the category string is the only split rule needed. The header text is the
     // category verbatim (manifest data, not tr()).
+    //
+    // The radios flow horizontally inside the category (12 px between names, 8 px
+    // between wrapped rows) and every one of them shares the scroll view's single
+    // content widget as its parent, which is what makes QRadioButton's default
+    // autoExclusive keep exactly one checked across all 106 -- no QButtonGroup.
     QString shown;
-    FluFlowLayout* grid = nullptr;
+    FluFlowLayout* row = nullptr;
     for (const semantics::Action& action : semantics::kActions) {
         const QString category = QString::fromUtf8(action.category);
         if (category != shown) {
@@ -123,29 +49,32 @@ ActionsPage::ActionsPage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
 
             auto* header = new QLabel(category);
             header->setObjectName(QStringLiteral("categoryHeader"));
-            // The header belongs to the grid it introduces, and a section must not be
+            // The header belongs to the row it introduces, and a section must not be
             // split across that gap, so the spacing before it is tightened: the column's
-            // own 14 px would otherwise read as belonging to the previous grid.
+            // own 14 px would otherwise read as belonging to the previous flow.
             column->addSpacing(6);
             column->addWidget(header);
 
-            // margin 0: the column already provides the 12 px inset; spacing 8 keeps the
-            // squares apart in both axes.
-            grid = new FluFlowLayout(0, kTileSpacing, kTileSpacing);
-            column->addLayout(grid);
+            row = new FluFlowLayout(0, 12, 8);
+            column->addLayout(row);
         }
 
         const QString file = QString::fromUtf8(action.file);
-        auto* tile = new ActionTile(QString::fromUtf8(action.name), file);
-        // The file is captured by value: it outlives the loop, and the tile keeps its
-        // own copy for the highlight pass anyway.
-        connect(tile, &QPushButton::clicked, this, [this, file]() {
+        // The label is the full manifest name: a radio row sizes to its content, so the
+        // 96x96 tile's hand-rolled glyph wrapping is gone for good.
+        auto* radio = new FluRadioButton(QString::fromUtf8(action.name), this);
+        // clicked(), never toggled(): refreshCurrent() writes checked directly (a
+        // mirror write must not feed back into playAction). The click checks the radio
+        // right away through autoExclusive and Pet::playAction() -- the same switchAction()
+        // path the tray menu uses -- only confirms it with baseActionChanged once the
+        // sheet is decoded and on the stage.
+        connect(radio, &QRadioButton::clicked, this, [this, file]() {
             if (pet_) {
                 pet_->playAction(file);
             }
         });
-        tiles_.insert(file, tile);
-        grid->addWidget(tile);
+        radios_.insert(file, radio);
+        row->addWidget(radio);
     }
     column->addStretch(1);
 
@@ -163,11 +92,10 @@ ActionsPage::ActionsPage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
 
 void ActionsPage::retranslateUi()
 {
-    // Only the chrome. The 106 tile labels and the category headers are asset-manifest
-    // data and are deliberately left alone: the pack ships Chinese action names and the
-    // app has no translation of its own for them.
-    titleLabel_->setText(tr("动作库"));
-    hintLabel_->setText(tr("点击方块即可播放该动作。"));
+    // Nothing to translate: the page chrome (title + hint line) was removed on
+    // 2026-12-14 and the 106 radio labels and the category headers are asset-manifest
+    // data, deliberately left alone -- the pack ships Chinese action names and the app
+    // has no translation of its own for them. The hook stays because AiGirls calls it.
 }
 
 void ActionsPage::showEvent(QShowEvent* event)
@@ -184,13 +112,10 @@ void ActionsPage::refreshCurrent()
         return;
     }
     const QString current = pet_->currentActionFile();
-    for (auto it = tiles_.cbegin(); it != tiles_.cend(); ++it) {
-        QWidget* tile = it.value();
-        // The dynamic property is what the [current="true"] selector matches. Setting it
-        // is not enough on its own -- the style has to re-resolve the rules for this
-        // widget, which is what polish() forces (the repo's setProperty + polish pattern,
-        // see AGENTS.md FluentUI conventions).
-        tile->setProperty("current", it.key() == current);
-        tile->style()->polish(tile);
+    for (auto it = radios_.cbegin(); it != radios_.cend(); ++it) {
+        // The native checked state replaces the tile's dynamic "current" property:
+        // setChecked() is the whole highlight, no polish() round-trip needed. It does
+        // not emit clicked, so this mirror write never reaches playAction().
+        it.value()->setChecked(it.key() == current);
     }
 }
