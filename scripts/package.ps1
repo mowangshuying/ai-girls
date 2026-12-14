@@ -44,10 +44,15 @@ foreach ($p in @($CMake, $WinDeploy)) {
 
 # --- 1. build -----------------------------------------------------------------
 # Never run two MSBuild instances: they fight over the same .pdb (error C1041).
-if (Get-Process cl, MSBuild -ErrorAction SilentlyContinue) {
-    throw 'another build is running; refusing to start a concurrent MSBuild'
-}
+# The guard lives inside the build branch on purpose: -SkipBuild never starts
+# MSBuild, so refusing on that path only false-positives on leftover
+# node-reuse MSBuild.exe processes from a JUST-finished build step (measured on
+# the CI runner: ctest ends and Package starts 1-2s later while the reused
+# node is still alive, 2026-12-14).
 if (-not $SkipBuild) {
+    if (Get-Process cl, MSBuild -ErrorAction SilentlyContinue) {
+        throw 'another build is running; refusing to start a concurrent MSBuild'
+    }
     Write-Host "==> build ($Configuration)"
     & $CMake --build (Join-Path $Repo 'build') --config $Configuration --target $Target
     if ($LASTEXITCODE -ne 0) { throw "build failed with exit code $LASTEXITCODE" }

@@ -84,6 +84,11 @@ jobs:
       - name: Configure & build (Release)
         shell: pwsh
         run: |
+          # MSBuild node reuse keeps an MSBuild.exe alive for a few seconds after
+          # the build; the next step's concurrency guard would false-positive on
+          # it. Disabling reuse makes the node exit together with the build
+          # (2026-12-14).
+          $env:MSBUILDDISABLENODEREUSE = '1'
           $prefix = (qmake -query QT_INSTALL_PREFIX).Trim()
           if (-not $prefix) { throw 'qmake -query QT_INSTALL_PREFIX returned empty' }
           cmake -B build -G "Visual Studio 17 2022" -A x64 "-DCMAKE_PREFIX_PATH=$prefix" 2>&1 | Tee-Object -FilePath build/configure.log
