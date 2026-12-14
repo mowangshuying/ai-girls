@@ -17,6 +17,7 @@ on:
     tags: ['v*', 's*']
     paths:
       - 'CMakeLists.txt'
+      - 'deploy/**'
       - 'res/versioninfo.rc.in'
       - 'src/**'
       - 'stylesheet/**'
@@ -30,6 +31,7 @@ on:
   pull_request:
     paths:
       - 'CMakeLists.txt'
+      - 'deploy/**'
       - 'res/versioninfo.rc.in'
       - 'src/**'
       - 'stylesheet/**'

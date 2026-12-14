@@ -148,16 +148,24 @@ Copy-Item $notes (Join-Path $Stage 'RELEASE-NOTES.txt') -Force
 # package, copy it here rather than hoping windeployqt agrees.
 # Qt layout: plugins sit NEXT TO bin, not inside it (both the official
 # installer and install-qt-action) -- D:\...\msvc2022_64\plugins\imageformats.
+# The GitHub runner's aqt-installed Qt 6.9.0 does NOT carry
+# imageformats\qwebp.dll at all (verified 2026-12-14, run 49258509841), so the
+# chain falls back to a vendored copy from the local official install
+# (deploy/qt-plugins/, LGPL -- same terms as every Qt DLL windeployqt ships).
 $qtRoot = Split-Path (Split-Path $WinDeploy)   # ...\msvc2022_64\bin -> ...\msvc2022_64
 $qtPlugins = Join-Path $qtRoot 'plugins'
 foreach ($needed in 'platforms\qwindows.dll', 'imageformats\qwebp.dll') {
     $dst = Join-Path $Stage $needed
     if (-not (Test-Path $dst)) {
-        $src = Join-Path $qtPlugins $needed
-        if (-not (Test-Path $src)) { throw "qt plugin missing in Qt install: $src" }
+        $sources = @(
+            (Join-Path $qtPlugins $needed),
+            (Join-Path $Repo (Join-Path 'deploy\qt-plugins' $needed))
+        )
+        $src = $sources | Where-Object { Test-Path $_ } | Select-Object -First 1
+        if (-not $src) { throw "qt plugin missing everywhere: $needed (tried: $($sources -join '; '))" }
         New-Item -ItemType Directory -Force -Path (Split-Path $dst) | Out-Null
         Copy-Item $src $dst -Force
-        Write-Host "fallback-copied $needed"
+        Write-Host "fallback-copied $needed (from $src)"
     }
 }
 
