@@ -171,3 +171,11 @@ jobs:
           overwrite: true
           release_name: ai-girls ${{ github.ref_name }}
           body: ${{ steps.notes.outputs.body }}
+
+      # upload-release-action 的 overwrite 路径会把已存在的 release 覆盖成草稿
+      # （实测 2026-12-14：tag run 的 New Release 把已发布的 release 转成了 draft，
+      # 发布对外不可见）。末尾强制转正，tag 的 Release 永远对外可见。
+      - name: Ensure release published
+        if: startsWith(github.event.ref, 'refs/tags/')
+        shell: pwsh
+        run: gh release edit "${{ github.ref_name }}" --draft=false

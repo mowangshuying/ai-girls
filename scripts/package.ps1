@@ -139,6 +139,25 @@ $notes = Join-Path $Repo 'RELEASE-NOTES.txt'
 if (-not (Test-Path $notes)) { throw 'RELEASE-NOTES.txt missing from repo root' }
 Copy-Item $notes (Join-Path $Stage 'RELEASE-NOTES.txt') -Force
 
+# --- 5c. plugin fallback ------------------------------------------------------
+# windeployqt decides Qt plugins from the exe's link-time dependencies, but the
+# WebP reader is loaded at RUNTIME by QImageReader -- so a host can legitimately
+# skip imageformats\qwebp.dll (measured on the GitHub runner 2026-12-14: the
+# verify gate below then fails "missing imageformats\qwebp.dll"). Same contract
+# as the MSVC fallback above: whatever the verify list demands must be in the
+# package, copy it here rather than hoping windeployqt agrees.
+$qtPlugins = Join-Path (Split-Path $WinDeploy) 'plugins'
+foreach ($needed in 'platforms\qwindows.dll', 'imageformats\qwebp.dll') {
+    $dst = Join-Path $Stage $needed
+    if (-not (Test-Path $dst)) {
+        $src = Join-Path $qtPlugins $needed
+        if (-not (Test-Path $src)) { throw "qt plugin missing in Qt install: $src" }
+        New-Item -ItemType Directory -Force -Path (Split-Path $dst) | Out-Null
+        Copy-Item $src $dst -Force
+        Write-Host "fallback-copied $needed"
+    }
+}
+
 # --- 6. self-containment verification ----------------------------------------
 # This is the step that must not be skipped or trusted from memory: Qt and the
 # MSVC runtime can both be satisfied from PATH / System32 on the dev machine, so
