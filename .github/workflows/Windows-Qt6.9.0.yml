@@ -136,7 +136,11 @@ jobs:
           $cmake = (Get-Command cmake).Source
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1 -SkipBuild -CMakePath $cmake -QtBinPath (Join-Path $prefix 'bin') 2>&1 | Tee-Object -FilePath build/package.log
           if ($LASTEXITCODE -ne 0) { throw "package failed with exit $LASTEXITCODE" }
-          Get-Item out\dist\ai-girls-*.zip
+          # package.ps1 产出的是目录；New Release 步骤的 glob（ai-girls-*-win64.zip）
+          # 需要 zip——在这里压出（文件名带 tag 号，本仓此前从未走到这一步，2026-12-14
+          # 第五次 tag run 才暴露这个缺口）。
+          Compress-Archive -Path out\dist\ai-girls-win64 -DestinationPath "out\dist\ai-girls-${{ github.ref_name }}-win64.zip" -Force
+          Get-Item "out\dist\ai-girls-${{ github.ref_name }}-win64.zip"
 
       # Release 标题与简介的单源 = **附注 tag 的正文**（发版必须 `git tag -a`）。
       # s1.0.0 首版的 Release 是本纪律落地前手动建的，自本 workflow 起 tag 的
