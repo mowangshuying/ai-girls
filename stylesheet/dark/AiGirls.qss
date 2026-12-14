@@ -89,14 +89,6 @@ AiGirls {
 }
 
 
-#roleTitle {
-    color: rgb(255, 255, 255);
-}
-
-#roleHint {
-    color: rgb(128, 128, 128);
-}
-
 /* The category headers carry the asset manifest's own names, so they are never
    translated, but they still need a colour -- once QSS is in play a label does not
    follow the FluentUI palette. */
