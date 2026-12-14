@@ -184,4 +184,8 @@ jobs:
       - name: Ensure release published
         if: startsWith(github.event.ref, 'refs/tags/')
         shell: pwsh
+        env:
+          # runner 上预装的 gh 不会自动使用 workflow 的 token（2026-12-14 第六次
+          # run 实测：缺 GH_TOKEN 时 gh release edit 认证失败 exit 1）。
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release edit "${{ github.ref_name }}" --draft=false
