@@ -171,7 +171,7 @@ ChatPage::ChatPage(PetConversation *conversation, QWidget *parent)
 
 void ChatPage::retranslateUi()
 {
-  emptyHint_->setText(tr("还没有聊天。配置好「设置 → 模型」后，就能在这里和 ai娘 说话。"));
+  emptyHint_->setText(tr("还没有聊天。配置好「设置 → 模型」后，就能在这里和 ai-girls 说话。"));
   // The placeholder and the button tooltip live in the composer, with their own
   // translation context.
   input_->retranslateUi();
