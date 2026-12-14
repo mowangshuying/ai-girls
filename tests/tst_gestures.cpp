@@ -27,6 +27,7 @@
 #include <cstdint>
 
 #include "behaviour/GestureClassifier.h"
+#include "behaviour/AttentionRules.h"
 
 namespace {
 
@@ -558,6 +559,40 @@ void testResetClearsEveryInteraction()
     CHECK(!cls.doubleTapWindowOpen(500));
 }
 
+// ---- section 4.2 upper-tier cooldown (behaviour/AttentionRules.h) ----------
+// After a tier sheet has played, taps inside the 20 s window do not re-trigger
+// the tier reaction: the ledger keeps counting, only the theatrical repeat is
+// suppressed. Both edges of the window are pinned, the "never cooled" sentinel
+// and the clock-re-arm case (now < last: released, not stuck cooling), and the
+// no-extension semantics Pet relies on (the stamp stays at the sheet, so the
+// first tap past 20 s always releases the cooldown no matter how many taps
+// landed inside the window).
+void testTierCooldown()
+{
+    using attention::kTierReactionCooldownMs;
+    using attention::tierCooldownActive;
+
+    CHECK((kTierReactionCooldownMs) == (20000));
+
+    const qint64 sheetAt = 100000;
+    // no tier reaction has ever played: never cooling
+    CHECK(!tierCooldownActive(sheetAt, -1));
+    CHECK(!tierCooldownActive(sheetAt, -200000));
+
+    // the window is strictly less than 20 s after the sheet
+    CHECK(tierCooldownActive(sheetAt, sheetAt));
+    CHECK(tierCooldownActive(sheetAt + 1, sheetAt));
+    CHECK(tierCooldownActive(sheetAt + 19999, sheetAt));
+    CHECK(!tierCooldownActive(sheetAt + 20000, sheetAt));  // boundary: released
+    CHECK(!tierCooldownActive(sheetAt + 20001, sheetAt));
+
+    // the stamp stays at the sheet: later taps neither extend nor restart it
+    CHECK(!tierCooldownActive(sheetAt + 45000, sheetAt));
+
+    // clock re-armed between sheet and now: released, not stuck cooling forever
+    CHECK(!tierCooldownActive(0, sheetAt));
+}
+
 } // namespace
 
 int tst_gestures()
@@ -592,5 +627,6 @@ int tst_gestures()
     testPatIgnoredWhilePressed();
     testInterruptedRubDoesNotChain();
     testResetClearsEveryInteraction();
+    testTierCooldown();
     return tst::failCount() - before;
 }

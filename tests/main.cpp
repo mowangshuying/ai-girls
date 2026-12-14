@@ -149,7 +149,7 @@ bool everyCompiledSuiteIsRegistered(QStringList* complaints)
 // same day: ASSERTS=8031, floor 8029. The affinity burst bound (a forward clock jump
 // costs kMaxSettleDays, never the whole gap, and the forgiven days stay forgiven)
 // pins 7 more: ASSERTS=8038, floor 8036.
-constexpr int kMinAssertsFloor = 8036;
+constexpr int kMinAssertsFloor = 8047;
 
 } // namespace
 

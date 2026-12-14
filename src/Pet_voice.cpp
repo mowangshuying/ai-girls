@@ -158,6 +158,31 @@ QString cutAtSentenceBoundary(const QString& text, int limit)
     return head.trimmed();
 }
 
+// Long replies are SPLIT into <= limit chunks at sentence boundaries instead of
+// being cut to the first one: the bubble still shows the whole text, so reading
+// only its first half made her stop mid-thought (s1.0.0 registered design risk).
+// Every chunk is queued, so the spoken order matches the text order; the chunk
+// count follows the reply length and is deliberately not capped by
+// kSpeakQueueMax -- that cap is the courtesy budget for DIFFERENT replies, not
+// for the sentences of the one the user is hearing right now.
+QStringList splitForSpeaking(const QString& text, int limit)
+{
+    QStringList parts;
+    QString rest = text;
+    while (rest.size() > limit) {
+        const QString part = cutAtSentenceBoundary(rest, limit);
+        if (part.isEmpty() || part.size() >= rest.size()) {
+            break;  // no sentence boundary to cut at: let the tail over-run the limit
+        }
+        parts.append(part);
+        rest.remove(0, part.size());
+    }
+    if (!rest.trimmed().isEmpty()) {
+        parts.append(rest.trimmed());
+    }
+    return parts;
+}
+
 } // namespace
 
 void Pet::pumpSpeakQueue()
@@ -212,10 +237,22 @@ void Pet::speakReply(const QString& text)
     qInfo().noquote() << QStringLiteral("朗读：开始合成（%1 字，端点 %2）")
                               .arg(spokenFull.size()).arg(native);
     awaitingTts_ = true;
-    const QString spokenText = cutAtSentenceBoundary(spokenFull, appConfig::voiceContextLen(600));
+    // Long replies are read in sentence-boundary chunks (splitForSpeaking), the
+    // first synthesised now and the rest queued by pumpSpeakQueue().
+    const QStringList spokenParts = splitForSpeaking(spokenFull, appConfig::voiceContextLen(600));
+    if (spokenParts.isEmpty()) {
+        qInfo().noquote() << QStringLiteral("朗读：分段后为空，跳过");
+        awaitingTts_ = false;
+        return;
+    }
+    qInfo().noquote() << QStringLiteral("朗读：开始合成（%1 字，分 %2 段，端点 %3）")
+                              .arg(spokenParts.at(0).size()).arg(spokenParts.size()).arg(native);
     voiceClient_->tts(native, appConfig::modelKey(),
                       appConfig::voiceTtsModel(QStringLiteral("qwen3-tts-flash")),
-                      appConfig::voiceTtsVoice(fallbackVoice), spokenText);
+                      appConfig::voiceTtsVoice(fallbackVoice), spokenParts.first());
+    for (int i = 1; i < spokenParts.size(); ++i) {
+        speakQueue_.append(spokenParts.at(i));
+    }
 }
 
 QString Pet::nativeVoiceBase(const QString& baseUrl) const

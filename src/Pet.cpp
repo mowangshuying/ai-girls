@@ -39,6 +39,7 @@
 #include "VoiceClient.h"
 #include "behaviour/ActionTool.h"
 #include "behaviour/Affinity.h"
+#include "behaviour/AttentionRules.h"
 #include "behaviour/IdleSchedule.h"
 #include "behaviour/ScrollScale.h"
 
@@ -557,6 +558,13 @@ void Pet::setupVoice()
             }
             return;
         }
+        // The user opened a new topic: her voice yields, exactly like the
+        // microphone barge-in above. Without this she keeps reading lines from
+        // the PREVIOUS conversation long after the new message went out.
+        player_->stop();
+        voiceClient_->abort();
+        awaitingTts_ = false;
+        speakQueue_.clear();
         conversation_->send(text);
     });
     connect(voiceClient_, &VoiceClient::asrFailed, this, [this](const QString& reason) {
@@ -1973,7 +1981,20 @@ void Pet::mouseReleaseEvent(QMouseEvent* event)
                 noteAffinity(affinity::Event::FatigueTier);
             }
             // §4.2's three tiers: friendly waves, impatient taps a foot, annoyed sulks.
+            // Upper tiers carry the §4.2 cooldown (attention::tierCooldownActive,
+            // behaviour/AttentionRules.h): inside the 20 s window after a tier sheet
+            // has played, the tap falls back to the plain wave -- the ledger keeps
+            // counting and decaying, only the theatrical repeat is suppressed.
+            // gestureClock_ is the only clock the gesture paths feed.
             reactionFile = tapReactionFor(attentionDebt_, waveOnStage);
+            if (attentionDebt_ >= affinity::kImpatientDebt) {
+                const qint64 nowMs = gestureClock_.isValid() ? gestureClock_.elapsed() : qint64(0);
+                if (attention::tierCooldownActive(nowMs, lastTierReactionMs_)) {
+                    reactionFile = QString::fromLatin1(waveOnStage ? kGestureTapAltSheet : kGestureTapSheet);
+                } else {
+                    lastTierReactionMs_ = nowMs;
+                }
+            }
             break;
         case gesture::Gesture::DoubleTap:
             // §4.1 calls the second tap an upgrade rather than a wait, so whatever the first

@@ -614,6 +614,9 @@ private:
     // state). It lives here rather than in the classifier because the debt is a mood, not a
     // gesture. All three tiers are read from it (§4.2 / §10.7).
     int attentionDebt_ = 0;
+    // §4.2 upper-tier cooldown (behaviour/AttentionRules.h): monotonic-ms timestamp
+    // of the last impatient/annoyed sheet, -1 = none played yet. Gesture-clock domain.
+    qint64 lastTierReactionMs_ = -1;
     qint64 attentionDecayMs_ = 0;
     QTimer* attentionDecayTimer_ = nullptr;
     // §10.7: the long-term score and its day ledger. A plain value -- every change goes
