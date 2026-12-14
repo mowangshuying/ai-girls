@@ -146,7 +146,10 @@ Copy-Item $notes (Join-Path $Stage 'RELEASE-NOTES.txt') -Force
 # verify gate below then fails "missing imageformats\qwebp.dll"). Same contract
 # as the MSVC fallback above: whatever the verify list demands must be in the
 # package, copy it here rather than hoping windeployqt agrees.
-$qtPlugins = Join-Path (Split-Path $WinDeploy) 'plugins'
+# Qt layout: plugins sit NEXT TO bin, not inside it (both the official
+# installer and install-qt-action) -- D:\...\msvc2022_64\plugins\imageformats.
+$qtRoot = Split-Path (Split-Path $WinDeploy)   # ...\msvc2022_64\bin -> ...\msvc2022_64
+$qtPlugins = Join-Path $qtRoot 'plugins'
 foreach ($needed in 'platforms\qwindows.dll', 'imageformats\qwebp.dll') {
     $dst = Join-Path $Stage $needed
     if (-not (Test-Path $dst)) {
