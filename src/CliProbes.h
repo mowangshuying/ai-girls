@@ -23,6 +23,7 @@ int runDumpFrame(SpriteSheet& sheet, int dumpFrame, const QString& outPath);
 int runTrayIcon(const SpriteSheet& sheet, const QString& pngPath, const QString& outPath);
 int runMenuShot(Pet& window, const QString& pngPath, const QString& outPath);
 int runMenuTree(Pet& window, const QString& outPath);
+int runWindowMinSize(Pet& window, const QString& outPath);
 int runHeadMenu(Pet& window, const QString& pngPath, const QString& outPath);
 int runChatBubble(Pet& window, const QString& pngPath, const QString& outPath);
 int runWalkTool(Pet& window, const QString& specText, const QString& outPath);

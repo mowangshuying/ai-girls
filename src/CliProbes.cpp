@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "ActionLibrary.h"
+#include "AiGirls.h"
 #include "AppConfig.h"
 #include "Pet.h"
 #include "SpriteSheet.h"
@@ -28,6 +29,11 @@
 #include "behaviour/ActionTool.h"
 #include "behaviour/Affinity.h"
 #include "behaviour/IdleSchedule.h"
+
+#include <FluVNavigationView.h>
+#include <QGuiApplication>
+#include <QLayout>
+#include <QScreen>
 
 namespace {
 
@@ -461,6 +467,68 @@ int runMenuTree(Pet& window, const QString& outPath)
 // works under offscreen (unlike --menu-shot), and --menu-max-rows can force
 // the split paths on a display that would never need them.
     emitReport(window.menuTreeText(), outPath);
+    return 0;
+}
+
+int runWindowMinSize(Pet& window, const QString& outPath)
+{
+// Diagnostic (2026-12-14): the main window's height was reported as locked.
+// A top-level Qt window inherits its minimum size from its layout when no
+// explicit minimum is set (QLayout::SetDefaultConstraint), and the stacked
+// layout only counts the CURRENT page -- so whichever page's layout minimum
+// exceeds the screen pins the whole window while that page is on stage.
+// This probe builds the window exactly as the pet would, walks the layout
+// chain and prints every page's size bounds: numbers instead of guesses.
+// The window is never shown (WA_DontShowOnScreen) and no preference is
+// written -- the same text-only contract as --menu-tree. CAUTION: this
+// process may hang at exit while FramelessHelper tears down the probe
+// window; the report is complete in --out well before that, so probe
+// scripts should wait for the file and then kill the process.
+    AiGirls probe(&window);
+    probe.setAttribute(Qt::WA_DontShowOnScreen, true);
+    probe.show();
+    if (QLayout* lay = probe.layout()) {
+        lay->activate();
+    }
+
+    QString report;
+    if (const QScreen* screen = QGuiApplication::primaryScreen()) {
+        const QRect geo = screen->geometry();
+        const QRect avail = screen->availableGeometry();
+        report += QStringLiteral("screen geometry: %1x%2 | available: %3x%4 | dpr: %5\n")
+                      .arg(geo.width()).arg(geo.height())
+                      .arg(avail.width()).arg(avail.height())
+                      .arg(screen->devicePixelRatio());
+    }
+    report += QStringLiteral("window  minimumSizeHint: %1x%2 | minimumSize: %3x%4 | maximumSize: %5x%6 | sizeHint: %7x%8\n")
+                  .arg(probe.minimumSizeHint().width()).arg(probe.minimumSizeHint().height())
+                  .arg(probe.minimumSize().width()).arg(probe.minimumSize().height())
+                  .arg(probe.maximumSize().width()).arg(probe.maximumSize().height())
+                  .arg(probe.sizeHint().width()).arg(probe.sizeHint().height());
+    if (auto* nav = probe.findChild<FluVNavigationView*>()) {
+        nav->ensurePolished();
+        report += QStringLiteral("navView minimumSizeHint: %1x%2\n")
+                      .arg(nav->minimumSizeHint().width()).arg(nav->minimumSizeHint().height());
+    }
+    const QStringList pages{
+        QStringLiteral("rolePage"), QStringLiteral("actionsPage"),
+        QStringLiteral("chatPage"), QStringLiteral("settingsPage"),
+    };
+    for (const QString& name : pages) {
+        QWidget* page = probe.findChild<QWidget*>(name);
+        if (!page) {
+            report += QStringLiteral("page %1: NOT FOUND\n").arg(name);
+            continue;
+        }
+        page->ensurePolished();
+        report += QStringLiteral("page %1: minimumSizeHint %2x%3 | minimumSize %4x%5 | maximumSize %6x%7 | sizeHint %8x%9\n")
+                      .arg(name)
+                      .arg(page->minimumSizeHint().width()).arg(page->minimumSizeHint().height())
+                      .arg(page->minimumSize().width()).arg(page->minimumSize().height())
+                      .arg(page->maximumSize().width()).arg(page->maximumSize().height())
+                      .arg(page->sizeHint().width()).arg(page->sizeHint().height());
+    }
+    emitReport(report.trimmed(), outPath);
     return 0;
 }
 

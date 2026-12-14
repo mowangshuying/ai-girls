@@ -9,6 +9,7 @@
 #include <FluSettingsSelectBox.h>
 #include <FluSettingsVersionBox.h>
 #include <FluThemeUtils.h>
+#include <FluVScrollView.h>
 
 #include <QFontMetrics>
 #include <QHBoxLayout>
@@ -48,8 +49,23 @@ SettingsPage::SettingsPage(QWidget* parent /*= nullptr*/) : QWidget(parent)
     setObjectName(QStringLiteral("settingsPage"));
     setAttribute(Qt::WA_StyledBackground, true);
 
-    auto layout = new QVBoxLayout(this);
-    layout->setContentsMargins(35, 35, 35, 35);
+    // Scroll fallback (2026-12-14): the page used to be a bare QVBoxLayout, and
+    // once the model + voice rows landed its layout minimum grew past the screen
+    // height (measured 986x1100 vs a 1920x1040 work area). Qt's
+    // SetDefaultConstraint then wrote that minimum into the WINDOW, which Windows
+    // clamped to the screen -- the main window felt height-locked. Wrapping the
+    // rows in a FluVScrollView (same assembly as ActionsPage) keeps the page's
+    // own minimum small no matter how many rows land here.
+    auto* scroll = new FluVScrollView(this);
+    scroll->setObjectName(QStringLiteral("settingsScroll"));
+
+    auto* root = new QVBoxLayout(this);
+    root->setContentsMargins(35, 35, 35, 35);
+    root->setSpacing(0);
+    root->addWidget(scroll, 1);
+
+    auto* layout = scroll->getMainLayout();
+    layout->setContentsMargins(12, 12, 12, 12);
     layout->setSpacing(12);
     layout->setAlignment(Qt::AlignTop);
 
@@ -357,7 +373,7 @@ void SettingsPage::retranslateUi()
     updateModelValues();
     updateVoiceValues();
     aboutSectionLabel_->setText(tr("关于"));
-    versionBox_->getTitleLabel()->setText(tr("ai娘 桌面宠物"));
+    versionBox_->getTitleLabel()->setText(tr("ai-girls 桌面宠物"));
     versionBox_->getInfoLabel()->setText(tr("素材与组件版权归各自所有者，详见仓库 ATTRIBUTION.md。"));
 #ifdef AIG_APP_VERSION
     versionBox_->getVersionLabel()->setText(QStringLiteral(AIG_APP_VERSION));

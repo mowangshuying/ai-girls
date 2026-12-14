@@ -38,6 +38,14 @@ AiGirls::AiGirls(Pet *pet, QWidget *parent) : FluFrameLessWidget(parent), pet_(p
     // brand -- fixed string, intentionally not in tr().
     setWindowTitle(QStringLiteral("ai-girls"));
     resize(1000, 800);
+    // (2026-12-14) The settings page used to pin this window's minimum past the
+    // screen height (bare QVBoxLayout, no scroll fallback; measured window
+    // minimumSizeHint 1212x1137 vs a 1920x1040 work area, so the height felt
+    // locked). The page is wrapped in a FluVScrollView now and the layout
+    // minimum stays small. A temporary setMinimumSize(0, 0) diagnostic that
+    // once lived here was removed: QLayout::activate() rewrites the minimum
+    // under SetDefaultConstraint, so it never unclamped anything.
+    // --window-minsize re-checks the numbers on demand.
 
     // FluFrameLessWidget::initialize() stamps a generic Computer icon onto the
     // window (and StandardTitleBar paints it at the left of the title bar),

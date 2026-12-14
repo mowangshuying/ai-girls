@@ -137,7 +137,7 @@ int main(int argc, char** argv)
     prepareFluentUiResources();
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("ai娘 —— 桌面宠物"));
+    parser.setApplicationDescription(QStringLiteral("ai-girls —— 桌面宠物"));
     parser.addHelpOption();
     parser.addVersionOption();
 
@@ -197,10 +197,12 @@ int main(int argc, char** argv)
                                                           "——与模型回复同一解析器、同一分发槽。--out 报告起点/终点/位移，"
                                                           "实走与余差见日志「行走结束」。"),
                                             QStringLiteral("spec"));
+    const QCommandLineOption windowMinSizeOption(QStringLiteral("window-minsize"),
+                                                 QStringLiteral("打印主窗口与各页面的最小尺寸约束后退出（诊断窗口高度被锁问题；纯文本通道，不写任何偏好设置）。"));
 
     parser.addOptions({packOption, actionOption, scaleOption, decodeOption, resOption, listOption, dumpOption, outOption,
                        menuShotOption, menuTreeOption, menuRowsOption, verifyOption, gaitOption, trayIconOption,
-                       headMenuOption, chatBubbleOption, walkToolOption,
+                       headMenuOption, chatBubbleOption, walkToolOption, windowMinSizeOption,
                         traceOption, affinityOption, seedOption});
     parser.process(app);
 
@@ -279,8 +281,8 @@ int main(int argc, char** argv)
     QLockFile instanceLock(QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
                                 .filePath(QStringLiteral("ai-girls.lock")));
     if (!parser.isSet(menuShotOption) && !parser.isSet(menuTreeOption) && !parser.isSet(headMenuOption) &&
-        !instanceLock.tryLock(0)) {
-        qWarning().noquote() << QStringLiteral("已有一个 ai娘在运行，本次启动取消。");
+        !parser.isSet(windowMinSizeOption) && !instanceLock.tryLock(0)) {
+        qWarning().noquote() << QStringLiteral("已有一个 ai-girls 在运行，本次启动取消。");
         return 4;
     }
 
@@ -311,6 +313,10 @@ int main(int argc, char** argv)
 
     if (parser.isSet(chatBubbleOption)) {
         return cli::runChatBubble(window, parser.value(chatBubbleOption), parser.value(outOption));
+    }
+
+    if (parser.isSet(windowMinSizeOption)) {
+        return cli::runWindowMinSize(window, parser.value(outOption));
     }
 
     if (parser.isSet(walkToolOption)) {
