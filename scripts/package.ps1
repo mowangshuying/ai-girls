@@ -18,15 +18,19 @@
 [CmdletBinding()]
 param(
     [string]$Configuration = 'Release',
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    # Runner-friendly overrides: the defaults are this dev machine's layout; CI
+    # (install-qt-action) injects its own Qt prefix and its own cmake from PATH.
+    [string]$CMakePath = 'C:\Qt\Tools\CMake_64\bin\cmake.exe',
+    [string]$QtBinPath = 'C:\Qt\6.9.0\msvc2022_64\bin'
 )
 
 $ErrorActionPreference = 'Stop'
 
 # --- paths (none of these tools are on PATH; see AGENTS.md "environment") -----
 $Repo      = Split-Path -Parent $PSScriptRoot
-$CMake     = 'C:\Qt\Tools\CMake_64\bin\cmake.exe'
-$QtBin     = 'C:\Qt\6.9.0\msvc2022_64\bin'
+$CMake     = $CMakePath
+$QtBin     = $QtBinPath
 $WinDeploy = Join-Path $QtBin 'windeployqt.exe'
 $Target    = 'ai-girls'
 

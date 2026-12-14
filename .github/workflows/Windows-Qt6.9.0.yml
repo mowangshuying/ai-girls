@@ -1,0 +1,168 @@
+# 结构参考本机 lite-harness/.github/workflows/Windows-Qt6.9.0.yml（同作者自家项目），
+# 按本仓实际裁剪与增补：
+# - 验收 = 干净环境 configure + Release build + ctest 单测 + package.ps1 打包
+#   （自包含验证 + smoke 启动）——打包走仓库唯一部署路径 scripts/package.ps1，
+#   不另起 CPack 通道
+# - tag（s*/v*）推送时末尾步骤把 zip 上传为该 tag 的 GitHub Release（标题与简介
+#   单源 = 附注 tag 正文，与 lite-harness 同纪律）
+
+# - Windows-only / MSVC 2022 x64 / Qt 6.9.0 单点，不铺版本矩阵
+# - tag（v*/s*）推送时末尾步骤把 zip 上传为该 tag 的 GitHub Release
+name: Windows-Qt6.9.0
+on:
+  push:
+    # branches 必须与 tags 显式同写：官方语义「只定义 tags 时，未定义的 ref 类型不触发」，
+    # 漏写 branches 会静默丢掉分支验收流。paths 过滤只拦分支推送，tag 流不受清单拦截。
+    branches: ['main']
+    tags: ['v*', 's*']
+    paths:
+      - 'CMakeLists.txt'
+      - 'res/versioninfo.rc.in'
+      - 'src/**'
+      - 'stylesheet/**'
+      - 'res/**'
+      - 'i18n/**'
+      - 'tests/**'
+      - '3rdparty/**'
+      - 'scripts/**'
+      - 'RELEASE-NOTES.txt'
+      - '.github/workflows/Windows-Qt6.9.0.yml'
+  pull_request:
+    paths:
+      - 'CMakeLists.txt'
+      - 'res/versioninfo.rc.in'
+      - 'src/**'
+      - 'stylesheet/**'
+      - 'res/**'
+      - 'i18n/**'
+      - 'tests/**'
+      - '3rdparty/**'
+      - 'scripts/**'
+      - '.github/workflows/Windows-Qt6.9.0.yml'
+
+# 同 ref 连推只保最新一轮，旧 run 取消省 runner；tag push 永不取消——tag 的 run 负责
+# Release 资产上传，被取消 = 发布缺资产，故显式表达式豁免。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+
+  build:
+    name: Build
+    # upload-release-action 上传 Release 资产所需；显式声明防仓库级设置收紧后静默 403
+    permissions:
+      contents: write
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      # 只 init FluentUI 单路径、不用 submodules: recursive（与 lite-harness 同取舍）：
+      # .gitmodules 里另有 3rdparty/insoulforge（AGPL-3.0 只读参考，从不进构建图，
+      # 合规红线见 AGENTS.md），recursive 会白白拉取无关大仓；FluentUI 自身无嵌套
+      # 子模块。--depth 1 只取钉住的 commit，加速检出。
+      - name: Init FluentUI submodule
+        run: git submodule update --init --depth 1 3rdparty/FluentUI
+
+      # 与 lite-harness 同款 jurplel/install-qt-action@v4。addon 闭包比 lite-harness
+      # 多一个 qtmultimedia：本仓语音管线（VoiceClient/AudioRecorder/AudioPlayer）链
+      # Qt6::Multimedia；Charts 与 Core5Compat 是根 CMakeLists REQUIRED（同款必需）。
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.9.0'
+          arch: 'win64_msvc2022_64'
+          cache: true
+          modules: 'qt5compat qtcharts qtmultimedia'
+
+      # 经 qmake -query 定位 Qt prefix（install-qt-action 会把 Qt bin 加入 PATH），
+      # 不依赖 runner 盘符/目录布局。只编两个 target：主程序与测试（FluentUI 作为
+      # 链接依赖自动带上）；不走 install/CPack 通道，打包交给 scripts/package.ps1
+      # ——「唯一部署路径」纪律与本地一致。
+      - name: Configure & build (Release)
+        shell: pwsh
+        run: |
+          $prefix = (qmake -query QT_INSTALL_PREFIX).Trim()
+          if (-not $prefix) { throw 'qmake -query QT_INSTALL_PREFIX returned empty' }
+          cmake -B build -G "Visual Studio 17 2022" -A x64 "-DCMAKE_PREFIX_PATH=$prefix" 2>&1 | Tee-Object -FilePath build/configure.log
+          if ($LASTEXITCODE -ne 0) { throw "configure failed with exit $LASTEXITCODE" }
+          cmake --build build --config Release --target ai-girls ai-girls-tests --parallel 2>&1 | Tee-Object -FilePath build/build.log
+          if ($LASTEXITCODE -ne 0) { throw "build failed with exit $LASTEXITCODE" }
+          Get-Item build\bin\Release\ai-girls.exe, build\tests\Release\ai-girls-tests.exe
+
+      # 单元测试（ctest）：注册项只有 aig_unit。断言下界已内建于 tests/main.cpp
+      # （kMinAssertsFloor，实测 8038 / 下界 8036），CI 不另设环境变量、靠内建门禁。
+      # 测试链 Qt6Core.dll，install-qt-action 注入的 PATH 已提供。测试是纯逻辑
+      # （仅链 Qt6::Core，控制台子系统），无需 offscreen。
+      - name: Unit tests (ctest)
+        shell: pwsh
+        run: |
+          ctest --test-dir build -C Release --output-on-failure 2>&1 | Tee-Object -FilePath build/ctest.log
+          if ($LASTEXITCODE -ne 0) { throw "ctest failed with exit $LASTEXITCODE" }
+
+      # 失败取证：configure/build/ctest/package 四份 tee 日志 + CMake 缓存快照随 run
+      # 落 artifact，失败时不必下钻 Actions 日志页（超长 msbuild 输出在页面上会截断）。
+      - name: Upload failure logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: failure-logs-${{ github.run_number }}
+          path: |
+            build/configure.log
+            build/build.log
+            build/ctest.log
+            build/package.log
+            build/CMakeCache.txt
+          retention-days: 7
+          if-no-files-found: ignore
+
+      # 打包走仓库唯一部署路径 scripts/package.ps1（-SkipBuild：上一步已构建）。
+      # 本机默认路径（C:\Qt\Tools\CMake_64、C:\Qt\6.9.0）经参数注入 runner 的实际值；
+      # vswhere 与 CRT 兜底逻辑脚本内自含（windows-2022 runner 自带 vswhere）。
+      - name: Package (package.ps1)
+        if: startsWith(github.event.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $prefix = (qmake -query QT_INSTALL_PREFIX).Trim()
+          $cmake = (Get-Command cmake).Source
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1 -SkipBuild -CMakePath $cmake -QtBinPath (Join-Path $prefix 'bin') 2>&1 | Tee-Object -FilePath build/package.log
+          if ($LASTEXITCODE -ne 0) { throw "package failed with exit $LASTEXITCODE" }
+          Get-Item out\dist\ai-girls-*.zip
+
+      # Release 标题与简介的单源 = **附注 tag 的正文**（发版必须 `git tag -a`）。
+      # s1.0.0 首版的 Release 是本纪律落地前手动建的，自本 workflow 起 tag 的
+      # Release 由 CI 生成/更新，正文永远取自附注。
+      - name: Read tag annotation as release notes
+        id: notes
+        if: startsWith(github.event.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          # checkout 默认浅克隆不保证带 tag 对象，显式取回该 tag ref 再读附注
+          git fetch --no-tags --depth=1 origin "+refs/tags/${tag}:refs/tags/${tag}"
+          $body = (git for-each-ref --format='%(contents)' "refs/tags/${tag}") -join "`n"
+          if ([string]::IsNullOrWhiteSpace($body)) {
+            throw "tag ${tag} 无附注正文：发版必须用 git tag -a（附注即 Release 简介的单源），轻量 tag 会产出空简介的 Release。"
+          }
+          "body<<AI_NOTES_EOF" >> $env:GITHUB_OUTPUT
+          $body >> $env:GITHUB_OUTPUT
+          "AI_NOTES_EOF" >> $env:GITHUB_OUTPUT
+          Write-Output "Release 简介取自 tag ${tag} 附注（$($body.Length) 字）"
+
+      # lite-harness 同款 tag 分流：分支/PR 推送跑到上一步即验收完成；tag 推送把 zip
+      # 传为该 tag 的 Release（svenstaro 动作对不存在的 Release 自动创建、已存在则按
+      # overwrite 更新）。file_glob 开启时资产名取 zip basename（含版本号），免在
+      # yml 硬编码版本、守住「版本号单源」。
+      - name: New Release
+        if: startsWith(github.event.ref, 'refs/tags/')
+        uses: svenstaro/upload-release-action@v2
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          file: ./out/dist/ai-girls-*-win64.zip
+          file_glob: true
+          tag: ${{ github.ref }}
+          overwrite: true
+          release_name: ai-girls ${{ github.ref_name }}
+          body: ${{ steps.notes.outputs.body }}
