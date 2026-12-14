@@ -1,5 +1,6 @@
 #include "ActionsPage.h"
 
+#include "AppConfig.h"
 #include "Pet.h"
 #include "behaviour/ActionSemantics.h"
 
@@ -8,10 +9,51 @@
 #include <FluVScrollView.h>
 
 #include <QButtonGroup>
+#include <QByteArray>
 #include <QFontMetrics>
 #include <QLabel>
 #include <QShowEvent>
 #include <QVBoxLayout>
+
+namespace {
+
+// The manifest's Chinese name/category is the data key (radios_ is keyed by
+// file); the English column is a display value picked by the UI language
+// (2026-12-14). These helpers are the single place per decision, so the
+// constructor and retranslateUi() cannot drift.
+bool uiIsEnglish()
+{
+    return appConfig::language(QStringLiteral("zh-CN")) == QLatin1String("en-US");
+}
+
+QString labelFor(const semantics::Action& action, bool english)
+{
+    return QString::fromUtf8(english ? action.nameEn : action.name);
+}
+
+QString headerFor(const QString& category, bool english)
+{
+    if (english) {
+        const QByteArray bytes = category.toUtf8();
+        if (const char* en = semantics::categoryEnOf(bytes.constData())) {
+            return QString::fromUtf8(en);
+        }
+    }
+    return category;
+}
+
+int radioWidthFor(bool english, const QFontMetrics& fm)
+{
+    int maxNameWidth = 0;
+    for (const semantics::Action& action : semantics::kActions) {
+        maxNameWidth = qMax(maxNameWidth, fm.horizontalAdvance(labelFor(action, english)));
+    }
+    // Uniform radio width: widest label plus the indicator and slack (the
+    // original comment's slack reasoning still holds).
+    return maxNameWidth + 56;
+}
+
+} // namespace
 
 ActionsPage::ActionsPage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
 {
@@ -54,12 +96,9 @@ ActionsPage::ActionsPage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
     // for this page), same caveat the old tile had -- the slack covers it. Keeping
     // the flow layout (rather than a fixed-column grid) means the column count still
     // adapts when the window is wider.
-    int maxNameWidth = 0;
+    const bool english = uiIsEnglish();
     const QFontMetrics fm = fontMetrics();
-    for (const semantics::Action& action : semantics::kActions) {
-        maxNameWidth = qMax(maxNameWidth, fm.horizontalAdvance(QString::fromUtf8(action.name)));
-    }
-    const int radioWidth = maxNameWidth + 56;
+    const int radioWidth = radioWidthFor(english, fm);
 
     QString shown;
     QWidget* card = nullptr;
@@ -77,9 +116,10 @@ ActionsPage::ActionsPage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
             cardLayout->setContentsMargins(16, 12, 16, 12);
             cardLayout->setSpacing(8);
 
-            auto* header = new QLabel(category);
+            auto* header = new QLabel(headerFor(category, english));
             header->setObjectName(QStringLiteral("categoryHeader"));
             cardLayout->addWidget(header);
+            categoryHeaders_.insert(category, header);
 
             row = new FluFlowLayout(0, 12, 8);
             cardLayout->addLayout(row);
@@ -87,7 +127,7 @@ ActionsPage::ActionsPage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
         }
 
         const QString file = QString::fromUtf8(action.file);
-        auto* radio = new FluRadioButton(QString::fromUtf8(action.name), this);
+        auto* radio = new FluRadioButton(labelFor(action, english), this);
         radio->setFixedWidth(radioWidth);
         // clicked(), never toggled(): refreshCurrent() writes checked directly (a
         // mirror write must not feed back into playAction). The click checks the radio
@@ -119,10 +159,23 @@ ActionsPage::ActionsPage(Pet* pet, QWidget* parent) : QWidget(parent), pet_(pet)
 
 void ActionsPage::retranslateUi()
 {
-    // Nothing to translate: the page chrome (title + hint line) was removed on
-    // 2026-12-14 and the 106 radio labels and the category headers are asset-manifest
-    // data, deliberately left alone -- the pack ships Chinese action names and the app
-    // has no translation of its own for them. The hook stays because AiGirls calls it.
+    // Re-label everything for the UI language (2026-12-14): the manifest's Chinese
+    // name stays the data key, the display column switches. AiGirls calls this on
+    // language change; the tray menu rebuilds itself the same way (Pet::rebuildMenu).
+    const bool english = uiIsEnglish();
+    const int radioWidth = radioWidthFor(english, fontMetrics());
+    for (auto it = radios_.cbegin(); it != radios_.cend(); ++it) {
+        // A radio without a semantics row would mean page/table drift;
+        // --verify-assets pins the table to the manifest, so this cannot fire.
+        if (const semantics::Action* action = semantics::findByFile(it.key())) {
+            it.value()->setText(labelFor(*action, english));
+        }
+        it.value()->setFixedWidth(radioWidth);
+    }
+    for (auto it = categoryHeaders_.cbegin(); it != categoryHeaders_.cend(); ++it) {
+        it.value()->setText(headerFor(it.key(), english));
+    }
+    refreshCurrent();
 }
 
 void ActionsPage::showEvent(QShowEvent* event)

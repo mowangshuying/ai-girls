@@ -6,6 +6,7 @@
 class FluVScrollView;
 class FluRadioButton;
 class QButtonGroup;
+class QLabel;
 class Pet;
 
 // The 动作 page: every action of the pack as one text row (FluRadioButton), grouped
@@ -26,9 +27,11 @@ class Pet;
 //
 // Radio labels and category headers come from behaviour/ActionSemantics.h, which is
 // generated from the asset manifest. They are data, not UI strings: deliberately not
-// wrapped in tr() and never entered in i18n/ai-girls_en_US.ts. The page chrome
-// (title + hint line) was removed on 2026-12-14, so there is no translatable string
-// left here at all; retranslateUi() stays as an empty hook for AiGirls.
+// wrapped in tr() and never entered in i18n/ai-girls_en_US.ts. Since 2026-12-14 the
+// table also carries English display columns (nameEn/categoryEn), and this page
+// picks a column by the UI language (appConfig::language) -- the Chinese name stays
+// the data key (radios_ is keyed by file). retranslateUi() re-labels everything on
+// a language switch; there is still no tr() string on this page.
 class ActionsPage : public QWidget
 {
     Q_OBJECT
@@ -38,9 +41,9 @@ public:
     // checks a radio); the main window always passes the pet that owns it.
     explicit ActionsPage(Pet* pet, QWidget* parent = nullptr);
 
-    // Empty since the page chrome was removed (2026-12-14): the radio labels and the
-    // category headers are manifest data and were never translated. The hook stays
-    // because AiGirls calls it on language change.
+    // Re-labels the radios, the category headers and the radio width for the UI
+    // language (English since 2026-12-14, Chinese otherwise). AiGirls calls it on
+    // language change.
     void retranslateUi();
 
 protected:
@@ -64,4 +67,8 @@ private:
     // not matter: the flow order comes from the layouts, this map only drives the
     // checked pass.
     QHash<QString, FluRadioButton*> radios_;
+
+    // Chinese category -> its header label. The Chinese category is the key so
+    // retranslateUi() can look up the English column on every switch.
+    QHash<QString, QLabel*> categoryHeaders_;
 };

@@ -33,6 +33,138 @@ from collections import Counter
 
 K_WALK_NOTE = ('// authoritative runtime copy lives in src/Pet.cpp '
                '(kWalkProfiles) until phase 6 absorbs it')
+
+# --------------------------------------------------------------------------
+# English display names (2026-12-14, user-approved draft). Keyed by the same
+# slug as SEMANTICS. The Chinese name/category stay the data key (manifest
+# verbatim) and the matching key (ActionLibrary::find()); these are display
+# columns only -- the actions page and the tray menu pick a column by the UI
+# language (appConfig::language). The generator refuses a manifest entry that
+# lacks an English name, so regeneration can never silently drop one.
+# --------------------------------------------------------------------------
+CATEGORY_EN = {
+    "吃喝": "Food & Drink",
+    "待机": "Idle",
+    "移动": "Movement",
+    "玩耍": "Play",
+    "工作状态": "Work",
+    "碎碎念": "Muttering",
+    "时节": "Seasonal",
+    "余额": "Balance",
+    "拖拽": "Dragged",
+    "情绪": "Emotions",
+    "才艺": "Talents",
+    "起居": "Daily Life",
+}
+
+NAME_EN = {
+    "eat-mid-autumn-mooncake": "Mid-Autumn Mooncake",
+    "eat-snatch-snacks-caught": "Caught Snacking",
+    "eat-tokens": "Eating Tokens",
+    "eat-melting-ice-cream": "Melting Ice Cream",
+    "eat-lunch": "Lunch",
+    "eat-hairy-crab": "Hairy Crab",
+    "eat-rice-cake": "Rice Cake",
+    "eat-breakfast": "Breakfast",
+    "eat-dinner": "Dinner",
+    "eat-tangyuan": "Tangyuan",
+    "eat-plain-rice": "Plain Rice",
+    "eat-zongzi": "Zongzi",
+    "eat-tanghulu": "Tanghulu",
+    "eat-laba-congee": "Laba Congee",
+    "eat-watermelon": "Watermelon",
+    "eat-chongyang-cake": "Chongyang Cake",
+    "eat-longevity-noodles": "Longevity Noodles",
+    "eat-qingtuan": "Qingtuan",
+    "eat-dumplings": "Dumplings",
+    "eat-snacks-heartily": "Devouring Snacks",
+    "eat-hotpot": "Hotpot",
+    "idle-looking-around": "Looking Around",
+    "idle-dozing": "Dozing Off",
+    "idle-yawning": "Yawning",
+    "idle-breathing": "Relaxed Breathing",
+    "idle-humming": "Humming",
+    "idle-startled-awake": "Startled Awake",
+    "idle-blank-mutter": "Blank Muttering",
+    "idle-stretching": "Big Stretch",
+    "move-run-turn-left": "Run Turning Left",
+    "move-float-step": "Floating Steps",
+    "move-spin-360": "360° Spin",
+    "move-crab-walk": "Crab Walk",
+    "play-juggling-3-balls": "3-Ball Juggling",
+    "play-gomoku": "Playing Gomoku",
+    "play-fan-dance": "Elegant Fan Dance",
+    "play-summon-flowers": "Conjuring Flowers",
+    "play-animals-around": "Animals Circling",
+    "play-rubiks-cube": "Solving Rubik's Cube",
+    "play-tap-desk": "Tapping the Desk",
+    "play-jump-grab-overhead": "Jump-Grab Overhead",
+    "play-toy-car": "Playing with a Toy Car",
+    "play-gravity-squat": "Gravity Squat",
+    "play-dove-trick": "Dove Trick",
+    "play-blow-balloon": "Blowing a Balloon",
+    "play-badge-sparrow": "Badge Sparrow Summon",
+    "play-card-trick": "Card Trick",
+    "play-fan-bubbles": "Fan-Blown Bubbles",
+    "play-spinning-top": "Spinning a Top",
+    "play-petting-cat": "Petting the Cat",
+    "play-kite": "Flying a Kite",
+    "play-water-gun": "Water Gun",
+    "play-game-rage": "Gamer Rage",
+    "play-swing": "Swinging",
+    "play-butterfly-bee-bloom": "Butterflies Circling",
+    "play-shuttlecock": "Kicking Shuttlecock",
+    "play-rocking-horse": "Rocking Horse",
+    "work-coding": "Coding",
+    "work-pacing": "Pacing and Glancing",
+    "work-sighing-sweat": "Sighing and Sweating",
+    "work-busy-clicking": "Busy Clicking",
+    "work-thinking-bubbles": "Thinking Bubbles",
+    "work-inventory": "Filing Inventory",
+    "work-celebrating": "Celebrating",
+    "work-deep-think-mutter": "Deep-Thought Muttering",
+    "work-quick-notes": "Quick Notes",
+    "mutter-screen": "Muttering at the Screen",
+    "mutter-wiping-desk": "Muttering While Wiping",
+    "season-write-fu": "Writing Fu",
+    "season-snowman": "Building a Snowman",
+    "season-opening-gift": "Unwrapping a Gift",
+    "season-cornel-chrysanthemum": "Cornel & Chrysanthemum",
+    "season-red-envelope": "Receiving Red Envelope",
+    "season-sky-lantern": "Releasing a Sky Lantern",
+    "season-river-lantern": "Releasing a River Lantern",
+    "season-fireworks": "Fireworks",
+    "season-threading-needle": "Threading the Needle",
+    "season-lion-dance": "Lion Dance",
+    "season-cute-ghost": "Cute Little Ghost",
+    "season-fallen-leaves": "Buried in Leaves",
+    "season-christmas-tree": "Decorating the Tree",
+    "season-halloween-pumpkin": "Trick-or-Treat Pumpkin",
+    "balance-empty-pockets": "Stone Broke",
+    "balance-counting-coins": "Frowning at Coins",
+    "balance-bag-empty": "Empty Pouch",
+    "balance-bag-jingling": "Jingling Pouch",
+    "balance-bag-normal": "Pouch as Usual",
+    "balance-bag-full": "Overflowing Pouch",
+    "drag-by-cursor": "Dragged by Cursor",
+    "emotion-tsundere-angry": "Tsundere Angry",
+    "emotion-cheerful-wave": "Cheerful Wave",
+    "emotion-impatient-tap": "Impatient Tap",
+    "emotion-shy-surprised": "Shy Surprise",
+    "emotion-happy-bounce": "Happy Bounce",
+    "emotion-giggly-tickle": "Tickled Giggles",
+    "emotion-what-to-eat": "Yeah, What to Eat?",
+    "emotion-curtsy": "Lady's Curtsy",
+    "emotion-startled": "Startled",
+    "talent-anime-dance": "Cute Otaku Dance",
+    "talent-flute": "Playing the Flute",
+    "talent-violin": "Playing Violin",
+    "talent-swing-dance": "Swing Dance",
+    "life-fan-cooling": "Cooling with a Fan",
+    "life-outfit-tryon": "Trying on Outfits",
+    "life-morning-brush": "Morning Brush",
+    "life-mirror": "Looking in the Mirror",
+}
 FACING_NOTE = ('// facing eyeballed 2026-12-07 on frames 0/45/85 (§3.4): '
                '3/4 left, mirrored when travelling right')
 NO_FACING_NOTE = ('// kWalkProfiles verified the motion only; its '
@@ -229,7 +361,9 @@ HEADER_TOP = '''#pragma once
 //   verdicts are human work and belong to the repository.  The same decision is
 //   recorded at src/main.cpp:372 (\u8bed\u4e49\u8868...\u523b\u610f\u4e0d\u5199\u8fdb manifest.json).
 //   Regeneration of the (file, name, category) triple is scripted; the four
-//   semantic columns stay hand-maintained.
+//   semantic columns stay hand-maintained.  nameEn/categoryEn come from the
+//   generator's NAME_EN/CATEGORY_EN tables (display only -- Chinese remains
+//   the data key).
 //
 // KNOWN GAP -- coverage is not checked here
 //   "does the table still cover the manifest" needs to read manifest.json, and
@@ -289,8 +423,10 @@ inline constexpr quint8 kNoBalanceLevel = 0xff;
 
 struct Action {
     const char* file;     // manifest value verbatim, ".webp" suffix included
-    const char* name;     // manifest id, UTF-8 Chinese
+    const char* name;     // manifest id, UTF-8 Chinese -- the data/matching key
     const char* category; // manifest category, kept so the table can be cross-checked
+    const char* nameEn;     // English display name (generator NAME_EN, user-approved 2026-12-14)
+    const char* categoryEn; // English display category (generator CATEGORY_EN)
     Playback playback;
     Motion motion;
     Facing facing;
@@ -318,6 +454,43 @@ inline const Action* findByFile(const QString& file) {
     for (const Action& action : kActions) {
         if (file == QLatin1String(action.file)) {
             return &action;
+        }
+    }
+    return nullptr;
+}
+
+// English display name for a manifest category. The Chinese category stays the
+// data key (grouping, cross-checks); this only feeds display surfaces that
+// follow the UI language (actions page, tray menu). Returns nullptr when
+// unknown -- callers fall back to the Chinese category verbatim; that never
+// happens for the twelve rows above, which tst_semantics pins.
+struct CategoryEn {
+    const char* zh;
+    const char* en;
+};
+
+inline constexpr CategoryEn kCategoryEn[] = {
+    {"吃喝", "Food & Drink"},
+    {"待机", "Idle"},
+    {"移动", "Movement"},
+    {"玩耍", "Play"},
+    {"工作状态", "Work"},
+    {"碎碎念", "Muttering"},
+    {"时节", "Seasonal"},
+    {"余额", "Balance"},
+    {"拖拽", "Dragged"},
+    {"情绪", "Emotions"},
+    {"才艺", "Talents"},
+    {"起居", "Daily Life"},
+};
+
+inline const char* categoryEnOf(const char* category) {
+    if (!category || *category == 0) {
+        return nullptr;
+    }
+    for (const CategoryEn& row : kCategoryEn) {
+        if (QLatin1String(category) == QLatin1String(row.zh)) {
+            return row.en;
         }
     }
     return nullptr;
@@ -393,7 +566,7 @@ def trigger_expr(text):
     return ' | '.join(parts)
 
 
-def emit_row(file_name, name, category, sem):
+def emit_row(file_name, name, category, name_en, category_en, sem):
     playback, motion, facing, trigger, window, balance, note = sem
     if (motion == 'TR') != (window is not None):
         raise SystemExit('stride window must be present for TR rows only: ' + file_name)
@@ -407,8 +580,8 @@ def emit_row(file_name, name, category, sem):
     if note:
         for line in note.split('\n'):
             lines.append('    ' + line.lstrip())  # every note line is a // comment
-    lines.append('    {"%s", "%s", "%s", %s, %s, %s, %s, %d, %d, %s},' % (
-        file_name, name, category,
+    lines.append('    {"%s", "%s", "%s", "%s", "%s", %s, %s, %s, %s, %d, %d, %s},' % (
+        file_name, name, category, name_en, category_en,
         PLAYBACK[playback], MOTION[motion], FACING[facing],
         trigger_expr(trigger), first, last,
         ('0x%02x' % level) if level == NO_BALANCE else str(level)))
@@ -435,21 +608,29 @@ def main():
         slug = file_name[:-len('.webp')]
         if slug not in SEMANTICS:
             raise SystemExit('no semantic verdict for manifest entry: ' + slug)
+        if slug not in NAME_EN:
+            raise SystemExit('no English name for manifest entry: ' + slug)
         if slug in used:
             raise SystemExit('duplicate slug in manifest: ' + slug)
         used.add(slug)
         category = entry['category']
         per_category[category] += 1
+        if category not in CATEGORY_EN:
+            raise SystemExit('no English category for: ' + category)
         if category != last_category:
             if rows:
                 rows.append('')
             rows.append('    // ---- %s ----' % category)
             last_category = category
-        rows.append(emit_row(file_name, entry['id'], category, SEMANTICS[slug]))
+        rows.append(emit_row(file_name, entry['id'], category,
+                             NAME_EN[slug], CATEGORY_EN[category], SEMANTICS[slug]))
 
     unused = sorted(set(SEMANTICS) - used)
     if unused:
         raise SystemExit('semantic verdicts without a manifest entry: ' + ', '.join(unused))
+    unused_en = sorted(set(NAME_EN) - used)
+    if unused_en:
+        raise SystemExit('English names without a manifest entry: ' + ', '.join(unused_en))
 
     body = '\n'.join(rows)
     text = HEADER_TOP + body + '\n' + HEADER_BOTTOM

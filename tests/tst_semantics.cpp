@@ -16,13 +16,15 @@
 //     ai-girls and ai-girls-tests targets both set it per target, or MSVC
 //     reads this file in the GBK code page).
 //
-// Assertion budget: 44 CHECK_MSG() call sites, 1331 executed checks. Breakdown,
+// Assertion budget: 47 CHECK_MSG() call sites, 1651 executed checks. Breakdown,
 // so the lower-bound gate can be set from a number rather than a guess -- this
-// suite contributes 1331 of the kMinAssertsFloor total in tests/main.cpp, so
-// anything below 1331 here means a loop stopped iterating:
+// suite contributes 1651 of the kMinAssertsFloor total in tests/main.cpp, so
+// anything below 1651 here means a loop stopped iterating:
 //      1  row count
-//    636  per-row shape          (6 checks x 106 rows)
-//      2  uniqueness of file/name
+//    954  per-row shape          (9 checks x 106 rows: original 6 + nameEn /
+//                                categoryEn non-empty + categoryEnOf agreement)
+//      3  uniqueness of file/name/English name
+//      1  categoryEnOf returns nullptr for an unknown category
 //     16  per-dimension counts
 //    108  stride windows         (104 non-Translate x 1 + 2 Translate x 2)
 //    212  Stateful/balance        (2 checks x 106 rows)
@@ -32,7 +34,7 @@
 //     17  kWalkProfiles guard     (5 rows x 3 + 2 stride windows)
 //      2  Pivot is the spin alone
 //   ----
-//   1331
+//   1651
 
 #include "behaviour/ActionSemantics.h"
 
@@ -163,6 +165,7 @@ int tst_semantics() {
     // ---- 2. per-row shape: no empty strings, .webp suffix, sane fields ----
     QSet<QString> files;
     QSet<QString> names;
+    QSet<QString> namesEn;
     for (const Action& action : kActions) {
         const char* file = action.file;
         CHECK_MSG(file != nullptr && *file != '\0', msg("file is not empty", file).constData());
@@ -177,13 +180,28 @@ int tst_semantics() {
         CHECK_MSG(action.balanceLevel == kNoBalanceLevel || action.balanceLevel <= 5,
                   msg("balanceLevel is 0..5 or kNoBalanceLevel", file).constData());
 
+        // English display columns (2026-12-14): filled, and the row's categoryEn
+        // is exactly what the lookup returns for the row's Chinese category.
+        CHECK_MSG(action.nameEn != nullptr && *action.nameEn != '\0',
+                  msg("nameEn is not empty", file).constData());
+        CHECK_MSG(action.categoryEn != nullptr && *action.categoryEn != '\0',
+                  msg("categoryEn is not empty", file).constData());
+        CHECK_MSG(categoryEnOf(action.category) == action.categoryEn,
+                  msg("categoryEnOf agrees with the row", file).constData());
+
         files.insert(QString::fromUtf8(file));
         names.insert(QString::fromUtf8(action.name));
+        namesEn.insert(QString::fromUtf8(action.nameEn));
     }
 
     // ---- 3. nothing repeats ----
     CHECK_MSG(files.size() == kExpectedRows, "file names are unique across the table");
     CHECK_MSG(names.size() == kExpectedRows, "action names are unique across the table");
+    CHECK_MSG(namesEn.size() == kExpectedRows, "English names are unique across the table");
+    // Unknown categories fall back to the Chinese verbatim in the callers; the
+    // lookup must return null for anything that is not one of the twelve.
+    CHECK_MSG(categoryEnOf("no-such-category") == nullptr,
+              "categoryEnOf returns nullptr for an unknown category");
 
     // ---- 4. dimension counts against §3.3 ----
     CHECK_MSG(countWith(Playback::Loop) == kExpectedLoop, "Loop count matches §3.3");

@@ -10,6 +10,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QByteArray>
 #include <QContextMenuEvent>
 #include <QEvent>
 #include <QGuiApplication>
@@ -25,6 +26,7 @@
 #include "ActionLibrary.h"
 #include "AiGirls.h"
 #include "AppConfig.h"
+#include "behaviour/ActionSemantics.h"
 #include "FluAction.h"
 #include "FluDef.h"
 #include "FluIconUtils.h"
@@ -276,7 +278,7 @@ void Pet::ensureTray()
     }
     tray_ = new QSystemTrayIcon(this);
     tray_->setIcon(trayIconFor(sheet_));
-    tray_->setToolTip(QStringLiteral("ai娘 · %1").arg(sheet_.action().id));
+    tray_->setToolTip(QStringLiteral("ai-girls · %1").arg(sheet_.action().id));
     // One menu, two entry points. Building a second tray menu would duplicate the
     // play/pause and topmost toggles that refreshChecks() keeps in sync, and the
     // two copies would drift.
@@ -325,6 +327,9 @@ FluPMenu* Pet::ensureMenu()
     // menuAction() -- because that keeps the row's glyph on the theme-refreshed
     // FluIconUtils path instead of a plain QAction.
     const QSize iconSize(menu_->getMenuItemIconWH(), menu_->getMenuItemIconWH());
+    // Manifest action names follow the UI language (2026-12-14, same rule as the
+    // actions page); the CJK id stays the data/matching key.
+    const bool english = appConfig::language(QStringLiteral("zh-CN")) == QLatin1String("en-US");
     if (library_ && !library_->actions().isEmpty()) {
         FluPMenu* actionsMenu = new FluPMenu(QStringLiteral("切换动作"), menu_);
         menu_->addAction(submenuRow(menu_, actionsMenu, QStringLiteral("切换动作"), FluAwesomeType::MapLayers));
@@ -353,9 +358,17 @@ FluPMenu* Pet::ensureMenu()
             const int pages = qMax(1, (total + budget - 1) / budget);
             const int per = (total + pages - 1) / pages;
             for (int page = 0; page < pages; ++page) {
-                QString title = group.first;
+                // The Chinese category is the grouping key; the label switches columns.
+                QString categoryLabel = group.first;
+                if (english) {
+                    const QByteArray bytes = categoryLabel.toUtf8();
+                    if (const char* en = semantics::categoryEnOf(bytes.constData())) {
+                        categoryLabel = QString::fromUtf8(en);
+                    }
+                }
+                QString title = categoryLabel;
                 if (pages > 1) {
-                    title = QStringLiteral("%1 · %2/%3").arg(group.first).arg(page + 1).arg(pages);
+                    title = QStringLiteral("%1 · %2/%3").arg(categoryLabel).arg(page + 1).arg(pages);
                 }
                 FluPMenu* categoryMenu = new FluPMenu(title, actionsMenu);
                 FluAction* categoryRow = submenuRow(actionsMenu, categoryMenu, title, FluAwesomeType::None);
@@ -372,7 +385,17 @@ FluPMenu* Pet::ensureMenu()
                 const int last = qMin(first + per, total);
                 for (int i = first; i < last; ++i) {
                     const PetAction& action = actions.at(group.second.at(i));
-                    FluAction* item = new FluAction(action.id, categoryMenu);
+                    // The CJK id stays the data key (lookup_ handles slug and CJK
+                    // id alike); the label follows the UI language, same rule as
+                    // the actions page. A semantics row is always found (the table
+                    // is pinned to the manifest by --verify-assets).
+                    QString label = action.id;
+                    if (english) {
+                        if (const semantics::Action* row = semantics::findByFile(action.file)) {
+                            label = QString::fromUtf8(row->nameEn);
+                        }
+                    }
+                    FluAction* item = new FluAction(label, categoryMenu);
                     item->setData(action.file);
                     item->setIcon(markPlaceholder(iconSize));
                     categoryMenu->addAction(item);
@@ -420,6 +443,33 @@ FluPMenu* Pet::ensureMenu()
 
     refreshChecks();
     return menu_;
+}
+
+// Rebuild the tray menu from scratch. Manifest action names follow the UI
+// language (2026-12-14) and the menu is built once and reused, so a language
+// switch has to tear it down. Every FluAction is a child of menu_ (directly or
+// through its submenu), so deleting the menu frees them all; the member
+// pointers are cleared here and repopulated by ensureMenu(), which also runs
+// refreshChecks(). Only called while the menu is closed (the settings page is
+// the only runtime caller, and it cannot be reached while exec() blocks here).
+void Pet::rebuildMenu()
+{
+    if (!menu_) {
+        return;
+    }
+    menu_->close();
+    delete menu_;
+    menu_ = nullptr;
+    playToggle_ = nullptr;
+    topmostToggle_ = nullptr;
+    clickThroughToggle_ = nullptr;
+    quitAction_ = nullptr;
+    sizeItems_.clear();
+    actionItems_.clear();
+    ensureMenu();
+    if (tray_) {
+        tray_->setContextMenu(menu_);
+    }
 }
 
 void Pet::refreshChecks()

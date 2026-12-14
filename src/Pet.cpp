@@ -1492,7 +1492,7 @@ void Pet::setSheet(const SpriteSheet& sheet)
     setWindowTitle(sheet.action().id);
     if (tray_) {
         tray_->setIcon(trayIconFor(sheet));
-        tray_->setToolTip(QStringLiteral("ai娘 · %1").arg(sheet.action().id));
+        tray_->setToolTip(QStringLiteral("ai-girls · %1").arg(sheet.action().id));
     }
     applySheet(sheet);
     refreshChecks();
@@ -2557,5 +2557,11 @@ void Pet::applyLanguage(const QString& code)
     } else {
         // Removing a translator that was never installed is harmless.
         qApp->removeTranslator(translator_);
+    }
+    // The tray menu shows manifest action names, which follow the UI language
+    // (2026-12-14); a live menu must be rebuilt after the flip. Skipped when no
+    // menu exists yet (construction path, CLI probes).
+    if (menu_) {
+        rebuildMenu();
     }
 }

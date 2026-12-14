@@ -406,6 +406,10 @@ private:
     bool isClickThroughSuspended() const;
     // Builds the FluentUI menu once, then only refreshes its state markers.
     FluPMenu* ensureMenu();
+// Tears the tray menu down and rebuilds it through ensureMenu(): manifest action
+// names follow the UI language (2026-12-14) and the menu is built once and
+// reused. Repopulates every menu member and re-points the tray context menu.
+void rebuildMenu();
     void refreshChecks();
 
     // Behaviour layers. The base action loops forever; an override (the drag
