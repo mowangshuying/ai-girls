@@ -47,6 +47,8 @@
 #include <QString>
 #include <QVector>
 
+#include <algorithm>
+
 namespace memory {
 
 constexpr char kKindProfile[] = "profile"; // stable traits about the user
@@ -63,6 +65,19 @@ constexpr int kMaxProfileItems = 40;
 // config/chat-history.json).
 constexpr int kMaxItemChars = 200;
 
+// Consolidation threshold (item 2's second half): a NOTE re-remembered this
+// many times is promoted into the profile -- the user keeps saying it, so it
+// is no longer an event, it is who they are. Promoting is what makes the
+// expiry below safe: what matters has solidified, the raw line may go.
+constexpr int kConsolidateHits = 3;
+
+// Notes expire (memory maintenance's daily sweep): an event older than this
+// many days is forgotten unless it consolidated into the profile. Profiles
+// never expire -- who the user is does not go stale. Entries with created == 0
+// (hand-written files without a timestamp) are kept: unknown age is never a
+// reason to delete.
+constexpr int kNoteMaxAgeDays = 30;
+
 // How many of the newest notes ride along with each request. The ledger can
 // hold 100; injecting all of them every turn would burn the context budget on
 // stale events, so only the most recent window travels.
@@ -73,6 +88,8 @@ struct Item
     QString kind;        // kKindProfile or kKindNote
     QString text;        // single-line, already clamped
     qint64 created = 0;  // epoch seconds; the moment it was learned
+    int hits = 1;        // consolidation counter: how often the same thing was
+                         // re-remembered. Missing in an old file reads as 1.
 };
 
 // ---------------------------------------------------------------------------
@@ -133,6 +150,7 @@ inline QByteArray persistToJson(const QVector<Item> &items)
         entry.insert(QStringLiteral("kind"), it.kind);
         entry.insert(QStringLiteral("text"), it.text);
         entry.insert(QStringLiteral("created"), double(it.created));
+        entry.insert(QStringLiteral("hits"), it.hits);
         entries.append(entry);
     }
     QJsonObject root;
@@ -174,6 +192,10 @@ inline QVector<Item> loadFromJson(const QByteArray &bytes)
         it.kind = kind;
         it.text = textValue.toString();
         it.created = qint64(object.value(QStringLiteral("created")).toDouble());
+        // Files written before the consolidation counter existed have no hits
+        // member: the first sighting reads as 1, never as 0.
+        const QJsonValue hitsValue = object.value(QStringLiteral("hits"));
+        it.hits = hitsValue.isDouble() && hitsValue.toDouble() >= 1 ? int(hitsValue.toDouble()) : 1;
         items.append(it);
     }
     return items;
@@ -183,18 +205,19 @@ inline QVector<Item> loadFromJson(const QByteArray &bytes)
 // 2. Memory maintenance.
 // ---------------------------------------------------------------------------
 
-// The same (kind, text) seen twice is stored once, keeping the FIRST entry:
-// the day it was first learned is the day it was met. Order is otherwise
-// preserved.
+// The same (kind, text) seen twice is stored once, keeping the FIRST entry
+// (the day it was first learned) and ACCUMULATING the hit counts -- the
+// counter that feeds consolidation. Order is otherwise preserved.
 inline QVector<Item> dedupe(const QVector<Item> &items)
 {
     QVector<Item> out;
     out.reserve(items.size());
     for (const Item &it : items) {
         bool seen = false;
-        for (const Item &kept : out) {
+        for (Item &kept : out) {
             if (kept.kind == it.kind && kept.text == it.text) {
                 seen = true;
+                kept.hits += it.hits;
                 break;
             }
         }
@@ -276,16 +299,120 @@ inline QVector<Item> maintain(const QVector<Item> &items)
 }
 
 // ---------------------------------------------------------------------------
+// Consolidation + expiry (the maintenance sweep's two halves).
+// ---------------------------------------------------------------------------
+
+// Notes whose hit count reached `threshold` and that do not have a profile
+// entry with the same text yet: the consolidation candidates. The caller
+// appends one profile entry per candidate (same text, fresh created, the
+// note's hits carried over) and says so -- promotion is spoken, like every
+// other tool effect.
+inline QVector<Item> consolidationCandidates(const QVector<Item> &items, int threshold)
+{
+    QVector<Item> out;
+    for (const Item &it : items) {
+        if (it.kind != QLatin1String(kKindNote) || it.hits < threshold) {
+            continue;
+        }
+        bool already = false;
+        for (const Item &other : items) {
+            if (other.kind == QLatin1String(kKindProfile) && other.text == it.text) {
+                already = true;
+                break;
+            }
+        }
+        if (!already) {
+            out.append(it);
+        }
+    }
+    return out;
+}
+
+// The daily sweep's forgetting half: drop NOTE entries older than
+// `maxAgeDays`, keep profiles of any age, keep entries of unknown age
+// (created == 0). This is what "gradual forgetting" means for the ledger:
+// events age out, what consolidated into the profile stays.
+inline QVector<Item> expireOldNotes(const QVector<Item> &items, qint64 nowSecs, int maxAgeDays)
+{
+    QVector<Item> out;
+    out.reserve(items.size());
+    const qint64 cutoff = qint64(maxAgeDays) * 24 * 60 * 60;
+    for (const Item &it : items) {
+        const bool expirable = it.kind == QLatin1String(kKindNote) && it.created > 0;
+        if (expirable && (nowSecs - it.created) > cutoff) {
+            continue;
+        }
+        out.append(it);
+    }
+    return out;
+}
+
+// The rule-based recall (item 6, 2026-12-15, no embedding endpoint): every
+// note is scored by consolidation hits times a linear decay across
+// `maxAgeDays`, the top `topK` survive, and the survivors come back in ledger
+// order (oldest first) so the injected text reads as a history. Equal scores
+// break toward the newer entry. Notes of unknown age (created == 0) decay as
+// if fresh -- unknown is not a reason to forget.
+inline QVector<Item> rankNotes(const QVector<Item> &items, qint64 nowSecs, int maxAgeDays,
+                               int topK)
+{
+    if (topK <= 0) {
+        return {};  // asking for nothing gets nothing -- the safe default
+    }
+    struct Scored
+    {
+        Item item;
+        double score;
+    };
+    QVector<Scored> scored;
+    scored.reserve(items.size());
+    const double maxAgeSecs = double(qint64(maxAgeDays) * 24 * 60 * 60);
+    for (const Item &it : items) {
+        const qint64 age = (it.created > 0 && nowSecs > it.created) ? nowSecs - it.created : 0;
+        double decay = 1.0 - double(age) / maxAgeSecs;
+        if (decay < 0.0) {
+            decay = 0.0;
+        }
+        scored.append({it, double(it.hits) * decay});
+    }
+    std::stable_sort(scored.begin(), scored.end(), [](const Scored &a, const Scored &b) {
+        if (a.score != b.score) {
+            return a.score > b.score;  // higher consolidation-weighted recall first
+        }
+        return a.item.created > b.item.created;  // ties break toward the newer entry
+    });
+    if (topK > 0 && scored.size() > topK) {
+        scored.resize(topK);
+    }
+    QVector<Item> out;
+    out.reserve(scored.size());
+    for (const Scored &s2 : scored) {
+        out.append(s2.item);
+    }
+    // Present in ledger order: a history reads oldest first.
+    std::stable_sort(out.begin(), out.end(), [](const Item &a, const Item &b) {
+        return a.created < b.created;
+    });
+    return out;
+}
+
+// ---------------------------------------------------------------------------
 // 1/5. The read side: what the model sees of the ledger.
 // ---------------------------------------------------------------------------
 
-// Build the one system message that carries the memory into the request:
-// the profile block first (who the user is), then the newest
-// `maxNoteLines` notes in ledger order (oldest first, so the text reads as a
-// history rather than a reversed feed). An empty ledger yields an EMPTY
-// string -- the caller must not inject an empty message, and the request
-// stays byte-identical to the pre-memory shape.
-inline QString injectionText(const QVector<Item> &items, int maxNoteLines)
+// Build the one system message that carries the memory into the request: the
+// profile block first (who the user is), then the notes the rule-based recall
+// picked (item 6, 2026-12-15), in ledger order (oldest first, so the text
+// reads as a history rather than a reversed feed). An empty ledger yields an
+// EMPTY string -- the caller must not inject an empty message, and the
+// request stays byte-identical to the pre-memory shape.
+//
+// The recall (rule version, no embedding endpoint): every note is scored by
+// its consolidation hits times a linear time decay across kNoteMaxAgeDays --
+// what kept being said stays recallable longer, fresh events beat stale ones
+// -- and the top `maxNoteLines` notes are chosen. Profiles are never ranked:
+// who the user is belongs in every request.
+inline QString injectionText(const QVector<Item> &items, int maxNoteLines, qint64 nowSecs)
 {
     QVector<Item> profiles;
     QVector<Item> notes;
@@ -299,7 +426,14 @@ inline QString injectionText(const QVector<Item> &items, int maxNoteLines)
     if (profiles.isEmpty() && notes.isEmpty()) {
         return QString();
     }
-    const int firstNote = (notes.size() > maxNoteLines) ? notes.size() - maxNoteLines : 0;
+
+    QVector<Item> chosenNotes;
+    if (!notes.isEmpty()) {
+        chosenNotes = rankNotes(notes, nowSecs, kNoteMaxAgeDays, maxNoteLines);
+    }
+    if (profiles.isEmpty() && chosenNotes.isEmpty()) {
+        return QString();
+    }
 
     QString text;
     // \u3010\u5173\u4e8e\u7528\u6237\u7684\u6863\u6848\u3011 = 【关于用户的档案】
@@ -310,14 +444,15 @@ inline QString injectionText(const QVector<Item> &items, int maxNoteLines)
         }
     }
     // \u3010\u4f60\u4eec\u4e4b\u95f4\u7684\u8bb0\u5f55\u3011 = 【你们之间的记录】
-    if (!notes.isEmpty()) {
+    if (!chosenNotes.isEmpty()) {
         text += QStringLiteral("\u3010\u4f60\u4eec\u4e4b\u95f4\u7684\u8bb0\u5f55\u3011\n");
-        for (int i = firstNote; i < notes.size(); ++i) {
-            text += QStringLiteral("- ") + notes.at(i).text + QLatin1Char('\n');
+        for (const Item &it : chosenNotes) {
+            text += QStringLiteral("- ") + it.text + QLatin1Char('\n');
         }
     }
     text.chop(1); // no trailing newline on the last line
     return text;
 }
+
 
 } // namespace memory

@@ -201,7 +201,19 @@ void PetChatBubble::bindConversation()
     // dwell is measured against the rendered lines. During streaming the raw
     // text shows as it arrives (half a block is unparseable and honestly shown);
     // the settled pass is where it comes off.
-    replyBubble_->setContent(action_tool::displayText(replyBubble_->streamedText()), true);
+    const QString settledText = action_tool::displayText(replyBubble_->streamedText());
+    // The multi-part carousel (2026-12-15): a reply with blank-line paragraphs
+    // is shown one paragraph at a time -- each held for its own reading time,
+    // the settle tick advances to the next one. The 会话 page keeps showing the
+    // whole reply as one message; only the dwell is paragraph-paced here.
+    replySegments_ = bubble::splitReplySegments(settledText);
+    replySegmentIndex_ = 0;
+    if (replySegments_.size() > 1) {
+      replyBubble_->setContent(replySegments_.constFirst(), true);
+    } else {
+      replySegments_.clear();  // single paragraph: exactly the old behaviour
+      replyBubble_->setContent(settledText, true);
+    }
     // Reading time, not a fixed timeout: how long the bubble stays is what the
     // rendered reply costs (see bubble::dismissHoldMs).
     dismissHoldMs_ = bubble::dismissHoldMs(replyBubble_->displayLines());
@@ -330,11 +342,31 @@ void PetChatBubble::openComposer()
   input_->setFocus();
 }
 
+// She speaks up on her own (2026-12-15, proactive speech): open the REPLY
+// state only -- her one bubble, no composer, no focus steal. The window
+//手续 match openComposer's, minus activateWindow()/setFocus(): a line she
+// volunteers must not yank the user's keyboard away.
+void PetChatBubble::openForProactive()
+{
+  applyWindowFlags(pet_->isTopmost());
+  showExchangeMode();
+  if (!clock_.isValid()) {
+    clock_.start();
+  }
+  settle_->start();
+  show();
+  raise();
+}
+
 void PetChatBubble::closeBubble()
 {
   mode_ = Mode::Hidden;
   streaming_ = false;
   dismissDeadline_ = -1;
+  // The carousel queue dies with the bubble: a stale paragraph from the last
+  // reply must never resurface under a new one.
+  replySegments_.clear();
+  replySegmentIndex_ = 0;
   settle_->stop();
   hide();
   setShapesVisible();
@@ -469,6 +501,17 @@ void PetChatBubble::onSettleTick()
 {
   if (mode_ == Mode::Showing && !streaming_ &&
       bubble::shouldDismiss(clock_.elapsed(), dismissDeadline_)) {
+    // The carousel (2026-12-15): the hold expired but more paragraphs remain --
+    // advance to the next one and hold again for ITS reading time. The bubble
+    // closes only after the last paragraph has had its dwell.
+    if (replySegmentIndex_ < replySegments_.size() - 1) {
+      ++replySegmentIndex_;
+      replyBubble_->setContent(replySegments_.at(replySegmentIndex_), true);
+      dismissHoldMs_ = bubble::dismissHoldMs(replyBubble_->displayLines());
+      dismissDeadline_ = bubble::dismissDeadline(clock_.elapsed(), dismissHoldMs_);
+      relayoutAndAnchor();
+      return;
+    }
     closeBubble();
     return;
   }

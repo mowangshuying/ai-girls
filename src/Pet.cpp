@@ -16,6 +16,7 @@
 #include <QScreen>
 #include <QSystemTrayIcon>
 #include <QTextStream>
+#include <QTime>
 #include <QTranslator>
 #include <QTimer>
 #include <QWheelEvent>
@@ -41,6 +42,7 @@
 #include "behaviour/Affinity.h"
 #include "behaviour/AttentionRules.h"
 #include "behaviour/IdleSchedule.h"
+#include "behaviour/Proactive.h"
 #include "behaviour/ScrollScale.h"
 
 // The Pet implementation is split by theme across sibling files, all the
@@ -178,6 +180,50 @@ constexpr const char* kGesturePatSheets[] = {"emotion-shy-surprised.webp", "emot
 constexpr int kGesturePatSheetCount = 2;
 // §4.2: one step of the attention ledger decays per this interval. It is a seconds-scale mood, so
 // it has to settle by itself instead of keeping the pet annoyed until the process restarts.
+// 主动搭话的本地语料(2026-12-15):她的口吻,固定中文(与人格一致——角色
+// 语言不是 UI 文案,不进 tr(),英文界面下她也说自己的语言)。每类几句,由
+// proactive::pickIndex 按毫秒时钟确定性挑选;单测里 seed 是显式的。
+constexpr int kProactiveLinesPerCategory = 3;
+const char *const kMorningLines[kProactiveLinesPerCategory] = {
+    "早上好呀,新的一天也请多指教啦。",
+    "早安~今天的你也很棒哦。",
+    "起床啦?要记得好好吃早饭哦。",
+};
+const char *const kAfternoonLines[kProactiveLinesPerCategory] = {
+    "下午好呀,累了就休息一下,我一直都在哦。",
+    "喝口水,休息一会儿再忙吧。",
+    "下午的时光最适合发会儿呆啦。",
+};
+const char *const kEveningLines[kProactiveLinesPerCategory] = {
+    "晚上好呀,今天辛苦啦。",
+    "记得吃晚饭哦,不要忙忘了。",
+    "晚上想做什么呢?我陪着你。",
+};
+const char *const kNightLines[kProactiveLinesPerCategory] = {
+    "夜深了,早点休息哦,我会一直在的。",
+    "这么晚还不睡吗?要照顾好自己呀。",
+    "睡前别想太多,明天又是新的一天。",
+};
+const char *const kMissLines[kProactiveLinesPerCategory] = {
+    "好久没听你说话啦,在忙什么呢?",
+    "你最近过得好吗?我有点想你了。",
+    "我一直在这儿等你哦,有空来陪我聊聊。",
+};
+const char *const kReunionLines[kProactiveLinesPerCategory] = {
+    "你终于来啦!我好想你呀。",
+    "好久不见!这几天过得怎么样?",
+    "见到你太开心啦,快和我说说话。",
+};
+
+// Same seed, same line: the deterministic draw the unit test pins; the runtime
+// seed is the millisecond clock, so she varies in the wild.
+template <std::size_t N>
+QString pickProactiveLine(const char *const (&lines)[N])
+{
+    const int index = proactive::pickIndex(int(N), QDateTime::currentMSecsSinceEpoch());
+    return index < 0 ? QString() : QString::fromUtf8(lines[index]);
+}
+
 constexpr qint64 kAttentionDecayMs = 8000;
 
 // §4.2's upper tiers, wired by §10.7: the impatient tap and the tsundere sulk. Both
@@ -368,6 +414,17 @@ void Pet::seedDecodePipeline()
     // The long-term score is restored and its missed days settled before the first
     // beat, so the first draw already sees the right lean (§10.7).
     restoreAffinity();
+    // The proactive-speech clock (2026-12-15): one evaluation a few minutes in
+    // (the greeting wants to happen soon, not on the launch tick itself), then
+    // every 25 minutes. The confidence gate does the restraint; this timer only
+    // offers the moments.
+    lastProactiveSecs_ = -1;
+    lastUserInteractionSecs_ = -1;
+    QTimer::singleShot(3 * 60 * 1000, this, [this] { maybeProactive(); });
+    proactiveTimer_ = new QTimer(this);
+    proactiveTimer_->setInterval(25 * 60 * 1000);
+    connect(proactiveTimer_, &QTimer::timeout, this, [this] { maybeProactive(); });
+    proactiveTimer_->start();
     // The drag reaction is the one override a person is actually waiting on, so
     // it is decoded in the background while the pet is still settling in.
     prefetch(dragFile_);
@@ -527,6 +584,11 @@ conversation_->appendSystemNote(
         connect(conversation_, &PetConversation::walkRequested, this,
                 [this](int dx, int dy, int px, bool run) { dispatchToolWalk(dx, dy, px, run); });
     }
+    // The proactive clock's "user was around" marker (2026-12-15): a real
+    // message resets the longing factor of the confidence gate.
+    connect(conversation_, &PetConversation::userTurn, this, [this] {
+        lastUserInteractionSecs_ = QDateTime::currentSecsSinceEpoch();
+    });
 }
 
 // One recorder, one player, one endpoint client, plus the settled-reply-to-speech wiring.
@@ -760,6 +822,71 @@ void Pet::noteUserAttention()
     // decision), and a model-called trip is dispatched and reported through the tool
     // loop, so there is no rhythm left to re-arm beyond the idle beat.
     restartIdleCountdown();
+    // The proactive clock's "user was around" marker (2026-12-15): any attention
+    // event means life is still going on, and the longing factor of the
+    // confidence gate counts from the last one.
+    lastUserInteractionSecs_ = QDateTime::currentSecsSinceEpoch();
+}
+
+// 主动搭话(2026-12-15,置信度门 + 定时问候,insoulforge 思想的规则版):全本地。
+// 每个打扰豁免都是刻意的:暂停 = 安静;真实对话在途 = 她的话不打断交流;气泡
+// 或菜单开着 = 用户正在互动;剩下的交给 confidence() 的冷却/时段/想念/好感
+// 四因子与深夜硬顶。达标才开口:先开回复态气泡(隐藏的气泡对回复装聋,是
+// 「空转不发声」纪律;主动开口是显式的例外),再说出去。
+void Pet::maybeProactive()
+{
+    if (!playing_) {
+        return;  // 暂停 = 安静
+    }
+    if (conversation_->isBusy()) {
+        return;  // 真实回复在途,她自己的话不插队
+    }
+    if (chatBubble_ && chatBubble_->isVisible()) {
+        return;  // 气泡开着 = 正在交流
+    }
+    if (headMenu_ && headMenu_->isVisible()) {
+        return;  // 菜单开着 = 正在操作
+    }
+
+    proactive::Context context;
+    context.hourOfDay = QTime::currentTime().hour();
+    context.affinity = affinity_.score;
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    // 从未互动(全新安装后的第一晚)按"很久没见"算——想念是真的,不是异常值。
+    context.secsSinceLastInteraction = lastUserInteractionSecs_ < 0
+        ? qint64(30) * 24 * 60 * 60
+        : now - lastUserInteractionSecs_;
+    context.secsSinceLastProactive = lastProactiveSecs_ < 0 ? -1 : now - lastProactiveSecs_;
+
+    if (proactive::confidence(context) < proactive::kConfidenceThreshold) {
+        return;
+    }
+    const QString line = proactiveLineFor(proactive::categoryFor(context));
+    if (line.isEmpty()) {
+        return;
+    }
+    lastProactiveSecs_ = now;
+    ensureChatBubble()->openForProactive();
+    conversation_->sayProactive(line);
+}
+
+QString Pet::proactiveLineFor(proactive::Category category) const
+{
+    switch (category) {
+        case proactive::Category::Morning:
+            return pickProactiveLine(kMorningLines);
+        case proactive::Category::Afternoon:
+            return pickProactiveLine(kAfternoonLines);
+        case proactive::Category::Evening:
+            return pickProactiveLine(kEveningLines);
+        case proactive::Category::Night:
+            return pickProactiveLine(kNightLines);
+        case proactive::Category::Miss:
+            return pickProactiveLine(kMissLines);
+        case proactive::Category::Reunion:
+            return pickProactiveLine(kReunionLines);
+    }
+    return QString();
 }
 
 void Pet::restartIdleCountdown()

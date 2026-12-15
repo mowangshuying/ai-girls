@@ -17,6 +17,7 @@
 #include <QPoint>
 #include <QRect>
 #include <QSize>
+#include <QStringList>
 
 #include <cmath>
 
@@ -161,6 +162,38 @@ inline bool shouldDismiss(qint64 nowElapsedMs, qint64 deadlineMs)
         return false;
     }
     return nowElapsedMs >= deadlineMs;
+}
+
+// Split a settled reply into the segments the bubble shows one after another
+// (2026-12-15, multi-part replies): paragraphs are separated by BLANK lines -- a
+// single newline is a soft wrap inside one paragraph and stays together. Each
+// segment is trimmed and empty ones are dropped, so the result is either empty
+// (nothing but whitespace went in) or holds at least one readable segment. The
+// caller shows segments one by one, each held for its own dismissHoldMs; the
+// 会话 page keeps showing the whole reply as one message. One paragraph in,
+// one segment out -- the caller cannot distinguish "single segment" from "no
+// split happened", which is the point.
+inline QStringList splitReplySegments(const QString &text)
+{
+    QStringList segments;
+    QString current;
+    for (const QString &line : text.split(QLatin1Char('\n'))) {
+        if (line.trimmed().isEmpty()) {
+            if (!current.trimmed().isEmpty()) {
+                segments.append(current.trimmed());
+            }
+            current.clear();
+        } else {
+            if (!current.isEmpty()) {
+                current += QLatin1Char('\n');
+            }
+            current += line;
+        }
+    }
+    if (!current.trimmed().isEmpty()) {
+        segments.append(current.trimmed());
+    }
+    return segments;
 }
 
 } // namespace bubble

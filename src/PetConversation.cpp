@@ -4,8 +4,10 @@
 #include "ChatClient.h"
 #include "behaviour/ActionTool.h"
 
+#include <QDate>
 #include <QDateTime>
 #include <QStringList>
+#include <QTimer>
 
 namespace {
 
@@ -45,6 +47,22 @@ PetConversation::PetConversation(QObject *parent) : QObject(parent)
   // learned about the user comes back before the first request is ever built,
   // so the injected system message is part of the very first turn.
   memoryItems_ = appConfig::loadMemory();
+
+  // The daily sweep runs before the first request too (the machine may have
+  // been off for days: events past their age are forgotten now, profiles
+  // stay), then an hourly tick watches for the local day rolling over.
+  lastMemorySweepDay_ = QDate::currentDate().toJulianDay();
+  runDailyMemoryMaintenance();
+  dailyMemorySweepTimer_ = new QTimer(this);
+  dailyMemorySweepTimer_->setInterval(60 * 60 * 1000);
+  connect(dailyMemorySweepTimer_, &QTimer::timeout, this, [this] {
+    const int today = QDate::currentDate().toJulianDay();
+    if (today != lastMemorySweepDay_) {
+      lastMemorySweepDay_ = today;
+      runDailyMemoryMaintenance();
+    }
+  });
+  dailyMemorySweepTimer_->start();
 
   // The transport emits a run of textDelta then at most one terminal signal.
   // Connecting all of them here (before any send) lets the synchronous guard
@@ -169,7 +187,8 @@ QByteArray PetConversation::buildRequestBody() const
   // had before the memory layer existed. Its tokens count as overhead, so a
   // big ledger trims the transcript a little harder, never overflows.
   int overhead = chathistory::estimateTokens(persona.text);
-  const QString memText = memory::injectionText(memoryItems_, memory::kMaxInjectedNotes);
+  const QString memText = memory::injectionText(memoryItems_, memory::kMaxInjectedNotes,
+                                                QDateTime::currentSecsSinceEpoch());
   if (!memText.isEmpty()) {
     chathistory::Msg mem;
     mem.role = QStringLiteral("system");
@@ -258,6 +277,25 @@ void PetConversation::persistHistory_()
   // from the tray at any moment. A failed write logs its path only and the
   // conversation goes on from memory.
   appConfig::saveChatHistory(history_);
+}
+
+void PetConversation::sayProactive(const QString &text)
+{
+  if (text.isEmpty() || busy_) {
+    return;  // a real reply in flight owns the moment; her own words wait
+  }
+  // Into the history first: the views read it through the same ledger the
+  // requests are built from, so the next request sees the line she said.
+  history_.append({assistantRole(), text});
+  persistHistory_();
+  // Then the standard reply chain, replayed synchronously -- the same order
+  // the stream-finish path uses (commit, spoken, settled), with the delta
+  // carrying the whole line at once. Nothing sets busy_: no request is in
+  // flight, and the stop control has nothing to stop.
+  emit replyStarted();
+  emit replyDelta(text);
+  emit replyTextSettled(text);
+  emit replySettled();
 }
 
 void PetConversation::setDisplayActions(const QStringList &names)
@@ -366,6 +404,21 @@ void PetConversation::continueTurn()
   sendContinuation();
 }
 
+void PetConversation::runDailyMemoryMaintenance()
+{
+  // The forgetting half of the maintenance sweep: events past their age are
+  // dropped (what consolidated into the profile stays, who the user is does
+  // not go stale). Only writes when something actually aged out -- a clean
+  // sweep leaves the file untouched.
+  const auto swept = memory::expireOldNotes(memoryItems_,
+                                            QDateTime::currentSecsSinceEpoch(),
+                                            memory::kNoteMaxAgeDays);
+  if (swept.size() != memoryItems_.size()) {
+    memoryItems_ = memory::maintain(swept);
+    appConfig::saveMemory(memoryItems_);
+  }
+}
+
 void PetConversation::rememberCall(const QString &text, bool asProfile)
 {
   // The parser only hands over non-empty arguments. Clamping and single-line
@@ -378,9 +431,10 @@ void PetConversation::rememberCall(const QString &text, bool asProfile)
   }
   const QString kind = QString::fromLatin1(asProfile ? memory::kKindProfile : memory::kKindNote);
   bool exists = false;
-  for (const memory::Item &it : memoryItems_) {
+  for (memory::Item &it : memoryItems_) {
     if (it.kind == kind && it.text == stored) {
       exists = true;
+      it.hits += 1;  // a repeated sighting is emphasis: the consolidation counter
       break;
     }
   }
@@ -390,18 +444,42 @@ void PetConversation::rememberCall(const QString &text, bool asProfile)
     item.text = stored;
     item.created = QDateTime::currentSecsSinceEpoch();
     memoryItems_.append(item);
-    memoryItems_ = memory::maintain(memoryItems_);
-    appConfig::saveMemory(memoryItems_);
   }
-  // The receipt rides as a system note (the where pattern): the model reads it
-  // on its NEXT turn, and the 会话 page parks it in the call chip's fold. A
-  // duplicate still gets a receipt -- a tool call must never vanish silently.
-  if (exists) {
-    appendSystemNote(tr("（系统注记：这条我已经记着了：%1）").arg(stored));
-  } else if (asProfile) {
-    appendSystemNote(tr("（系统注记：已记入用户档案：%1）").arg(stored));
+  memoryItems_ = memory::maintain(memoryItems_);
+
+  // The consolidation half: a note emphasized enough times becomes a profile
+  // entry -- what kept being said is who the user is. Promoted first, so the
+  // model reads the promotion before the plain receipt.
+  QString promoted;
+  const auto candidates = memory::consolidationCandidates(memoryItems_, memory::kConsolidateHits);
+  if (!candidates.isEmpty()) {
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    for (const memory::Item &c : candidates) {
+      memory::Item entry;
+      entry.kind = QString::fromLatin1(memory::kKindProfile);
+      entry.text = c.text;
+      entry.created = now;
+      entry.hits = c.hits;
+      memoryItems_.append(entry);
+      if (!promoted.isEmpty()) {
+        promoted += QStringLiteral("、");
+      }
+      promoted += c.text;
+    }
+    memoryItems_ = memory::maintain(memoryItems_);
+  }
+  appConfig::saveMemory(memoryItems_);
+
+  if (!promoted.isEmpty()) {
+    appendSystemNote(tr("（系统注记：这句话你已经说过 %1 次，我把它记进对你的档案了：%2）")
+                         .arg(memory::kConsolidateHits)
+                         .arg(promoted));
+  }
+  if (!exists) {
+    appendSystemNote(asProfile ? tr("（系统注记：已记入用户档案：%1）").arg(stored)
+                               : tr("（系统注记：已记住：%1）").arg(stored));
   } else {
-    appendSystemNote(tr("（系统注记：已记住：%1）").arg(stored));
+    appendSystemNote(tr("（系统注记：这条我已经记着了：%1）").arg(stored));
   }
 }
 

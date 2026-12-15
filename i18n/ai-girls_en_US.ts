@@ -108,22 +108,22 @@
 <context>
     <name>Pet</name>
     <message>
-        <location filename="../src/Pet.cpp" line="557"/>
+        <location filename="../src/Pet.cpp" line="619"/>
         <source>她还在回话，这句没送到：</source>
         <translation>She is still replying; this was not delivered: </translation>
     </message>
     <message>
-        <location filename="../src/Pet.cpp" line="573"/>
+        <location filename="../src/Pet.cpp" line="635"/>
         <source>识别失败：%1</source>
         <translation>Recognition failed: %1</translation>
     </message>
     <message>
-        <location filename="../src/Pet.cpp" line="579"/>
+        <location filename="../src/Pet.cpp" line="641"/>
         <source>播放失败：没有可用的扬声器</source>
         <translation>Playback failed: no usable speaker.</translation>
     </message>
     <message>
-        <location filename="../src/Pet.cpp" line="586"/>
+        <location filename="../src/Pet.cpp" line="648"/>
         <source>语音合成失败：%1</source>
         <translation>Speech synthesis failed: %1</translation>
     </message>
@@ -176,51 +176,51 @@
         <translation>Working…</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="246"/>
+        <location filename="../src/PetChatBubble.cpp" line="258"/>
         <source>输入想说的话…</source>
         <translation>Type what you want to say…</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="247"/>
+        <location filename="../src/PetChatBubble.cpp" line="259"/>
         <source>在会话页继续</source>
         <translation>Continue on the Chat page</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="248"/>
+        <location filename="../src/PetChatBubble.cpp" line="260"/>
         <source>关闭</source>
         <translation>Close</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="278"/>
-        <location filename="../src/PetChatBubble.cpp" line="279"/>
+        <location filename="../src/PetChatBubble.cpp" line="290"/>
+        <location filename="../src/PetChatBubble.cpp" line="291"/>
         <source>停止</source>
         <translation>Stop</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="278"/>
-        <location filename="../src/PetChatBubble.cpp" line="279"/>
+        <location filename="../src/PetChatBubble.cpp" line="290"/>
+        <location filename="../src/PetChatBubble.cpp" line="291"/>
         <source>发送</source>
         <translation>Send</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="286"/>
-        <location filename="../src/PetChatBubble.cpp" line="287"/>
+        <location filename="../src/PetChatBubble.cpp" line="298"/>
+        <location filename="../src/PetChatBubble.cpp" line="299"/>
         <source>停止录音</source>
         <translation>Stop recording</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="286"/>
-        <location filename="../src/PetChatBubble.cpp" line="287"/>
+        <location filename="../src/PetChatBubble.cpp" line="298"/>
+        <location filename="../src/PetChatBubble.cpp" line="299"/>
         <source>语音输入</source>
         <translation>Voice input</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="292"/>
+        <location filename="../src/PetChatBubble.cpp" line="304"/>
         <source>朗读开着，点按关闭</source>
         <translation>Speak-back is on; click to turn it off</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="292"/>
+        <location filename="../src/PetChatBubble.cpp" line="304"/>
         <source>朗读关着，点按开启</source>
         <translation>Speak-back is off; click to turn it on</translation>
     </message>
@@ -228,37 +228,42 @@
 <context>
     <name>PetConversation</name>
     <message>
-        <location filename="../src/PetConversation.cpp" line="69"/>
+        <location filename="../src/PetConversation.cpp" line="87"/>
         <source>模型没有返回内容。</source>
         <translation>The model returned nothing.</translation>
     </message>
     <message>
-        <location filename="../src/PetConversation.cpp" line="118"/>
+        <location filename="../src/PetConversation.cpp" line="136"/>
         <source>发送失败：%1</source>
         <translation>Send failed: %1</translation>
     </message>
     <message>
-        <location filename="../src/PetConversation.cpp" line="137"/>
+        <location filename="../src/PetConversation.cpp" line="155"/>
         <source>还没有配置模型地址：请先在「设置 → 模型」填写地址、密钥与模型名称。</source>
         <translation>No model address yet: fill in the address, key and model name under Settings - Model first.</translation>
     </message>
     <message>
-        <location filename="../src/PetConversation.cpp" line="235"/>
+        <location filename="../src/PetConversation.cpp" line="254"/>
         <source>已停止。</source>
         <translation>Stopped.</translation>
     </message>
     <message>
-        <location filename="../src/PetConversation.cpp" line="400"/>
+        <location filename="../src/PetConversation.cpp" line="474"/>
+        <source>（系统注记：这句话你已经说过 %1 次，我把它记进对你的档案了：%2）</source>
+        <translation>(System note: you have said this %1 times now -- I have filed it into your profile: %2)</translation>
+    </message>
+    <message>
+        <location filename="../src/PetConversation.cpp" line="482"/>
         <source>（系统注记：这条我已经记着了：%1）</source>
         <translation>(System note: I already know this one: %1)</translation>
     </message>
     <message>
-        <location filename="../src/PetConversation.cpp" line="402"/>
+        <location filename="../src/PetConversation.cpp" line="479"/>
         <source>（系统注记：已记入用户档案：%1）</source>
         <translation>(System note: added to the user profile: %1)</translation>
     </message>
     <message>
-        <location filename="../src/PetConversation.cpp" line="404"/>
+        <location filename="../src/PetConversation.cpp" line="480"/>
         <source>（系统注记：已记住：%1）</source>
         <translation>(System note: remembered: %1)</translation>
     </message>

@@ -411,6 +411,50 @@ void testHeadAnchorFillHandlesEdgeRuns()
     CHECK_MSG(head_anchor::fillFromNeighbours(QVector<QPointF>()).isEmpty(), "an empty list stays empty");
 }
 
+// ---- splitReplySegments: the multi-part carousel's paragraph splitter -------
+
+// One paragraph in, one segment out -- indistinguishable from "no split".
+void testSplitKeepsASingleParagraphWhole()
+{
+    const QStringList one = bubble::splitReplySegments(QStringLiteral("just one line"));
+    CHECK(one.size() == 1);
+    CHECK(one.at(0) == QStringLiteral("just one line"));
+    // Soft wraps (single newlines) stay inside their paragraph.
+    const QStringList soft = bubble::splitReplySegments(QStringLiteral("first line\nsecond line"));
+    CHECK(soft.size() == 1);
+    CHECK(soft.at(0) == QStringLiteral("first line\nsecond line"));
+}
+
+void testSplitSplitsOnBlankLines()
+{
+    const QStringList two = bubble::splitReplySegments(QStringLiteral("para one\n\npara two"));
+    CHECK(two.size() == 2);
+    CHECK(two.at(0) == QStringLiteral("para one"));
+    CHECK(two.at(1) == QStringLiteral("para two"));
+    // A run of blank lines collapses: no empty segments in between.
+    const QStringList three = bubble::splitReplySegments(
+        QStringLiteral("a\n\n\n\nb\n\nc"));
+    CHECK(three.size() == 3);
+    CHECK(three.at(0) == QStringLiteral("a"));
+    CHECK(three.at(2) == QStringLiteral("c"));
+}
+
+void testSplitTrimsAndDropsWhitespaceOnlyParagraphs()
+{
+    const QStringList trimmed = bubble::splitReplySegments(
+        QStringLiteral("  head \n\n\t  body line\n\n   "));
+    CHECK(trimmed.size() == 2);
+    CHECK(trimmed.at(0) == QStringLiteral("head"));
+    CHECK(trimmed.at(1) == QStringLiteral("body line"));
+    // Nothing but whitespace: an empty result -- the caller falls back to the
+    // whole text, exactly the pre-carousel behaviour.
+    CHECK(bubble::splitReplySegments(QStringLiteral("   \n\n  ")).isEmpty());
+    // Markdown structure inside a paragraph survives: a list keeps its lines.
+    const QStringList listy = bubble::splitReplySegments(QStringLiteral("- a\n- b\n\ntail"));
+    CHECK(listy.size() == 2);
+    CHECK(listy.at(0) == QStringLiteral("- a\n- b"));
+}
+
 } // namespace
 
 int tst_bubble()
@@ -440,6 +484,10 @@ int tst_bubble()
     testHeadAnchorFillLeavesMeasuredFramesAlone();
     testHeadAnchorFillTakesTheNearestNeighbour();
     testHeadAnchorFillHandlesEdgeRuns();
+
+    testSplitKeepsASingleParagraphWhole();
+    testSplitSplitsOnBlankLines();
+    testSplitTrimsAndDropsWhitespaceOnlyParagraphs();
 
     return tst::failCount() - before;
 }

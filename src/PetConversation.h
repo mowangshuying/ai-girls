@@ -8,6 +8,7 @@
 #include <QVector>
 
 class ChatClient;
+class QTimer;
 
 // The one conversation the pet has. Both surfaces are views of it: the 会话 page
 // inside the main window and the speech bubble over the pet's head.
@@ -81,6 +82,15 @@ public slots:
   // A no-op when nothing is in flight.
   void abort();
 
+  // She speaks up on her own (user request 2026-12-15: proactive speech, the
+  // local-corpus version -- zero network, one pre-decided line). The line
+  // enters the history like any assistant turn (she said it, she remembers it)
+  // and then rides the SAME signal chain a streamed reply uses --
+  // replyStarted/replyDelta/replyTextSettled/replySettled -- so both views and
+  // the speaker render it with zero special-casing. Dropped while a real
+  // reply is in flight: her own words never interrupt the conversation.
+  void sayProactive(const QString &text);
+
 signals:
   void userTurn(const QString &text);
   void replyStarted();
@@ -144,8 +154,16 @@ private:
   // maintained and saved through appConfig, and the receipt rides back as a
   // system note -- the where pattern, so the model sees on its NEXT turn what
   // it stored and the 会话 page's chip fold shows it too. Synchronous: it
-  // arms no async ledger.
+  // arms no async ledger. A repeated sighting bumps the item's consolidation
+  // counter; enough repetitions promote the note into the profile, and the
+  // promotion is spoken too.
   void rememberCall(const QString &text, bool asProfile);
+  // The daily sweep (maintenance's service half): notes past kNoteMaxAgeDays
+  // expire, profiles stay, unknown age stays. Runs once right after the
+  // ledger is loaded (covering the days the machine was off) and again
+  // whenever the local day rolls over mid-run, checked hourly by
+  // dailyMemorySweepTimer_.
+  void runDailyMemoryMaintenance();
   // The persona is prompt text (never tr()): the fixed boundary wording plus,
   // once a catalogue is set, the tool advertisement with its names.
   QString personaText() const;
@@ -191,4 +209,8 @@ private:
   // config/memory.json at construction and injected into every request after
   // the persona (memory::injectionText). Written through rememberCall().
   QVector<memory::Item> memoryItems_;
+  // The daily-sweep clock: an hourly tick that watches for the local day
+  // rolling over, plus the day the last sweep ran under.
+  QTimer *dailyMemorySweepTimer_ = nullptr;
+  int lastMemorySweepDay_ = 0;
 };

@@ -67,6 +67,13 @@ public:
   // second call while it is open only re-anchors and re-focuses.
   void openComposer();
 
+  // Opens the REPLY state only (2026-12-15, proactive speech): her one bubble,
+  // no composer, no activateWindow -- a line she volunteers must not steal the
+  // user's keyboard. Must be called BEFORE the proactive turn's replyStarted
+  // reaches the bound conversation: a hidden bubble ignores replies by design
+  // (空转不发声), and this open is the explicit exception.
+  void openForProactive();
+
   // Hides the bubble and forgets the dwell deadline. A reply still in flight
   // keeps streaming into the shared history; this window just stops drawing it.
   void closeBubble();
@@ -192,6 +199,11 @@ private:
   // Guards the assistant shape between replyStarted and replySettled, so a late
   // delta or a statusNotice cannot reopen a finished stream.
   bool streaming_ = false;
+  // The multi-part carousel (2026-12-15): a reply with blank-line paragraphs
+  // is shown one paragraph at a time, each held for its own dismissHoldMs.
+  // Empty = single-segment replies behave exactly as before.
+  QStringList replySegments_;
+  int replySegmentIndex_ = 0;
 
   // Tail centre in window coordinates, from bubble::place().
   int tailX_ = 0;

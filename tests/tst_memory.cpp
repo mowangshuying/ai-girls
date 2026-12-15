@@ -41,14 +41,16 @@ memory::Item item(const char *kind, const QString &text, qint64 created = 1000)
   return it;
 }
 
-// QVector<Item> has no operator==; compare field by field.
+// QVector<Item> has no operator==; compare field by field (hits included --
+// it is part of the on-disk contract).
 bool sameItems(const QVector<memory::Item> &a, const QVector<memory::Item> &b)
 {
   if (a.size() != b.size())
     return false;
   for (int i = 0; i < a.size(); ++i)
   {
-    if (a.at(i).kind != b.at(i).kind || a.at(i).text != b.at(i).text || a.at(i).created != b.at(i).created)
+    if (a.at(i).kind != b.at(i).kind || a.at(i).text != b.at(i).text || a.at(i).created != b.at(i).created ||
+        a.at(i).hits != b.at(i).hits)
       return false;
   }
   return true;
@@ -330,18 +332,135 @@ void testMaintainFullPipeline()
   CHECK(kept.at(1).text.size() == memory::kMaxItemChars);
 }
 
+// ---- consolidation + expiry (the maintenance sweep) ----------------------------
+
+// Re-remembered sightings accumulate on the FIRST entry: the counter that
+// feeds consolidation.
+void testDedupeAccumulatesHits()
+{
+  QVector<memory::Item> items;
+  items << item("note", QStringLiteral("a"), 1) << item("note", QStringLiteral("a"), 2)
+        << item("profile", QStringLiteral("a"), 3) << item("profile", QStringLiteral("a"), 4);
+  const QVector<memory::Item> deduped = memory::dedupe(items);
+  CHECK(deduped.size() == 2);
+  CHECK(deduped.at(0).hits == 2);
+  CHECK(deduped.at(1).hits == 2);
+}
+
+void testLoadDefaultsHitsToOne()
+{
+  // Files written before the counter existed have no hits member; a present
+  // but nonsensical one also reads as the first sighting, never as zero.
+  QJsonObject noHits;
+  noHits.insert(QStringLiteral("kind"), QStringLiteral("note"));
+  noHits.insert(QStringLiteral("text"), QStringLiteral("old file"));
+  QJsonObject zeroHits;
+  zeroHits.insert(QStringLiteral("kind"), QStringLiteral("note"));
+  zeroHits.insert(QStringLiteral("text"), QStringLiteral("weird file"));
+  zeroHits.insert(QStringLiteral("hits"), 0);
+  QJsonArray entries;
+  entries.append(noHits);
+  entries.append(zeroHits);
+  QJsonObject root;
+  root.insert(QStringLiteral("items"), entries);
+
+  const QVector<memory::Item> loaded = memory::loadFromJson(QJsonDocument(root).toJson());
+  CHECK(loaded.size() == 2);
+  CHECK(loaded.at(0).hits == 1);
+  CHECK(loaded.at(1).hits == 1);
+}
+
+void testPersistRoundTripsHits()
+{
+  QVector<memory::Item> items;
+  items << item("note", QStringLiteral("emphasized"), 10);
+  items[0].hits = 7;
+  const QVector<memory::Item> loaded = memory::loadFromJson(memory::persistToJson(items));
+  CHECK(sameItems(items, loaded));
+  CHECK(loaded.at(0).hits == 7);
+}
+
+// The threshold itself is part of the promotion contract; pin it.
+void testConsolidationThresholdIsPinned()
+{
+  CHECK(memory::kConsolidateHits == 3);
+}
+
+void testConsolidationReachThreshold()
+{
+  QVector<memory::Item> items;
+  items << item("note", QStringLiteral("spoken twice"), 1);
+  items[0].hits = 2;
+  CHECK(memory::consolidationCandidates(items, memory::kConsolidateHits).isEmpty());
+
+  items[0].hits = 3;
+  const QVector<memory::Item> candidates = memory::consolidationCandidates(items, memory::kConsolidateHits);
+  CHECK(candidates.size() == 1);
+  CHECK(candidates.at(0).text == QStringLiteral("spoken twice"));
+  CHECK(candidates.at(0).hits == 3);
+}
+
+void testConsolidationSkipsAlreadyPromoted()
+{
+  QVector<memory::Item> items;
+  items << item("note", QStringLiteral("said a lot"), 1)
+        << item("profile", QStringLiteral("said a lot"), 2);
+  items[0].hits = 9;
+  CHECK(memory::consolidationCandidates(items, memory::kConsolidateHits).isEmpty());
+}
+
+void testConsolidationOnlyNotes()
+{
+  // A profile entry is never a candidate, however often it repeats -- the
+  // counter only promotes events INTO the profile, not profiles into more.
+  QVector<memory::Item> items;
+  items << item("profile", QStringLiteral("who they are"), 1);
+  items[0].hits = 12;
+  CHECK(memory::consolidationCandidates(items, memory::kConsolidateHits).isEmpty());
+}
+
+// The expiry boundary: exactly maxAgeDays survives, one second past it goes;
+// profiles of any age and entries of unknown age always survive.
+void testExpireOldNotesBoundary()
+{
+  const qint64 now = 100LL * 24 * 60 * 60;
+  const qint64 day = 24 * 60 * 60;
+  QVector<memory::Item> items;
+  items << item("note", QStringLiteral("edge"), now - memory::kNoteMaxAgeDays * day)
+        << item("note", QStringLiteral("gone"), now - memory::kNoteMaxAgeDays * day - 1)
+        << item("note", QStringLiteral("fresh"), now - day);
+
+  const QVector<memory::Item> swept =
+      memory::expireOldNotes(items, now, memory::kNoteMaxAgeDays);
+  CHECK(swept.size() == 2);
+  CHECK(swept.at(0).text == QStringLiteral("edge"));
+  CHECK(swept.at(1).text == QStringLiteral("fresh"));
+}
+
+void testExpireKeepsProfilesAndUnknownAge()
+{
+  const qint64 now = 1000LL * 24 * 60 * 60;
+  QVector<memory::Item> items;
+  items << item("profile", QStringLiteral("ancient profile"), 0)
+        << item("note", QStringLiteral("unknown age"), 0)
+        << item("profile", QStringLiteral("old profile"), 10);
+  const QVector<memory::Item> swept =
+      memory::expireOldNotes(items, now, memory::kNoteMaxAgeDays);
+  CHECK(swept.size() == 3); // profiles never expire; unknown age never deletes
+}
+
 // ---- 1/5. injection -------------------------------------------------------------
 
 void testInjectionEmptyLedgerIsEmpty()
 {
-  CHECK(memory::injectionText({}, memory::kMaxInjectedNotes).isEmpty());
+  CHECK(memory::injectionText({}, memory::kMaxInjectedNotes, 1000).isEmpty());
 }
 
 void testInjectionProfileBlockFirst()
 {
   QVector<memory::Item> items;
   items << item("note", QStringLiteral("n"), 1) << item("profile", QStringLiteral("p"), 2);
-  const QString text = memory::injectionText(items, memory::kMaxInjectedNotes);
+  const QString text = memory::injectionText(items, memory::kMaxInjectedNotes, 1000);
   // \u3010\u5173\u4e8e\u7528\u6237\u7684\u6863\u6848\u3011 = 【关于用户的档案】
   const QString profileHeader = QString::fromUtf8("\xE3\x80\x90\xE5\x85\xB3\xE4\xBA\x8E\xE7\x94\xA8\xE6\x88\xB7\xE7\x9A\x84\xE6\xA1\xA3\xE6\xA1\x88\xE3\x80\x91");
   // \u3010\u4f60\u4eec\u4e4b\u95f4\u7684\u8bb0\u5f55\u3011 = 【你们之间的记录】
@@ -360,7 +479,9 @@ void testInjectionNoteWindowKeepsNewest()
   {
     items << item("note", QStringLiteral("e%1").arg(i), i);
   }
-  const QString text = memory::injectionText(items, 20);
+  // now sits at the newest entry: with equal hits the decay is monotone in
+  // age, so the rule-based recall degenerates to exactly the newest-20 window.
+  const QString text = memory::injectionText(items, 20, 22);
   CHECK(text.contains(QStringLiteral("- e3\n")));   // first of the newest 20
   CHECK(text.contains(QStringLiteral("- e22")));    // newest always rides
   CHECK(!text.contains(QStringLiteral("- e2\n")));  // oldest two dropped
@@ -373,9 +494,90 @@ void testInjectionReadsInLedgerOrder()
   items << item("note", QStringLiteral("e1"), 1)
         << item("note", QStringLiteral("e2"), 2)
         << item("note", QStringLiteral("e3"), 3);
-  const QString text = memory::injectionText(items, memory::kMaxInjectedNotes);
+  const QString text = memory::injectionText(items, memory::kMaxInjectedNotes, 1000);
   CHECK(text.indexOf(QStringLiteral("e1")) < text.indexOf(QStringLiteral("e2")));
   CHECK(text.indexOf(QStringLiteral("e2")) < text.indexOf(QStringLiteral("e3")));
+}
+
+// ---- 6. the rule-based recall ---------------------------------------------------
+
+// Equal hits: the decay is monotone in age, so the recall degenerates to the
+// newest-N window -- the old behaviour is a special case of the new one.
+void testRankPrefersNewWhenEqualHits()
+{
+  QVector<memory::Item> notes;
+  for (int i = 1; i <= 22; ++i)
+  {
+    notes << item("note", QStringLiteral("e%1").arg(i), i);
+  }
+  const QVector<memory::Item> chosen = memory::rankNotes(notes, 22, memory::kNoteMaxAgeDays, 20);
+  CHECK(chosen.size() == 20);
+  CHECK(chosen.constFirst().text == QStringLiteral("e3"));
+  CHECK(chosen.last().text == QStringLiteral("e22"));
+  // Presented in ledger order: a history reads oldest first.
+  for (int i = 1; i < chosen.size(); ++i)
+  {
+    CHECK(chosen.at(i - 1).created < chosen.at(i).created);
+  }
+}
+
+// Consolidation beats freshness: an old note emphasized five times outranks a
+// brand-new one mentioned once.
+void testRankResurrectsEmphasizedOldNotes()
+{
+  QVector<memory::Item> notes;
+  notes << item("note", QStringLiteral("A"), 0);   // unknown age decays as fresh
+  notes[0].hits = 5;
+  notes << item("note", QStringLiteral("B"), 1000)
+        << item("note", QStringLiteral("C"), 1001);
+  const QVector<memory::Item> chosen = memory::rankNotes(notes, 1001, memory::kNoteMaxAgeDays, 2);
+  CHECK(chosen.size() == 2);
+  CHECK(chosen.at(0).text == QStringLiteral("A"));
+  CHECK(chosen.at(1).text == QStringLiteral("C"));  // ties break toward the newer
+}
+
+// Past the decay horizon a once-emphasized note still loses to fresh ones,
+// and the survivors come back oldest-first.
+void testRankDecayZeroForAncient()
+{
+  const qint64 now = 100LL * 24 * 60 * 60;
+  const qint64 day = 24 * 60 * 60;
+  QVector<memory::Item> notes;
+  notes << item("note", QStringLiteral("ancient"), now - 40 * day);
+  notes[0].hits = 9;
+  notes << item("note", QStringLiteral("fresh"), now);
+  const QVector<memory::Item> chosen = memory::rankNotes(notes, now, memory::kNoteMaxAgeDays, 1);
+  CHECK(chosen.size() == 1);
+  CHECK(chosen.at(0).text == QStringLiteral("fresh"));
+}
+
+void testRankRespectsTopK()
+{
+  QVector<memory::Item> notes;
+  notes << item("note", QStringLiteral("a"), 1)
+        << item("note", QStringLiteral("b"), 2)
+        << item("note", QStringLiteral("c"), 3);
+  CHECK(memory::rankNotes(notes, 100, memory::kNoteMaxAgeDays, 2).size() == 2);
+  // topK <= 0 means "no cap" is NOT a reading anyone needs: zero asks for
+  // nothing and gets nothing.
+  CHECK(memory::rankNotes(notes, 100, memory::kNoteMaxAgeDays, 0).isEmpty());
+}
+
+// The injection uses the ranking: an emphasized old note rides while a fresh
+// low-value one stays home, and the profile block is untouched by any of it.
+void testInjectionUsesRanking()
+{
+  QVector<memory::Item> items;
+  items << item("profile", QStringLiteral("likes cats"), 1);
+  items << item("note", QStringLiteral("old but emphasized"), 2);
+  items[1].hits = 9;
+  items << item("note", QStringLiteral("fresh aside"), 3)
+        << item("note", QStringLiteral("another fresh aside"), 4);
+  const QString text = memory::injectionText(items, 2, 1000);
+  CHECK(text.contains(QStringLiteral("old but emphasized")));
+  CHECK(text.contains(QStringLiteral("likes cats")));      // profile rides regardless
+  CHECK(text.contains(QStringLiteral("- another fresh aside")));  // fresh enough to rank in
+  CHECK(!text.contains(QStringLiteral("- fresh aside")));  // lowest score: ranked out
 }
 
 } // namespace
@@ -407,10 +609,25 @@ int tst_memory()
   testMaintainDropsBlankEntries();
   testMaintainFullPipeline();
 
+  testDedupeAccumulatesHits();
+  testLoadDefaultsHitsToOne();
+  testPersistRoundTripsHits();
+  testConsolidationThresholdIsPinned();
+  testConsolidationReachThreshold();
+  testConsolidationSkipsAlreadyPromoted();
+  testConsolidationOnlyNotes();
+  testExpireOldNotesBoundary();
+  testExpireKeepsProfilesAndUnknownAge();
+
   testInjectionEmptyLedgerIsEmpty();
   testInjectionProfileBlockFirst();
   testInjectionNoteWindowKeepsNewest();
   testInjectionReadsInLedgerOrder();
+  testRankPrefersNewWhenEqualHits();
+  testRankResurrectsEmphasizedOldNotes();
+  testRankDecayZeroForAncient();
+  testRankRespectsTopK();
+  testInjectionUsesRanking();
 
   return tst::failCount() - before;
 }

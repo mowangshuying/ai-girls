@@ -17,6 +17,7 @@
 #include "behaviour/IdleSchedule.h"
 #include "behaviour/GestureClassifier.h"
 #include "behaviour/OverridePolicy.h"
+#include "behaviour/Proactive.h"
 #include "SpriteSheet.h"
 
 class ActionLibrary;
@@ -209,6 +210,13 @@ public:
     // Renders the speech bubble's two states into PNGs for the --chat-bubble
     // self-check (see PetChatBubble::captureTo). Canned text, no network.
     bool captureChatBubbleTo(const QString& path);
+
+    // 主动搭话(2026-12-15,insoulforge 的置信度门思想 + 定时问候,规则版):
+    // 每个周期评估一次"现在开口是否合适"(behaviour/Proactive.h 的置信度,
+    // 全本地),达标就从本地语料挑一句说出去(零网络,走与流式回复同一套
+    // 信号链)。任何打扰豁免(暂停/忙/气泡或菜单开着/冷却/深夜硬顶)都让她安静。
+    void maybeProactive();
+    QString proactiveLineFor(proactive::Category category) const;
 
     // The model-called trip ({{walk:方向,像素[,步态]}}, user request 2026-12-12): the same
     // trip machinery the old autonomous walk shared, with the gait picked by the call --
@@ -627,6 +635,11 @@ void rebuildMenu();
     // through noteAffinity()/settleAffinity() and is persisted right there.
     affinity::State affinity_;
     QTimer* dayTimer_ = nullptr;
+    // 主动搭话(2026-12-15,置信度门 + 定时问候):评估计时器与两个墙钟
+    // 时间戳(epoch 秒;-1 = 尚未发生)。
+    QTimer* proactiveTimer_ = nullptr;
+    qint64 lastUserInteractionSecs_ = -1;
+    qint64 lastProactiveSecs_ = -1;
     // Set by beginFling(), cleared by the first bounce of that throw.
     bool flingBounceNoted_ = false;
     // §10.6 / §10.8: the idle scheduler's memory (run length and the parking slot).
