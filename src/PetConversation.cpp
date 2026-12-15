@@ -30,6 +30,30 @@ constexpr int kMaxToolRounds = 200;
 QString userRole() { return QStringLiteral("user"); }
 QString assistantRole() { return QStringLiteral("assistant"); }
 
+// The auto-extraction rhythm and window (2026-12-15): one distillation per
+// kExtractInterval user turns, over the last kExtractWindowTurns turns, once
+// the history is worth distilling at all. The 60s idle timeout is the same
+// ChatClient semantic the chat path uses.
+constexpr int kExtractInterval = 10;
+constexpr int kExtractWindowTurns = 24;
+constexpr int kExtractMinTurns = 4;
+constexpr int kExtractTimeoutMs = 60000;
+
+// The task instruction: tail-injected as the last message, fixed bytes, never
+// translated (a job description for the model, not UI copy -- same rule as
+// the persona). It demands JSON and a hard cap, both enforced again by
+// memory::parseExtractionReply on the way back.
+const char kExtractInstruction[] =
+    "\u3010\u8bb0\u5fc6\u63d0\u53d6\u4efb\u52a1\u3011\u4ee5\u4e0a\u662f\u6700\u8fd1\u7684\u5bf9\u8bdd\u8bb0\u5f55\u3002"
+    "\u8bf7\u4ece\u4e2d\u63d0\u53d6\u503c\u5f97\u957f\u671f\u8bb0\u4f4f\u7684\u3001\u5173\u4e8e\u7528\u6237\u7684"
+    "\u4e8b\u5b9e\u4e0e\u559c\u597d\uff0c\u8f93\u51fa JSON\uff1a"
+    "{\"memories\":[{\"kind\":\"profile\",\"text\":\"...\"},{\"kind\":\"note\",\"text\":\"...\"}]}"
+    "\u3002kind=profile \u662f\u957f\u671f\u4e0d\u53d8\u7684\u7528\u6237\u753b\u50cf\uff08\u600e\u4e48\u79f0\u547c\u3001"
+    "\u559c\u597d\u3001\u4e60\u60ef\uff09\uff0ckind=note \u662f\u53d1\u751f\u8fc7\u7684\u4e8b\u4ef6\u3002"
+    "\u53ea\u63d0\u53d6\u5bf9\u8bdd\u91cc\u660e\u786e\u8868\u8fbe\u8fc7\u7684\u5185\u5bb9\uff0c\u4e0d\u8981\u7f16\u9020\uff1b"
+    "\u6700\u591a\u63d0\u53d6 5 \u6761\uff1b\u6ca1\u6709\u503c\u5f97\u8bb0\u7684\u5c31\u8f93\u51fa {\"memories\":[]} "
+    "\u3002\u53ea\u8f93\u51fa JSON\uff0c\u4e0d\u8981\u8f93\u51fa\u4efb\u4f55\u5176\u4ed6\u6587\u5b57\u3002";
+
 } // namespace
 
 PetConversation::PetConversation(QObject *parent) : QObject(parent)
@@ -48,6 +72,23 @@ PetConversation::PetConversation(QObject *parent) : QObject(parent)
   // so the injected system message is part of the very first turn.
   memoryItems_ = appConfig::loadMemory();
 
+  // The auto-extraction client (2026-12-15): a SECOND client so a background
+  // extraction can never collide with a live reply. Terminal signals are
+  // handled silently: a finished extraction merges its entries (no receipt,
+  // no transcript write), a failed one logs the reason and moves on -- §13
+  // quiet, and the user never asked for this request.
+  extractClient_ = new ChatClient(this);
+  connect(extractClient_, &ChatClient::streamFinished, this, [this](const QString &fullText) {
+    extracting_ = false;
+    const QVector<memory::Item> extracted = memory::parseExtractionReply(fullText);
+    if (!extracted.isEmpty()) {
+      mergeExtractedItems(extracted);
+    }
+  });
+  connect(extractClient_, &ChatClient::replyFailed, this, [this](const QString &reason) {
+    extracting_ = false;
+    qWarning().noquote() << QStringLiteral("记忆提取失败：%1").arg(reason);
+  });
   // The daily sweep runs before the first request too (the machine may have
   // been off for days: events past their age are forgotten now, profiles
   // stay), then an hourly tick watches for the local day rolling over.
@@ -158,6 +199,9 @@ void PetConversation::send(const QString &text)
 
   history_.append({userRole(), text});
   persistHistory_();
+  // The extraction counter (2026-12-15): one user turn is one tick toward the
+  // next background memory extraction. Continuation rounds do not tick.
+  turnsSinceLastExtract_ += 1;
   emit userTurn(text);
   toolRounds_ = 0;
   pendingTools_ = 0;
@@ -261,6 +305,13 @@ void PetConversation::setBusy(bool busy)
   }
   busy_ = busy;
   emit busyChanged(busy);
+  // The auto-extraction trigger (2026-12-15): a settled turn is an idle
+  // moment. Every kExtractInterval user turns the recent transcript goes out
+  // once as a background extraction on its OWN client, so it can never
+  // collide with a live reply.
+  if (!busy && turnsSinceLastExtract_ >= kExtractInterval) {
+    maybeExtractMemories();
+  }
 }
 
 void PetConversation::commitAssistant(const QString &text)
@@ -481,6 +532,91 @@ void PetConversation::rememberCall(const QString &text, bool asProfile)
   } else {
     appendSystemNote(tr("（系统注记：这条我已经记着了：%1）").arg(stored));
   }
+}
+
+void PetConversation::maybeExtractMemories()
+{
+  if (extracting_) {
+    return;  // one run at a time on the dedicated client
+  }
+  // The §13 gate, exactly send()'s: no configured endpoint, no request.
+  const QString baseUrl = appConfig::modelUrl(QString());
+  if (baseUrl.isEmpty()) {
+    return;
+  }
+  if (history_.size() < kExtractMinTurns) {
+    return;  // too little shared life to distill anything from
+  }
+  const QByteArray body = buildExtractRequestBody();
+  if (body.isEmpty()) {
+    return;
+  }
+  turnsSinceLastExtract_ = 0;
+  extracting_ = true;
+  extractClient_->send(baseUrl, appConfig::modelKey(), body, kExtractTimeoutMs);
+}
+
+void PetConversation::mergeExtractedItems(const QVector<memory::Item> &extracted)
+{
+  bool changed = false;
+  const qint64 now = QDateTime::currentSecsSinceEpoch();
+  for (const memory::Item &entry : extracted) {
+    // The same merge path rememberCall uses: a repeated sighting is emphasis
+    // (hits accumulate), a new one joins with a fresh timestamp.
+    bool exists = false;
+    for (memory::Item &it : memoryItems_) {
+      if (it.kind == entry.kind && it.text == entry.text) {
+        exists = true;
+        it.hits += 1;
+        changed = true;
+        break;
+      }
+    }
+    if (!exists) {
+      memory::Item fresh = entry;
+      fresh.created = now;
+      fresh.hits = 1;
+      memoryItems_.append(fresh);
+      changed = true;
+    }
+  }
+  if (!changed) {
+    return;
+  }
+  memoryItems_ = memory::maintain(memoryItems_);
+  // Silent consolidation: a note the extraction kept re-finding is promoted
+  // exactly like a tool-promoted one -- but it rides the next injection
+  // instead of a receipt. An extraction never talks.
+  const auto candidates = memory::consolidationCandidates(memoryItems_, memory::kConsolidateHits);
+  if (!candidates.isEmpty()) {
+    for (const memory::Item &c : candidates) {
+      memory::Item promoted;
+      promoted.kind = QString::fromLatin1(memory::kKindProfile);
+      promoted.text = c.text;
+      promoted.created = now;
+      promoted.hits = c.hits;
+      memoryItems_.append(promoted);
+    }
+    memoryItems_ = memory::maintain(memoryItems_);
+  }
+  appConfig::saveMemory(memoryItems_);
+}
+
+QByteArray PetConversation::buildExtractRequestBody() const
+{
+  // The tail window of the shared history plus the task instruction as the
+  // LAST message (tail injection, like every fixed system text). No persona:
+  // the extraction is a distillation job, not a conversation.
+  QVector<chathistory::Msg> msgs;
+  const int first = history_.size() > kExtractWindowTurns ? history_.size() - kExtractWindowTurns : 0;
+  for (int i = first; i < history_.size(); ++i) {
+    msgs.append(history_.at(i));
+  }
+  chathistory::Msg task;
+  task.role = QStringLiteral("system");
+  task.text = QString::fromUtf8(kExtractInstruction);
+  msgs.append(task);
+  return chathistory::buildChatBody(appConfig::modelName(QStringLiteral("gpt-4o-mini")), msgs);
 }
 
 void PetConversation::dispatchToolCalls(const QString &reply, bool *anyCall)

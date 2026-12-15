@@ -454,5 +454,66 @@ inline QString injectionText(const QVector<Item> &items, int maxNoteLines, qint6
     return text;
 }
 
+// ---------------------------------------------------------------------------
+// LLM auto-extraction (user request 2026-12-15, the MemoryMaintenanceService
+// idea -- the write half that does not rely on the model remembering to call
+// {{remember:}}): every so many user turns, the recent transcript goes out as
+// ONE ordinary request asking for worth-keeping facts as JSON. This function
+// is the read side of that protocol: it takes the settled reply text and
+// returns the extracted entries, or an empty vector when anything does not
+// parse (fail-closed -- a malformed extraction silently skips the run, never
+// invents memories). Per entry: kind must be one of the two ledger kinds, the
+// text is single-lined and clamped here, blanks are dropped. The caller merges
+// through the same dedupe/hits/consolidation path the {{remember:}} tool uses,
+// stamps created itself, and stays SILENT -- an extraction is background
+// bookkeeping, it never writes into the transcript and never speaks.
+// ---------------------------------------------------------------------------
+
+// At most this many entries survive one extraction run: the instruction asks
+// the model for five, and the cap is enforced here too.
+constexpr int kMaxExtractedPerRun = 5;
+
+inline QVector<Item> parseExtractionReply(const QString &reply)
+{
+    QVector<Item> out;
+    // Models wrap JSON in ```fences``` or prose. Everything between the first
+    // '{' and the last '}' is the candidate payload; nothing outside is ours.
+    const int head = reply.indexOf(QLatin1Char('{'));
+    const int tail = reply.lastIndexOf(QLatin1Char('}'));
+    if (head < 0 || tail <= head) {
+        return out;
+    }
+    const QJsonDocument doc = QJsonDocument::fromJson(reply.mid(head, tail - head + 1).toUtf8());
+    if (!doc.isObject()) {
+        return out;
+    }
+    const QJsonValue memValue = doc.object().value(QStringLiteral("memories"));
+    if (!memValue.isArray()) {
+        return out;
+    }
+    for (const QJsonValue &entry : memValue.toArray()) {
+        if (out.size() >= kMaxExtractedPerRun) {
+            break;
+        }
+        if (!entry.isObject()) {
+            continue;
+        }
+        const QJsonObject object = entry.toObject();
+        const QString kind = object.value(QStringLiteral("kind")).toString();
+        const QJsonValue textValue = object.value(QStringLiteral("text"));
+        const bool kindKnown = (kind == QLatin1String(kKindProfile) || kind == QLatin1String(kKindNote));
+        if (!kindKnown || !textValue.isString()) {
+            continue;
+        }
+        Item it;
+        it.kind = kind;
+        it.text = safeTruncate(normalizeLine(textValue.toString()), kMaxItemChars);
+        if (it.text.isEmpty()) {
+            continue;
+        }
+        out.append(it);  // created is stamped by the caller when it merges
+    }
+    return out;
+}
 
 } // namespace memory

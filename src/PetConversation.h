@@ -164,6 +164,20 @@ private:
   // whenever the local day rolls over mid-run, checked hourly by
   // dailyMemorySweepTimer_.
   void runDailyMemoryMaintenance();
+  // The LLM auto-extraction (user request 2026-12-15, the
+  // MemoryMaintenanceService idea): every kExtractInterval user turns, ONE
+  // ordinary request on the DEDICATED extract client distills the recent
+  // transcript into memory-ledger entries. Same §13 gate as send(): no
+  // endpoint, no request. The merge is SILENT -- no receipt, no transcript
+  // write, failures only log: the user never asked for this request.
+  void maybeExtractMemories();
+  // The silent ledger merge for extracted entries: same clamp/dedupe/hits/
+  // consolidation/maintain/save path as rememberCall, minus every word spoken.
+  void mergeExtractedItems(const QVector<memory::Item> &extracted);
+  // The extraction request: the tail window of the shared history plus the
+  // fixed task instruction as the last (tail-injected) system message. No
+  // persona -- this is a distillation job, not a conversation.
+  QByteArray buildExtractRequestBody() const;
   // The persona is prompt text (never tr()): the fixed boundary wording plus,
   // once a catalogue is set, the tool advertisement with its names.
   QString personaText() const;
@@ -213,4 +227,10 @@ private:
   // rolling over, plus the day the last sweep ran under.
   QTimer *dailyMemorySweepTimer_ = nullptr;
   int lastMemorySweepDay_ = 0;
+  // The LLM auto-extraction (2026-12-15): a SECOND client (a background
+  // extraction must never collide with a live reply), the settled-user-turn
+  // counter, and the in-flight flag of one extraction run.
+  ChatClient *extractClient_ = nullptr;
+  int turnsSinceLastExtract_ = 0;
+  bool extracting_ = false;
 };

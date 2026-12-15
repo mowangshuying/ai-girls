@@ -580,6 +580,92 @@ void testInjectionUsesRanking()
   CHECK(!text.contains(QStringLiteral("- fresh aside")));  // lowest score: ranked out
 }
 
+// ---- LLM auto-extraction: parseExtractionReply ----------------------------------
+
+// A bare JSON payload parses into ledger entries; created stays 0 (the caller
+// stamps the clock when it merges).
+void testExtractionHappyPath()
+{
+  const QString reply = QStringLiteral(
+      "{\"memories\":[{\"kind\":\"profile\",\"text\":\"likes cats\"},"
+      "{\"kind\":\"note\",\"text\":\"meeting wednesday\"}]}");
+  const QVector<memory::Item> out = memory::parseExtractionReply(reply);
+  CHECK(out.size() == 2);
+  CHECK(out.at(0).kind == QStringLiteral("profile"));
+  CHECK(out.at(0).text == QStringLiteral("likes cats"));
+  CHECK(out.at(1).kind == QStringLiteral("note"));
+  CHECK(out.at(0).created == 0);
+}
+
+// Models wrap JSON in fences or chat prose: everything between the first '{'
+// and the last '}' is the payload.
+void testExtractionToleratesFenceAndProse()
+{
+  const QString fenced = QStringLiteral(
+      "Sure, here is the JSON:\n```json\n{\"memories\":[{\"kind\":\"note\",\"text\":\"x\"}]}\n```\nhope it helps");
+  const QVector<memory::Item> out = memory::parseExtractionReply(fenced);
+  CHECK(out.size() == 1);
+  CHECK(out.at(0).text == QStringLiteral("x"));
+}
+
+// Anything that does not parse yields an empty run -- fail-closed, the
+// extraction silently skips instead of inventing memories.
+void testExtractionFailsClosed()
+{
+  CHECK(memory::parseExtractionReply(QString()).isEmpty());
+  CHECK(memory::parseExtractionReply(QStringLiteral("no braces here")).isEmpty());
+  CHECK(memory::parseExtractionReply(QStringLiteral("{not json}")).isEmpty());
+  CHECK(memory::parseExtractionReply(QStringLiteral("{\"other\":1}")).isEmpty());
+  CHECK(memory::parseExtractionReply(QStringLiteral("{\"memories\":\"not an array\"}")).isEmpty());
+}
+
+// Per-entry fail-soft: foreign kinds, non-string texts and blank texts are
+// skipped; the valid rest still lands.
+void testExtractionSkipsBrokenEntries()
+{
+  const QString reply = QStringLiteral(
+      "{\"memories\":["
+      "{\"text\":\"no kind\"},"
+      "\"just a string\","
+      "{\"kind\":\"secret\",\"text\":\"unknown kind\"},"
+      "{\"kind\":\"note\",\"text\":\"kept\"},"
+      "{\"kind\":\"note\",\"text\":42},"
+      "{\"kind\":\"profile\",\"text\":\"   \"}"
+      "]}");
+  const QVector<memory::Item> out = memory::parseExtractionReply(reply);
+  CHECK(out.size() == 1);
+  CHECK(out.at(0).text == QStringLiteral("kept"));
+}
+
+// The run cap is enforced here too, not just in the instruction.
+void testExtractionCapsAtFive()
+{
+  QString reply = QStringLiteral("{\"memories\":[");
+  for (int i = 0; i < 7; ++i)
+  {
+    if (i > 0)
+      reply += QStringLiteral(",");
+    reply += QStringLiteral("{\"kind\":\"note\",\"text\":\"e%1\"}").arg(i);
+  }
+  reply += QStringLiteral("]}");
+  const QVector<memory::Item> out = memory::parseExtractionReply(reply);
+  CHECK(out.size() == memory::kMaxExtractedPerRun);
+  CHECK(memory::kMaxExtractedPerRun == 5);
+}
+
+// Texts are single-lined and clamped on parse, so the merge sees storage shape.
+void testExtractionClampsText()
+{
+  QString longText(300, QChar(QLatin1Char('w')));
+  const QString reply = QStringLiteral(
+      "{\"memories\":[{\"kind\":\"note\",\"text\":\"line one\\nline two\"},"
+      "{\"kind\":\"note\",\"text\":\"") + longText + QStringLiteral("\"}]}");
+  const QVector<memory::Item> out = memory::parseExtractionReply(reply);
+  CHECK(out.size() == 2);
+  CHECK(out.at(0).text == QStringLiteral("line one line two"));
+  CHECK(out.at(1).text.size() == memory::kMaxItemChars);
+}
+
 } // namespace
 
 int tst_memory()
@@ -628,6 +714,12 @@ int tst_memory()
   testRankDecayZeroForAncient();
   testRankRespectsTopK();
   testInjectionUsesRanking();
+  testExtractionHappyPath();
+  testExtractionToleratesFenceAndProse();
+  testExtractionFailsClosed();
+  testExtractionSkipsBrokenEntries();
+  testExtractionCapsAtFive();
+  testExtractionClampsText();
 
   return tst::failCount() - before;
 }

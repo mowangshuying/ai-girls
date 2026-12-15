@@ -158,7 +158,7 @@ bool everyCompiledSuiteIsRegistered(QStringList* complaints)
 // costs kMaxSettleDays, never the whole gap, and the forgiven days stay forgiven)
 // pins 7 more: ASSERTS=8038, floor 8036.
 // The English display columns (2026-12-14) add 320 more: ASSERTS=8368, floor 8366.
-constexpr int kMinAssertsFloor = 8616;
+constexpr int kMinAssertsFloor = 8635;
 
 } // namespace
 
