@@ -12,10 +12,21 @@
 //                    walk or run with the walking gaits (no floating, user
 //                    decision 2026-12-12). Self-motion is §13.1-whitelisted --
 //                    moving her own window.
+//   {{remember:内容}}    remember a thing that happened (user request
+//                    2026-12-15, the long-term memory layer): the text goes
+//                    into the memory ledger, the receipt comes back as a
+//                    system note, nothing else happens -- no request of its
+//                    own, like where.
+//   {{profile:内容}}    remember a stable trait ABOUT the user (same request,
+//                    the 人物档案 half of the memory layer): same path, its
+//                    own ledger kind, injected first on every request.
 //
 // The protocol is deliberately NOT a tool loop (§13.3/§13.4): no schema, no
-// registry, no automatic follow-up request. Exactly three names are hard-coded
-// here -- a fourth is a §13 conversation, not a registry entry.
+// registry, no automatic follow-up request. Exactly five names are hard-coded
+// here -- a sixth is a §13 conversation, not a registry entry. (Three since
+// the 2026-12-12 loop decision; remember/profile joined 2026-12-15 by user
+// request, the long-term memory layer -- both are pure ledger writes on the
+// pet's own files, §13.1 territory.)
 // where's result travels back as a system note appended to the history
 // (PetConversation::appendSystemNote), so the model sees it on its NEXT turn;
 // display and walk have no result at all -- the performance and the walk
@@ -37,6 +48,8 @@ namespace action_tool {
 constexpr char kDisplayName[] = "display";
 constexpr char kWhereName[] = "where";
 constexpr char kWalkName[] = "walk";
+constexpr char kRememberName[] = "remember"; // long-term memory, event kind
+constexpr char kProfileName[] = "profile";   // long-term memory, user-profile kind
 
 // The walk call's argument, validated. Every direction walks or runs with the
 // pack's Translate gaits (2026-12-12 user decision: no floating -- vertical
@@ -190,6 +203,8 @@ inline Parsed parse(const QString &reply)
     const QString displayName = QString::fromLatin1(kDisplayName);
     const QString getPositionName = QString::fromLatin1(kWhereName);
     const QString walkName = QString::fromLatin1(kWalkName);
+    const QString rememberName = QString::fromLatin1(kRememberName);
+    const QString profileName = QString::fromLatin1(kProfileName);
 
     int from = 0;
     for (;;) {
@@ -211,6 +226,12 @@ inline Parsed parse(const QString &reply)
         } else if (out.displayText.mid(bodyAt, walkName.size()).compare(walkName, Qt::CaseInsensitive) == 0) {
             matched = walkName;
             afterName = bodyAt + walkName.size();
+        } else if (out.displayText.mid(bodyAt, rememberName.size()).compare(rememberName, Qt::CaseInsensitive) == 0) {
+            matched = rememberName;
+            afterName = bodyAt + rememberName.size();
+        } else if (out.displayText.mid(bodyAt, profileName.size()).compare(profileName, Qt::CaseInsensitive) == 0) {
+            matched = profileName;
+            afterName = bodyAt + profileName.size();
         }
         if (afterName < 0) {
             from = bodyAt; // someone else's braces; keep scanning behind them

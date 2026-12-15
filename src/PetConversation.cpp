@@ -4,6 +4,7 @@
 #include "ChatClient.h"
 #include "behaviour/ActionTool.h"
 
+#include <QDateTime>
 #include <QStringList>
 
 namespace {
@@ -32,6 +33,18 @@ QString assistantRole() { return QStringLiteral("assistant"); }
 PetConversation::PetConversation(QObject *parent) : QObject(parent)
 {
   client_ = new ChatClient(this);
+
+  // The cross-session memory (user decision 2026-12-14): whatever she said last
+  // run is back in the transcript before any view asks for it, so the first
+  // bubble and the page both wake up already knowing the user. Fail-soft: an
+  // absent or mangled file means an empty history, i.e. exactly what a first
+  // launch looks like.
+  history_ = appConfig::loadChatHistory();
+
+  // The long-term memory ledger (user request 2026-12-15): whatever she has
+  // learned about the user comes back before the first request is ever built,
+  // so the injected system message is part of the very first turn.
+  memoryItems_ = appConfig::loadMemory();
 
   // The transport emits a run of textDelta then at most one terminal signal.
   // Connecting all of them here (before any send) lets the synchronous guard
@@ -126,6 +139,7 @@ void PetConversation::send(const QString &text)
   }
 
   history_.append({userRole(), text});
+  persistHistory_();
   emit userTurn(text);
   toolRounds_ = 0;
   pendingTools_ = 0;
@@ -146,10 +160,26 @@ QByteArray PetConversation::buildRequestBody() const
   persona.text = personaText();
 
   QVector<chathistory::Msg> withSystem;
-  withSystem.reserve(history_.size() + 1);
+  withSystem.reserve(history_.size() + 2);
   withSystem.append(persona);
+
+  // The long-term memory rides right behind the persona (user request
+  // 2026-12-15): the profile block first, then the newest notes. An empty
+  // ledger injects nothing -- the request is byte-identical to the shape it
+  // had before the memory layer existed. Its tokens count as overhead, so a
+  // big ledger trims the transcript a little harder, never overflows.
+  int overhead = chathistory::estimateTokens(persona.text);
+  const QString memText = memory::injectionText(memoryItems_, memory::kMaxInjectedNotes);
+  if (!memText.isEmpty()) {
+    chathistory::Msg mem;
+    mem.role = QStringLiteral("system");
+    mem.text = memText;
+    withSystem.append(mem);
+    overhead += chathistory::estimateTokens(memText);
+  }
+
   withSystem.append(chathistory::trimToBudget(history_,
-                                              chathistory::estimateTokens(persona.text),
+                                              overhead,
                                               appConfig::modelContextLen(8192)));
 
   return chathistory::buildChatBody(appConfig::modelName(QStringLiteral("gpt-4o-mini")),
@@ -218,7 +248,16 @@ void PetConversation::commitAssistant(const QString &text)
 {
   if (!text.isEmpty()) {
     history_.append({assistantRole(), text});
+    persistHistory_();
   }
+}
+
+void PetConversation::persistHistory_()
+{
+  // Synchronous and small, and there is no flush-later: the pet can be killed
+  // from the tray at any moment. A failed write logs its path only and the
+  // conversation goes on from memory.
+  appConfig::saveChatHistory(history_);
 }
 
 void PetConversation::setDisplayActions(const QStringList &names)
@@ -230,6 +269,7 @@ void PetConversation::appendSystemNote(const QString &text, bool quiet)
 {
   if (!text.isEmpty()) {
     history_.append({QStringLiteral("system"), text});
+    persistHistory_();
     if (!quiet) {
       // Let the page park the note text: the 会话 chip's fold shows it (the
       // raw note is otherwise invisible to the user -- it rides to the model
@@ -279,6 +319,25 @@ QString PetConversation::personaText() const
       "她走到屏幕边缘就会停下，不会超出工作区；同一条回复里可以写多个 walk，会按顺序依次走完。"
       "每段走完后系统会自动告诉你实际走了多少、停在哪（桌面坐标与屏幕工作区范围），"
       "请据此确认是否到达目标，没到就继续规划下一段，到了就收尾。");
+  // The fourth and fifth fixed tools (user request 2026-12-15): the long-term
+  // memory layer. remember stores an event, profile stores a stable trait
+  // about the user; both land in the ledger behind config/memory.json and come
+  // back injected behind the persona on every later request. Advertised
+  // unconditionally -- like walk, they have no catalogue to wait for. The
+  // wording keeps to the memory layer's own boundary: she records what the
+  // user told her, never what she can read elsewhere (there is nowhere else).
+  text += QStringLiteral(
+      "\n\u3010\u5de5\u5177 remember\u3011\u628a\u503c\u5f97\u957f\u671f\u8bb0\u4f4f\u7684\u4e8b\u5199\u8fdb\u8bb0\u5fc6\u3002"
+      "\u683c\u5f0f\uff1a{{remember:\u5185\u5bb9}}\uff0c\u5185\u5bb9\u4e00\u53e5\u8bdd\u3002"
+      "\u53ea\u8bb0\u7528\u6237\u660e\u786e\u544a\u8bc9\u4f60\u7684\u3001\u6216\u660e\u786e\u8868\u73b0\u51fa\u7684\u4e8b\uff1b"
+      "\u5df2\u7ecf\u77e5\u9053\u7684\u4e8b\u4e0d\u8981\u91cd\u590d\u8bb0\u3002"
+      "\u7ed3\u679c\u4f1a\u4ee5\u7cfb\u7edf\u6ce8\u8bb0\u544a\u8bc9\u4f60\u3002");
+  text += QStringLiteral(
+      "\n\u3010\u5de5\u5177 profile\u3011\u628a\u5173\u4e8e\u7528\u6237\u7684\u7a33\u5b9a\u753b\u50cf\u5199\u8fdb\u6863\u6848"
+      "\uff08\u600e\u4e48\u79f0\u547c\u3001\u559c\u597d\u3001\u4e60\u60ef\u8fd9\u7c7b\u957f\u671f\u4e0d\u53d8\u7684\u4e8b\uff09\u3002"
+      "\u683c\u5f0f\uff1a{{profile:\u5185\u5bb9}}\u3002"
+      "\u4e0e remember \u7684\u533a\u522b\uff1aprofile \u8bb0\u957f\u671f\u4e0d\u53d8\u7684\u7528\u6237\u753b\u50cf\uff0c"
+      "remember \u8bb0\u53d1\u751f\u8fc7\u7684\u4e8b\u3002");
   return text;
 }
 
@@ -305,6 +364,45 @@ void PetConversation::continueTurn()
   }
   ++toolRounds_;
   sendContinuation();
+}
+
+void PetConversation::rememberCall(const QString &text, bool asProfile)
+{
+  // The parser only hands over non-empty arguments. Clamping and single-line
+  // normalization happen here so the receipt quotes exactly what got stored
+  // (memory::maintain clamps again on the way to disk, but by then the ledger
+  // entry and the receipt must already agree).
+  const QString stored = memory::safeTruncate(memory::normalizeLine(text), memory::kMaxItemChars);
+  if (stored.isEmpty()) {
+    return;  // unreachable through the parser; kept for defence
+  }
+  const QString kind = QString::fromLatin1(asProfile ? memory::kKindProfile : memory::kKindNote);
+  bool exists = false;
+  for (const memory::Item &it : memoryItems_) {
+    if (it.kind == kind && it.text == stored) {
+      exists = true;
+      break;
+    }
+  }
+  if (!exists) {
+    memory::Item item;
+    item.kind = kind;
+    item.text = stored;
+    item.created = QDateTime::currentSecsSinceEpoch();
+    memoryItems_.append(item);
+    memoryItems_ = memory::maintain(memoryItems_);
+    appConfig::saveMemory(memoryItems_);
+  }
+  // The receipt rides as a system note (the where pattern): the model reads it
+  // on its NEXT turn, and the 会话 page parks it in the call chip's fold. A
+  // duplicate still gets a receipt -- a tool call must never vanish silently.
+  if (exists) {
+    appendSystemNote(tr("（系统注记：这条我已经记着了：%1）").arg(stored));
+  } else if (asProfile) {
+    appendSystemNote(tr("（系统注记：已记入用户档案：%1）").arg(stored));
+  } else {
+    appendSystemNote(tr("（系统注记：已记住：%1）").arg(stored));
+  }
 }
 
 void PetConversation::dispatchToolCalls(const QString &reply, bool *anyCall)
@@ -334,6 +432,10 @@ void PetConversation::dispatchToolCalls(const QString &reply, bool *anyCall)
         calledAnyTool = true;
         ++asyncTools;  // reports when the trip ends (or right away if refused)
       }
+    } else if (call.tool == QLatin1String(action_tool::kRememberName)) {
+      calledAnyTool = true;  // synchronous: its receipt note is in the history on return
+    } else if (call.tool == QLatin1String(action_tool::kProfileName)) {
+      calledAnyTool = true;  // synchronous, same pattern as remember
     }
   }
   if (anyCall) {
@@ -357,6 +459,10 @@ void PetConversation::dispatchToolCalls(const QString &reply, bool *anyCall)
       if (action_tool::walkSpec(call.argument, &spec)) {
         emit walkRequested(spec.dx, spec.dy, spec.distancePx, spec.run);
       }
+    } else if (call.tool == QLatin1String(action_tool::kRememberName)) {
+      rememberCall(call.argument, false);
+    } else if (call.tool == QLatin1String(action_tool::kProfileName)) {
+      rememberCall(call.argument, true);
     }
   }
   dispatchingTools_ = false;

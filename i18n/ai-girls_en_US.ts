@@ -228,24 +228,39 @@
 <context>
     <name>PetConversation</name>
     <message>
-        <location filename="../src/PetConversation.cpp" line="56"/>
+        <location filename="../src/PetConversation.cpp" line="69"/>
         <source>模型没有返回内容。</source>
         <translation>The model returned nothing.</translation>
     </message>
     <message>
-        <location filename="../src/PetConversation.cpp" line="105"/>
+        <location filename="../src/PetConversation.cpp" line="118"/>
         <source>发送失败：%1</source>
         <translation>Send failed: %1</translation>
     </message>
     <message>
-        <location filename="../src/PetConversation.cpp" line="124"/>
+        <location filename="../src/PetConversation.cpp" line="137"/>
         <source>还没有配置模型地址：请先在「设置 → 模型」填写地址、密钥与模型名称。</source>
         <translation>No model address yet: fill in the address, key and model name under Settings - Model first.</translation>
     </message>
     <message>
-        <location filename="../src/PetConversation.cpp" line="205"/>
+        <location filename="../src/PetConversation.cpp" line="235"/>
         <source>已停止。</source>
         <translation>Stopped.</translation>
+    </message>
+    <message>
+        <location filename="../src/PetConversation.cpp" line="400"/>
+        <source>（系统注记：这条我已经记着了：%1）</source>
+        <translation>(System note: I already know this one: %1)</translation>
+    </message>
+    <message>
+        <location filename="../src/PetConversation.cpp" line="402"/>
+        <source>（系统注记：已记入用户档案：%1）</source>
+        <translation>(System note: added to the user profile: %1)</translation>
+    </message>
+    <message>
+        <location filename="../src/PetConversation.cpp" line="404"/>
+        <source>（系统注记：已记住：%1）</source>
+        <translation>(System note: remembered: %1)</translation>
     </message>
 </context>
 <context>

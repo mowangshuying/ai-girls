@@ -2,6 +2,15 @@
 
 #include <QPoint>
 #include <QString>
+#include <QVector>
+
+namespace chathistory {
+struct Msg;  // src/behaviour/ChatHistory.h -- defined in full in the .cpp
+}
+
+namespace memory {
+struct Item;  // src/behaviour/Memory.h -- defined in full in the .cpp
+}
 
 // Everything the app persists lives in ONE document: config/config.json next to the
 // executable. That file is owned by FluentUI's FluConfigUtils in its JSON format, so the
@@ -124,5 +133,30 @@ void setVoiceSpeak(bool value);
 // logged, and writing an empty key removes the file.
 QString modelKey();
 void setModelKey(const QString& key);
+
+// The conversation itself (user decision 2026-12-14): the chat history now
+// survives a restart, so "she remembers you" holds across sessions. It lives in
+// its own file, config/chat-history.json beside config.json, because it is
+// transcript data rather than a setting -- it must never appear inside the
+// document QSettings rewrites on every key change. The byte format and the
+// newest-500-turns ceiling live in behaviour/ChatHistory.h (unit-tested); these
+// two are only the file legs. Reading is fail-soft like the config document: a
+// missing file (first launch), a mangled one or a truncated one all come back
+// as an empty history, never as an error. Writing overwrites the file in place
+// and logs the path only -- the words of the conversation never reach a log
+// line.
+QVector<chathistory::Msg> loadChatHistory();
+void saveChatHistory(const QVector<chathistory::Msg>& history);
+
+// The long-term memory ledger (user request 2026-12-15): config/memory.json
+// beside config.json -- the pet's own notes about the user (events) and about
+// who the user is (profile), written through the {{remember:}}/{{profile:}}
+// tools and injected back into every request. Same discipline as the chat
+// history: fail-soft reads, path-only failure logs, the words never reach a
+// log line. The byte format, the per-kind ceilings and the maintenance
+// pipeline live in behaviour/Memory.h (unit-tested); these are only the file
+// legs.
+QVector<memory::Item> loadMemory();
+void saveMemory(const QVector<memory::Item>& items);
 
 }

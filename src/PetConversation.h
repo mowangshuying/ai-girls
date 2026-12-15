@@ -1,6 +1,7 @@
 #pragma once
 
 #include "behaviour/ChatHistory.h"
+#include "behaviour/Memory.h"
 
 #include <QObject>
 #include <QStringList>
@@ -14,8 +15,11 @@ class ChatClient;
 // This exists so "the pet remembers you" means one thing rather than two. Before
 // it, each surface kept its own QVector of turns, so what you told the pet in the
 // bubble was invisible to the page -- a companion with two unrelated brains. The
-// history is still memory-only (docs/ai娘设计.md §13: a cross-session log would
-// need files, and files are out of bounds), and it is still a single session.
+// history persists across sessions now (user decision 2026-12-14): it is loaded
+// from config/chat-history.json in the constructor and saved back through
+// appConfig on every change, the newest chathistory::kMaxPersistedTurns turns
+// surviving (deliberate forgetting in the direction of what she said last).
+// Within a run it is still a single session.
 //
 // Everything that decides *whether and what* to send lives here:
 //   * the §13 gate -- an empty pet/modelUrl means no request and no state change,
@@ -129,6 +133,19 @@ signals:
 private:
   void setBusy(bool busy);
   void commitAssistant(const QString &text);
+  // Writes the whole history to config/chat-history.json through appConfig.
+  // Called after every mutation of history_ (a user turn, an assistant commit,
+  // a tool note): the pet can be killed from the tray at any moment, so there
+  // is no flush-later. Synchronous and small; failures log the path only.
+  void persistHistory_();
+  // The long-term memory write path (user request 2026-12-15): one
+  // {{remember:}}/{{profile:}} call, already resolved by the parser. The text
+  // is clamped to a single short line, deduped against the ledger, appended,
+  // maintained and saved through appConfig, and the receipt rides back as a
+  // system note -- the where pattern, so the model sees on its NEXT turn what
+  // it stored and the 会话 page's chip fold shows it too. Synchronous: it
+  // arms no async ledger.
+  void rememberCall(const QString &text, bool asProfile);
   // The persona is prompt text (never tr()): the fixed boundary wording plus,
   // once a catalogue is set, the tool advertisement with its names.
   QString personaText() const;
@@ -170,4 +187,8 @@ private:
   // signal: a late delta or a stray terminal from a turn that was already
   // settled (or aborted) must not open a second assistant turn.
   bool awaiting_ = false;
+  // The long-term memory ledger (user request 2026-12-15), loaded from
+  // config/memory.json at construction and injected into every request after
+  // the persona (memory::injectionText). Written through rememberCall().
+  QVector<memory::Item> memoryItems_;
 };

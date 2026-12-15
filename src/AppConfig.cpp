@@ -14,6 +14,8 @@
 #include "FluConfigUtils.h"
 
 #include "behaviour/Affinity.h"
+#include "behaviour/ChatHistory.h"
+#include "behaviour/Memory.h"
 
 namespace {
 
@@ -44,6 +46,24 @@ QString modelKeyPath()
 {
     const QString dir = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("config"));
     return QDir(dir).filePath(QStringLiteral("model.key"));
+}
+
+// The chat history transcript (user decision 2026-12-14). Anchored the same way
+// as model.key -- derived from the executable location, not from
+// FluConfigUtils::configFilePath() -- so the path is valid regardless of whether
+// the settings store has been configured yet.
+QString chatHistoryPath()
+{
+    const QString dir = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("config"));
+    return QDir(dir).filePath(QStringLiteral("chat-history.json"));
+}
+
+// The long-term memory ledger (user request 2026-12-15). Same anchor as the
+// other two self-owned files.
+QString memoryPath()
+{
+    const QString dir = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("config"));
+    return QDir(dir).filePath(QStringLiteral("memory.json"));
 }
 
 // The one and only QSettings instance for this file, handed out by FluConfigUtils.
@@ -285,6 +305,49 @@ void setModelKey(const QString& key)
         return;
     }
     file.write(trimmed.toUtf8());
+}
+
+QVector<chathistory::Msg> loadChatHistory()
+{
+    QFile file(chatHistoryPath());
+    if (!file.open(QIODevice::ReadOnly)) {
+        return {};  // No file yet (first launch) or unreadable: an empty history, not an error.
+    }
+    // The parse is fail-soft inside ChatHistory.h: a mangled or truncated file
+    // yields an empty history (or the valid prefix of one), never an error.
+    return chathistory::loadFromJson(file.readAll());
+}
+
+void saveChatHistory(const QVector<chathistory::Msg>& history)
+{
+    QFile file(chatHistoryPath());
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        // Log the path only. The words of the conversation must never reach a log line.
+        qWarning().noquote() << QStringLiteral("无法写入聊天记录文件：%1").arg(chatHistoryPath());
+        return;
+    }
+    file.write(chathistory::persistToJson(history));
+}
+
+QVector<memory::Item> loadMemory()
+{
+    QFile file(memoryPath());
+    if (!file.open(QIODevice::ReadOnly)) {
+        return {};  // No file yet (first launch) or unreadable: an empty ledger, not an error.
+    }
+    // Fail-soft inside Memory.h: a mangled file yields an empty ledger, never an error.
+    return memory::loadFromJson(file.readAll());
+}
+
+void saveMemory(const QVector<memory::Item>& items)
+{
+    QFile file(memoryPath());
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        // Log the path only. The remembered words must never reach a log line.
+        qWarning().noquote() << QStringLiteral("无法写入记忆文件：%1").arg(memoryPath());
+        return;
+    }
+    file.write(memory::persistToJson(items));
 }
 
 QString voiceName(const QString& fallback)

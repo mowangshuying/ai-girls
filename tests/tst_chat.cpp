@@ -461,6 +461,247 @@ void testTrimAndBuildTogether()
   CHECK(chathistory::trimToBudget(history, personaTokens, 4000).size() == 3);
 }
 
+// The memory tools resolve like display: a non-empty argument, any casing,
+// ASCII or full-width colon; empty stays stripped but unresolved; an unclosed
+// block is fail-closed.  Receipts ride as system notes -- that half lives in
+// PetConversation and is not parseable here.
+void testRememberResolvesWithArgument()
+{
+  const action_tool::Parsed parsed = action_tool::parse(QStringLiteral("{{remember:likes cats}}"));
+  CHECK(parsed.calls.size() == 1);
+  CHECK(parsed.calls.at(0).tool == QStringLiteral("remember"));
+  CHECK(parsed.calls.at(0).argument == QStringLiteral("likes cats"));
+  CHECK(!parsed.displayText.contains(QStringLiteral("remember")));
+  CHECK(parsed.displayText.trimmed().isEmpty());
+}
+
+void testProfileResolvesWithArgument()
+{
+  const action_tool::Parsed parsed = action_tool::parse(QStringLiteral("{{profile:likes cats}}"));
+  CHECK(parsed.calls.size() == 1);
+  CHECK(parsed.calls.at(0).tool == QStringLiteral("profile"));
+  CHECK(parsed.calls.at(0).argument == QStringLiteral("likes cats"));
+}
+
+void testMemoryCasingAndFullWidthColon()
+{
+  const action_tool::Parsed upper = action_tool::parse(QStringLiteral("{{REMEMBER:ab}}"));
+  CHECK(upper.calls.size() == 1);
+  CHECK(upper.calls.at(0).tool == QStringLiteral("remember"));
+
+  const action_tool::Parsed mixed = action_tool::parse(QStringLiteral("{{Profile:ab}}"));
+  CHECK(mixed.calls.size() == 1);
+  CHECK(mixed.calls.at(0).tool == QStringLiteral("profile"));
+
+  const action_tool::Parsed full = action_tool::parse(QStringLiteral("{{remember\xEF\xBC\x9A" "ab}}"));
+  CHECK(full.calls.size() == 1);
+  CHECK(full.calls.at(0).argument == QStringLiteral("ab"));
+}
+
+void testMemoryEmptyArgumentFailsClosed()
+{
+  const action_tool::Parsed empty = action_tool::parse(QStringLiteral("{{remember:}}"));
+  CHECK(empty.calls.isEmpty());
+  CHECK(!empty.displayText.contains(QStringLiteral("remember")));
+
+  const action_tool::Parsed blank = action_tool::parse(QStringLiteral("{{remember:   }}"));
+  CHECK(blank.calls.isEmpty());
+}
+
+void testMemoryUnclosedBlockFailsClosed()
+{
+  const action_tool::Parsed cut = action_tool::parse(QStringLiteral("talk {{remember:half sent"));
+  CHECK(cut.calls.isEmpty());
+  CHECK(cut.displayText.contains(QStringLiteral("half sent")));
+}
+
+void testMemoryCallsStripFromDisplay()
+{
+  const action_tool::Parsed parsed = action_tool::parse(
+      QStringLiteral("before {{remember:x}} middle {{profile:y}} after"));
+  CHECK(parsed.calls.size() == 2);
+  // Each removed block was squeezed between two spaces, so one of the two
+  // goes with it -- the prose keeps single spacing (the ported squeeze rule).
+  CHECK(parsed.displayText == QStringLiteral("before middle after"));
+  // Squeezed spaces collapse one, not both -- same rule as the other tools.
+  const action_tool::Parsed tight = action_tool::parse(QStringLiteral("before {{remember:x}} after"));
+  CHECK(tight.displayText == QStringLiteral("before after"));
+}
+
+void testMemoryMixedWithOtherToolsKeepOrder()
+{
+  const action_tool::Parsed parsed = action_tool::parse(
+      QStringLiteral("{{remember:a}}{{where}}{{profile:b}}"));
+  CHECK(parsed.calls.size() == 3);
+  CHECK(parsed.calls.at(0).tool == QStringLiteral("remember"));
+  CHECK(parsed.calls.at(1).tool == QStringLiteral("where"));
+  CHECK(parsed.calls.at(2).tool == QStringLiteral("profile"));
+}
+
+// ---- Cross-session persistence (behaviour/ChatHistory.h persistToJson / loadFromJson)
+//
+// The same byte-domain discipline: the file I/O lives in AppConfig, what is
+// tested here is the wire format itself, fed synthetic bytes both ways.  The
+// read side must be fail-soft (a mangled file yields an empty history, never
+// an error) and both sides must clamp to kMaxPersistedTurns from the FRONT,
+// keeping the newest turns -- deliberate forgetting in the direction of what
+// she said last.
+
+// The ceiling is part of the on-disk contract; pin the exact number so a
+// change of it is a conscious format change, not a drive-by edit.
+void testPersistCeilingIsPinned()
+{
+  CHECK(chathistory::kMaxPersistedTurns == 500);
+}
+
+// All three roles, CJK and an astral character survive the round trip verbatim.
+void testPersistRoundTripsAllRoles()
+{
+  // UTF-8 byte escapes keep this file ASCII: "你好" and one emoji (U+1F60A,
+  // a surrogate pair in UTF-16 -- the format must carry astral text intact).
+  const QString cjk = QString::fromUtf8("\xE4\xBD\xA0\xE5\xA5\xBD");
+  const QString astral = QString::fromUtf8("\xF0\x9F\x98\x8A");
+
+  QVector<chathistory::Msg> history;
+  history << turn(QStringLiteral("user"), QStringLiteral("hi ") + cjk)
+          << turn(QStringLiteral("assistant"), QStringLiteral("oh, ") + astral)
+          << turn(QStringLiteral("system"), QStringLiteral("note: a tool result"));
+
+  const QByteArray bytes = chathistory::persistToJson(history);
+  const QJsonDocument doc = QJsonDocument::fromJson(bytes);
+  CHECK(doc.isObject());
+  CHECK(doc.object().value(QStringLiteral("version")).toInt() == 1);
+
+  const QVector<chathistory::Msg> loaded = chathistory::loadFromJson(bytes);
+  CHECK(loaded.size() == 3);
+  CHECK(loaded.at(0).role == QStringLiteral("user"));
+  CHECK(loaded.at(0).text == history.at(0).text);
+  CHECK(loaded.at(1).role == QStringLiteral("assistant"));
+  CHECK(loaded.at(1).text == history.at(1).text);
+  CHECK(loaded.at(2).role == QStringLiteral("system"));
+  CHECK(loaded.at(2).text == history.at(2).text);
+  CHECK(sameTurns(history, loaded));
+}
+
+// An empty history is a valid document with an empty turns array, not a
+// special case: a fresh install writes and reads the same shape.
+void testPersistEmptyHistoryIsValid()
+{
+  const QByteArray bytes = chathistory::persistToJson({});
+  const QJsonDocument doc = QJsonDocument::fromJson(bytes);
+  CHECK(doc.isObject());
+  CHECK(doc.object().value(QStringLiteral("turns")).toArray().size() == 0);
+  CHECK(chathistory::loadFromJson(bytes).isEmpty());
+}
+
+// Anything that does not parse to an object with a turns array comes back
+// empty: a truncated or hand-mangled file must never block the pet from
+// talking.
+void testLoadFailSoftOnGarbage()
+{
+  CHECK(chathistory::loadFromJson(QByteArray()).isEmpty());
+  CHECK(chathistory::loadFromJson(QByteArray("not json at all")).isEmpty());
+  CHECK(chathistory::loadFromJson(QByteArray("[1,2,3]")).isEmpty());
+  CHECK(chathistory::loadFromJson(QByteArray("42")).isEmpty());
+  CHECK(chathistory::loadFromJson(QByteArray("{\"turns\":\"not an array\"}")).isEmpty());
+  CHECK(chathistory::loadFromJson(QByteArray("{\"version\":1}")).isEmpty());
+}
+
+// Per-entry fail-soft: a broken entry is skipped, the valid rest loads in
+// order.  An unknown role is dropped, not coerced.
+void testLoadSkipsBrokenEntries()
+{
+  QJsonArray turns;
+  QJsonObject noRole;
+  noRole.insert(QStringLiteral("text"), QStringLiteral("no role"));
+  turns.append(noRole);
+  turns.append(QStringLiteral("just a string"));
+  QJsonObject good1;
+  good1.insert(QStringLiteral("role"), QStringLiteral("user"));
+  good1.insert(QStringLiteral("text"), QStringLiteral("kept 1"));
+  turns.append(good1);
+  QJsonObject unknownRole;
+  unknownRole.insert(QStringLiteral("role"), QStringLiteral("tool"));
+  unknownRole.insert(QStringLiteral("text"), QStringLiteral("unknown role"));
+  turns.append(unknownRole);
+  QJsonObject textNotString;
+  textNotString.insert(QStringLiteral("role"), QStringLiteral("user"));
+  textNotString.insert(QStringLiteral("text"), 42);
+  turns.append(textNotString);
+  QJsonObject good2;
+  good2.insert(QStringLiteral("role"), QStringLiteral("assistant"));
+  good2.insert(QStringLiteral("text"), QStringLiteral("kept 2"));
+  turns.append(good2);
+
+  QJsonObject root;
+  root.insert(QStringLiteral("version"), 1);
+  root.insert(QStringLiteral("turns"), turns);
+
+  const QVector<chathistory::Msg> loaded =
+      chathistory::loadFromJson(QJsonDocument(root).toJson());
+  CHECK(loaded.size() == 2);
+  CHECK(loaded.at(0).role == QStringLiteral("user"));
+  CHECK(loaded.at(0).text == QStringLiteral("kept 1"));
+  CHECK(loaded.at(1).role == QStringLiteral("assistant"));
+  CHECK(loaded.at(1).text == QStringLiteral("kept 2"));
+}
+
+// The load side clamps from the FRONT: a hand-grown file loses its oldest
+// turns the same way an over-long in-memory history would.
+void testLoadClampsToTheCeiling()
+{
+  QVector<chathistory::Msg> history;
+  for (int i = 0; i < chathistory::kMaxPersistedTurns + 3; ++i)
+  {
+    history << turn((i % 2) ? QStringLiteral("assistant") : QStringLiteral("user"),
+                    QStringLiteral("turn %1").arg(i));
+  }
+  const QVector<chathistory::Msg> loaded =
+      chathistory::loadFromJson(chathistory::persistToJson(history));
+  CHECK(loaded.size() == chathistory::kMaxPersistedTurns);
+  CHECK(loaded.first().text == QStringLiteral("turn 3"));  // 0..2 dropped
+  CHECK(loaded.last().text ==
+        QStringLiteral("turn %1").arg(chathistory::kMaxPersistedTurns + 2));
+}
+
+// The write side cannot smuggle an over-ceiling file past the reader either:
+// persistToJson trims from the front itself.
+void testPersistClampsFromTheFront()
+{
+  QVector<chathistory::Msg> history;
+  for (int i = 0; i < chathistory::kMaxPersistedTurns + 5; ++i)
+  {
+    history << turn(QStringLiteral("user"), QStringLiteral("t%1").arg(i));
+  }
+  const QJsonArray turns = QJsonDocument::fromJson(chathistory::persistToJson(history))
+                               .object()
+                               .value(QStringLiteral("turns"))
+                               .toArray();
+  CHECK(turns.size() == chathistory::kMaxPersistedTurns);
+  CHECK(turns.first().toObject().value(QStringLiteral("text")).toString() == QStringLiteral("t5"));
+  CHECK(turns.last().toObject().value(QStringLiteral("text")).toString() ==
+        QStringLiteral("t%1").arg(chathistory::kMaxPersistedTurns + 4));
+}
+
+// A future version number is ignored on read: the format is forward-compatible
+// by shape, and that stays true.
+void testLoadIgnoresForeignVersion()
+{
+  QJsonObject entry;
+  entry.insert(QStringLiteral("role"), QStringLiteral("user"));
+  entry.insert(QStringLiteral("text"), QStringLiteral("kept"));
+  QJsonArray turns;
+  turns.append(entry);
+  QJsonObject root;
+  root.insert(QStringLiteral("version"), 99);
+  root.insert(QStringLiteral("turns"), turns);
+
+  const QVector<chathistory::Msg> loaded =
+      chathistory::loadFromJson(QJsonDocument(root).toJson());
+  CHECK(loaded.size() == 1);
+  CHECK(loaded.at(0).text == QStringLiteral("kept"));
+}
+
 // ---- Streaming SSE framing + decode (behaviour/SseParser.h, ChatParse::streamErrorBody)
 //
 // The same byte-domain discipline as the parse cases above: every input is synthetic
@@ -1085,6 +1326,23 @@ int tst_chat()
   testWalkRejectsMalformedArguments();
   testWalkFailsClosedOnUnclosedBlock();
   testWalkMixedWithOtherToolsKeepOrder();
+
+  testRememberResolvesWithArgument();
+  testProfileResolvesWithArgument();
+  testMemoryCasingAndFullWidthColon();
+  testMemoryEmptyArgumentFailsClosed();
+  testMemoryUnclosedBlockFailsClosed();
+  testMemoryCallsStripFromDisplay();
+  testMemoryMixedWithOtherToolsKeepOrder();
+
+  testPersistCeilingIsPinned();
+  testPersistRoundTripsAllRoles();
+  testPersistEmptyHistoryIsValid();
+  testLoadFailSoftOnGarbage();
+  testLoadSkipsBrokenEntries();
+  testLoadClampsToTheCeiling();
+  testPersistClampsFromTheFront();
+  testLoadIgnoresForeignVersion();
 
   return tst::failCount() - before;
 }

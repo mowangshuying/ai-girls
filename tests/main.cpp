@@ -26,6 +26,7 @@ int tst_inputplane();
 int tst_gestures();
 int tst_override();
 int tst_chat();
+int tst_memory();
 int tst_bubble();
 int tst_affinity();
 int tst_schedule();
@@ -54,6 +55,9 @@ const Suite kSuites[] = {
     {"override", &tst_override},
     // The chat payload layer: reply parsing and context-window trimming.
     {"chat", &tst_chat},
+    // The long-term memory layer: safe truncation, the ledger byte contract,
+    // maintenance and the request injection (behaviour/Memory.h).
+    {"memory", &tst_memory},
     // The speech bubble over the head: where it goes, where its tail points and
     // when it may fade. Pure geometry and dwell maths, no window.
     {"bubble", &tst_bubble},
@@ -150,7 +154,7 @@ bool everyCompiledSuiteIsRegistered(QStringList* complaints)
 // costs kMaxSettleDays, never the whole gap, and the forgiven days stay forgiven)
 // pins 7 more: ASSERTS=8038, floor 8036.
 // The English display columns (2026-12-14) add 320 more: ASSERTS=8368, floor 8366.
-constexpr int kMinAssertsFloor = 8366;
+constexpr int kMinAssertsFloor = 8505;
 
 } // namespace
 
