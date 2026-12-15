@@ -91,6 +91,14 @@ public slots:
   // reply is in flight: her own words never interrupt the conversation.
   void sayProactive(const QString &text);
 
+  // Pops the FIRST pending follow-up note (2026-12-15): clears its flag,
+  // saves the ledger and returns the text -- the caller asks after it in her
+  // own words. Empty when nothing waits. Pet's proactive path calls both of
+  // these from behind the confidence gate (hasPendingFollowUp feeds the
+  // context, takeFollowUp pops the entry once she has spoken).
+  QString takeFollowUp();
+  bool hasPendingFollowUp() const;
+
 signals:
   void userTurn(const QString &text);
   void replyStarted();
@@ -178,6 +186,16 @@ private:
   // fixed task instruction as the last (tail-injected) system message. No
   // persona -- this is a distillation job, not a conversation.
   QByteArray buildExtractRequestBody() const;
+  // The refinement request (2026-12-15, the applyCompression rule): the WHOLE
+  // ledger as JSON plus the rewrite instruction -- no raw chat, the job is to
+  // audit and compact what is already remembered, not to read the transcript.
+  QByteArray buildRefineRequestBody() const;
+  // Applies a rewritten ledger behind the three compression guards
+  // (memory::refineVerdict): more entries, no fewer characters or a lost
+  // profile reject the WHOLE rewrite silently and the ledger stays untouched.
+  // Accepted, created/hits/followup are carried over from the surviving
+  // entries by text; brand-new texts stamp fresh. Silent, like every merge.
+  void applyRefinedLedger(const QVector<memory::Item> &refined);
   // The persona is prompt text (never tr()): the fixed boundary wording plus,
   // once a catalogue is set, the tool advertisement with its names.
   QString personaText() const;
@@ -229,8 +247,12 @@ private:
   int lastMemorySweepDay_ = 0;
   // The LLM auto-extraction (2026-12-15): a SECOND client (a background
   // extraction must never collide with a live reply), the settled-user-turn
-  // counter, and the in-flight flag of one extraction run.
+  // counter, and the in-flight flag of one extraction run. Every
+  // kRefineEvery-th run is a REFINEMENT instead: the whole ledger goes out for
+  // audit-and-compact (2026-12-15, the applyCompression rule).
   ChatClient *extractClient_ = nullptr;
   int turnsSinceLastExtract_ = 0;
   bool extracting_ = false;
+  int extractRunsSinceRefine_ = 0;
+  bool extractRunIsRefine_ = false;
 };

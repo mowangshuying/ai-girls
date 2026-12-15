@@ -217,6 +217,9 @@ public:
     // 信号链)。任何打扰豁免(暂停/忙/气泡或菜单开着/冷却/深夜硬顶)都让她安静。
     void maybeProactive();
     QString proactiveLineFor(proactive::Category category) const;
+    // 跟进语料(2026-12-15):模板拼接待跟进条目——她问的是那件具体的事,
+    // 不是泛泛的"怎么样了"。
+    QString followUpLineFor(const QString& what) const;
 
     // The model-called trip ({{walk:方向,像素[,步态]}}, user request 2026-12-12): the same
     // trip machinery the old autonomous walk shared, with the gait picked by the call --

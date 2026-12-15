@@ -147,6 +147,27 @@ void testPickIndexDeterministic()
   }
 }
 
+// A pending follow-up is an honest reason to want to speak: +15 inside the
+// longing cap (35), and deep night still caps the WHOLE score afterwards.
+void testPendingFollowUpBoostsLonging()
+{
+  // One hour apart: longing is 15 by decay, 30 with the follow-up boost.
+  const int base = proactive::confidence(ctx(12, 0, 3600, 5 * 3600));
+  proactive::Context with = ctx(12, 0, 3600, 5 * 3600);
+  with.pendingFollowUp = true;
+  const int boosted = proactive::confidence(with);
+  CHECK(boosted == base + 15);
+  // Already-full longing cannot grow further (the cap is per factor).
+  proactive::Context cappedWith = ctx(12, 0, 3 * 3600, 5 * 3600);
+  cappedWith.pendingFollowUp = true;
+  const int capped = proactive::confidence(ctx(12, 0, 3 * 3600, 5 * 3600));
+  CHECK(proactive::confidence(cappedWith) == capped);
+  // Deep night still wins: a follow-up never wakes her at 3am.
+  proactive::Context night = ctx(3, 100, 3 * 3600, 5 * 3600);
+  night.pendingFollowUp = true;
+  CHECK(proactive::confidence(night) == proactive::kNightMaxConfidence);
+}
+
 } // namespace
 
 int tst_proactive()
@@ -163,6 +184,7 @@ int tst_proactive()
   testCategoryReunionBeatsDaypart();
   testCategoryBoundaries();
   testPickIndexDeterministic();
+  testPendingFollowUpBoostsLonging();
 
   return tst::failCount() - before;
 }

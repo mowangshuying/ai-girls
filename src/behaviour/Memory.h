@@ -90,6 +90,10 @@ struct Item
     qint64 created = 0;  // epoch seconds; the moment it was learned
     int hits = 1;        // consolidation counter: how often the same thing was
                          // re-remembered. Missing in an old file reads as 1.
+    bool followup = false;  // a note worth FOLLOWING UP on (an appointment, an
+                            // unfinished thing and its progress) -- she asks
+                            // after it when a proactive moment comes, then the
+                            // flag clears. Missing in an old file reads false.
 };
 
 // ---------------------------------------------------------------------------
@@ -151,6 +155,7 @@ inline QByteArray persistToJson(const QVector<Item> &items)
         entry.insert(QStringLiteral("text"), it.text);
         entry.insert(QStringLiteral("created"), double(it.created));
         entry.insert(QStringLiteral("hits"), it.hits);
+        entry.insert(QStringLiteral("followup"), it.followup);
         entries.append(entry);
     }
     QJsonObject root;
@@ -196,6 +201,8 @@ inline QVector<Item> loadFromJson(const QByteArray &bytes)
         // member: the first sighting reads as 1, never as 0.
         const QJsonValue hitsValue = object.value(QStringLiteral("hits"));
         it.hits = hitsValue.isDouble() && hitsValue.toDouble() >= 1 ? int(hitsValue.toDouble()) : 1;
+        // Files written before follow-up existed have no member: not pending.
+        it.followup = object.value(QStringLiteral("followup")).toBool(false);
         items.append(it);
     }
     return items;
@@ -511,9 +518,51 @@ inline QVector<Item> parseExtractionReply(const QString &reply)
         if (it.text.isEmpty()) {
             continue;
         }
+        // The extractor may flag a note worth following up on (an appointment,
+        // an unfinished thing); a missing or non-bool member reads as false.
+        it.followup = object.value(QStringLiteral("followup")).toBool(false);
         out.append(it);  // created is stamped by the caller when it merges
     }
     return out;
+}
+
+// The compression guard of a refinement run (user request 2026-12-15, the
+// applyCompression rule): a rewritten ledger is accepted ONLY when it is a
+// real compaction -- no MORE entries, STRICTLY fewer text characters, and the
+// profile never emptied (merging two similar profile entries is fine; losing
+// who the user is is not). Anything else rejects the WHOLE rewrite and the
+// caller leaves the ledger untouched -- a failed refinement never consumes
+// what it failed to improve.
+enum class RefineVerdict { Accept, RejectMoreEntries, RejectNotShorter, RejectLosesProfile };
+
+inline RefineVerdict refineVerdict(const QVector<Item> &current, const QVector<Item> &refined)
+{
+    if (refined.size() > current.size()) {
+        return RefineVerdict::RejectMoreEntries;
+    }
+    int currentChars = 0;
+    int refinedChars = 0;
+    int currentProfiles = 0;
+    int refinedProfiles = 0;
+    for (const Item &it : current) {
+        currentChars += it.text.size();
+        if (it.kind == QLatin1String(kKindProfile)) {
+            ++currentProfiles;
+        }
+    }
+    for (const Item &it : refined) {
+        refinedChars += it.text.size();
+        if (it.kind == QLatin1String(kKindProfile)) {
+            ++refinedProfiles;
+        }
+    }
+    if (refinedChars >= currentChars) {
+        return RefineVerdict::RejectNotShorter;
+    }
+    if (currentProfiles > 0 && refinedProfiles == 0) {
+        return RefineVerdict::RejectLosesProfile;
+    }
+    return RefineVerdict::Accept;
 }
 
 } // namespace memory

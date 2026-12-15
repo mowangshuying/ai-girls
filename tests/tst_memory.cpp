@@ -666,6 +666,98 @@ void testExtractionClampsText()
   CHECK(out.at(1).text.size() == memory::kMaxItemChars);
 }
 
+// ---- refinement guards + the follow-up flag -------------------------------------
+
+// A rewrite that really compacts is accepted: same profile, a shortened note.
+void testRefineAcceptsARealCompaction()
+{
+  QVector<memory::Item> current;
+  current << item("profile", QStringLiteral("likes cats and dogs"), 1)
+          << item("note", QStringLiteral("a somewhat long event line"), 2);
+  QVector<memory::Item> refined;
+  refined << item("profile", QStringLiteral("likes cats and dogs"), 1)
+          << item("note", QStringLiteral("short event"), 2);
+  CHECK(memory::refineVerdict(current, refined) == memory::RefineVerdict::Accept);
+}
+
+// More entries than before is never a compaction, however short they are.
+void testRefineRejectsMoreEntries()
+{
+  QVector<memory::Item> current;
+  current << item("note", QStringLiteral("a"), 1) << item("note", QStringLiteral("b"), 2);
+  QVector<memory::Item> refined;
+  refined << item("note", QStringLiteral("a"), 1)
+          << item("note", QStringLiteral("b"), 2)
+          << item("note", QStringLiteral("c"), 3);
+  CHECK(memory::refineVerdict(current, refined) == memory::RefineVerdict::RejectMoreEntries);
+}
+
+// Equal or larger total text is not a compaction: the rule is STRICTLY fewer.
+void testRefineRejectsNotShorter()
+{
+  QVector<memory::Item> current;
+  current << item("note", QStringLiteral("abcdef"), 1);
+  QVector<memory::Item> same;
+  same << item("note", QStringLiteral("abcdef"), 2);
+  CHECK(memory::refineVerdict(current, same) == memory::RefineVerdict::RejectNotShorter);
+  QVector<memory::Item> longer;
+  longer << item("note", QStringLiteral("abcdefgh"), 2);
+  CHECK(memory::refineVerdict(current, longer) == memory::RefineVerdict::RejectNotShorter);
+}
+
+// Emptying the profile loses who the user is: rejected even when shorter.
+void testRefineRejectsLostProfile()
+{
+  QVector<memory::Item> current;
+  current << item("profile", QStringLiteral("who they are"), 1)
+          << item("note", QStringLiteral("an event"), 2);
+  QVector<memory::Item> refined;
+  refined << item("note", QStringLiteral("kept"), 2);
+  CHECK(memory::refineVerdict(current, refined) == memory::RefineVerdict::RejectLosesProfile);
+}
+
+// Merging two profile entries into one is FINE: the profile survives and the
+// text is shorter. An empty rewrite on a non-empty current lands on the same
+// rejection -- a wiped ledger loses the profile.
+void testRefineAllowsProfileMerge()
+{
+  QVector<memory::Item> current;
+  current << item("profile", QStringLiteral("likes cats"), 1)
+          << item("profile", QStringLiteral("likes dogs"), 2)
+          << item("note", QStringLiteral("e"), 3);
+  QVector<memory::Item> refined;
+  refined << item("profile", QStringLiteral("likes cats and dogs"), 4)
+          << item("note", QStringLiteral("e"), 3);
+  CHECK(memory::refineVerdict(current, refined) == memory::RefineVerdict::Accept);
+  CHECK(memory::refineVerdict(current, {}) == memory::RefineVerdict::RejectLosesProfile);
+}
+
+// The extractor may flag a note worth following up; missing or non-bool
+// reads as not-pending.
+void testExtractionParsesFollowUp()
+{
+  const QString reply = QStringLiteral(
+      "{\"memories\":[{\"kind\":\"note\",\"text\":\"meeting\",\"followup\":true},"
+      "{\"kind\":\"note\",\"text\":\"plain\"},"      "{\"kind\":\"note\",\"text\":\"weird\",\"followup\":\"yes\"}]}");
+  const QVector<memory::Item> out = memory::parseExtractionReply(reply);
+  CHECK(out.size() == 3);
+  CHECK(out.at(0).followup == true);
+  CHECK(out.at(1).followup == false);
+  CHECK(out.at(2).followup == false);
+}
+
+// The flag survives the round trip; files from before follow-ups existed
+// read as not-pending.
+void testPersistenceRoundTripsFollowUp()
+{
+  QVector<memory::Item> items;
+  items << item("note", QStringLiteral("pending"), 1) << item("note", QStringLiteral("done"), 2);
+  items[0].followup = true;
+  const QVector<memory::Item> loaded = memory::loadFromJson(memory::persistToJson(items));
+  CHECK(loaded.at(0).followup == true);
+  CHECK(loaded.at(1).followup == false);
+}
+
 } // namespace
 
 int tst_memory()
@@ -720,6 +812,13 @@ int tst_memory()
   testExtractionSkipsBrokenEntries();
   testExtractionCapsAtFive();
   testExtractionClampsText();
+  testRefineAcceptsARealCompaction();
+  testRefineRejectsMoreEntries();
+  testRefineRejectsNotShorter();
+  testRefineRejectsLostProfile();
+  testRefineAllowsProfileMerge();
+  testExtractionParsesFollowUp();
+  testPersistenceRoundTripsFollowUp();
 
   return tst::failCount() - before;
 }

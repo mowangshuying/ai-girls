@@ -54,6 +54,29 @@ const char kExtractInstruction[] =
     "\u6700\u591a\u63d0\u53d6 5 \u6761\uff1b\u6ca1\u6709\u503c\u5f97\u8bb0\u7684\u5c31\u8f93\u51fa {\"memories\":[]} "
     "\u3002\u53ea\u8f93\u51fa JSON\uff0c\u4e0d\u8981\u8f93\u51fa\u4efb\u4f55\u5176\u4ed6\u6587\u5b57\u3002";
 
+// The refinement rhythm (2026-12-15): every third background run rewrites the
+// WHOLE ledger instead of extracting from the transcript.
+constexpr int kRefineEvery = 3;
+
+// The task instruction: tail-injected as the last message, fixed bytes, never
+// translated (a job description for the model, not UI copy -- same rule as
+// the persona). The compression guard itself lives in
+// memory::refineVerdict -- the instruction asks politely, the guard enforces.
+const char kRefineInstruction[] =
+    "\u3010\u8bb0\u5fc6\u6574\u7406\u4efb\u52a1\u3011\u4ee5\u4e0a\u662f\u5f53\u524d\u7684\u5168\u90e8"
+    "\u957f\u671f\u8bb0\u5fc6\u8d26\u672c\uff08JSON\uff09\u3002\u8bf7\u5ba1\u6838\u6bcf\u4e00\u6761"
+    "\uff08\u5b83\u4eec\u53ef\u80fd\u6709\u5206\u7c7b\u9519\u8bef\u3001\u91cd\u590d\u3001\u5197\u957f"
+    "\u6216\u8fc7\u5ea6\u63a8\u65ad\uff09\uff0c\u7ea0\u6b63\u3001\u5408\u5e76\u3001\u53bb\u91cd\u3001"
+    "\u7cbe\u7b80\uff0c\u8f93\u51fa\u6574\u7406\u540e\u7684\u5b8c\u6574\u8d26\u672c JSON\uff1a"
+    "{\"memories\":[{\"kind\":\"profile\",\"text\":\"...\"},"
+    "{\"kind\":\"note\",\"text\":\"...\",\"followup\":true}]}"
+    "\u3002kind=profile \u662f\u7528\u6237\u753b\u50cf\uff0ckind=note \u662f\u4e8b\u4ef6\uff1b"
+    "followup:true \u8868\u793a\u503c\u5f97\u8ddf\u8fdb\u7684\u7ea6\u5b9a\u6216\u672a\u5b8c\u6210"
+    "\u4e8b\u9879\u3002\u4fdd\u7559\u4ecd\u7136\u6210\u7acb\u7684\u5185\u5bb9\uff0c\u5220\u6389\u8fc7\u65f6"
+    "\u3001\u9519\u8bef\u4e0e\u5197\u4f59\uff1b\u6574\u7406\u540e\u7684\u603b\u6761\u6570\u4e0d\u5f97"
+    "\u591a\u4e8e\u6574\u7406\u524d\u3002\u53ea\u57fa\u4e8e\u8d26\u672c\u5185\u5bb9\uff0c\u4e0d\u8981"
+    "\u7f16\u9020\u3002\u53ea\u8f93\u51fa JSON\u3002";
+
 } // namespace
 
 PetConversation::PetConversation(QObject *parent) : QObject(parent)
@@ -80,9 +103,13 @@ PetConversation::PetConversation(QObject *parent) : QObject(parent)
   extractClient_ = new ChatClient(this);
   connect(extractClient_, &ChatClient::streamFinished, this, [this](const QString &fullText) {
     extracting_ = false;
-    const QVector<memory::Item> extracted = memory::parseExtractionReply(fullText);
-    if (!extracted.isEmpty()) {
-      mergeExtractedItems(extracted);
+    const QVector<memory::Item> parsed = memory::parseExtractionReply(fullText);
+    if (extractRunIsRefine_) {
+      if (!parsed.isEmpty()) {
+        applyRefinedLedger(parsed);  // guards inside; rejection keeps the ledger
+      }
+    } else if (!parsed.isEmpty()) {
+      mergeExtractedItems(parsed);
     }
   });
   connect(extractClient_, &ChatClient::replyFailed, this, [this](const QString &reason) {
@@ -544,14 +571,20 @@ void PetConversation::maybeExtractMemories()
   if (baseUrl.isEmpty()) {
     return;
   }
-  if (history_.size() < kExtractMinTurns) {
+  // Every kRefineEvery-th background run REWRITES the whole ledger instead
+  // (2026-12-15, the applyCompression rule); the rest distill the transcript.
+  // An empty ledger has nothing to compact -- fall through to extraction.
+  const bool doRefine = extractRunsSinceRefine_ >= kRefineEvery && !memoryItems_.isEmpty();
+  if (!doRefine && history_.size() < kExtractMinTurns) {
     return;  // too little shared life to distill anything from
   }
-  const QByteArray body = buildExtractRequestBody();
+  const QByteArray body = doRefine ? buildRefineRequestBody() : buildExtractRequestBody();
   if (body.isEmpty()) {
     return;
   }
   turnsSinceLastExtract_ = 0;
+  extractRunIsRefine_ = doRefine;
+  extractRunsSinceRefine_ = doRefine ? 0 : extractRunsSinceRefine_ + 1;
   extracting_ = true;
   extractClient_->send(baseUrl, appConfig::modelKey(), body, kExtractTimeoutMs);
 }
@@ -617,6 +650,90 @@ QByteArray PetConversation::buildExtractRequestBody() const
   task.text = QString::fromUtf8(kExtractInstruction);
   msgs.append(task);
   return chathistory::buildChatBody(appConfig::modelName(QStringLiteral("gpt-4o-mini")), msgs);
+}
+
+QByteArray PetConversation::buildRefineRequestBody() const
+{
+  // The whole ledger as one JSON system message plus the rewrite instruction
+  // as the last (tail injection). No raw chat: the job is to audit and
+  // compact what is already remembered, not to read the transcript.
+  QVector<chathistory::Msg> msgs;
+  chathistory::Msg ledger;
+  ledger.role = QStringLiteral("system");
+  ledger.text = QStringLiteral("当前长期记忆账本（JSON）：")
+                + QString::fromUtf8(memory::persistToJson(memoryItems_));
+  msgs.append(ledger);
+  chathistory::Msg task;
+  task.role = QStringLiteral("system");
+  task.text = QString::fromUtf8(kRefineInstruction);
+  msgs.append(task);
+  return chathistory::buildChatBody(appConfig::modelName(QStringLiteral("gpt-4o-mini")), msgs);
+}
+
+void PetConversation::applyRefinedLedger(const QVector<memory::Item> &refined)
+{
+  // The compression guards (memory::refineVerdict): more entries, no fewer
+  // characters, or a lost profile reject the WHOLE rewrite. The ledger stays
+  // exactly as it was -- a failed refinement never consumes what it failed to
+  // improve, and the only trace is this log line.
+  const auto verdict = memory::refineVerdict(memoryItems_, refined);
+  if (verdict != memory::RefineVerdict::Accept) {
+    const char *why = verdict == memory::RefineVerdict::RejectMoreEntries
+                          ? "more entries"
+                          : verdict == memory::RefineVerdict::RejectNotShorter
+                                ? "not shorter"
+                                : "lost the profile";
+    qWarning().noquote() << QStringLiteral("记忆整理被拒绝（%1），账本保持原样").arg(QLatin1String(why));
+    return;
+  }
+  // Surviving entries carry their history by text; brand-new texts stamp fresh.
+  const qint64 now = QDateTime::currentSecsSinceEpoch();
+  QVector<memory::Item> merged;
+  merged.reserve(refined.size());
+  for (const memory::Item &r : refined) {
+    bool carried = false;
+    for (const memory::Item &cur : memoryItems_) {
+      if (cur.kind == r.kind && cur.text == r.text) {
+        memory::Item kept = r;
+        kept.created = cur.created;
+        kept.hits = cur.hits;
+        kept.followup = cur.followup || r.followup;
+        merged.append(kept);
+        carried = true;
+        break;
+      }
+    }
+    if (!carried) {
+      memory::Item fresh = r;
+      fresh.created = now;
+      fresh.hits = 1;
+      merged.append(fresh);
+    }
+  }
+  memoryItems_ = memory::maintain(merged);
+  appConfig::saveMemory(memoryItems_);
+}
+
+QString PetConversation::takeFollowUp()
+{
+  for (memory::Item &it : memoryItems_) {
+    if (it.kind == QLatin1String(memory::kKindNote) && it.followup) {
+      it.followup = false;  // asked after once: the follow-up is done
+      appConfig::saveMemory(memoryItems_);
+      return it.text;
+    }
+  }
+  return QString();
+}
+
+bool PetConversation::hasPendingFollowUp() const
+{
+  for (const memory::Item &it : memoryItems_) {
+    if (it.kind == QLatin1String(memory::kKindNote) && it.followup) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void PetConversation::dispatchToolCalls(const QString &reply, bool *anyCall)

@@ -29,6 +29,8 @@ struct Context
     int affinity = 50;    // 0..100, the long-term score
     qint64 secsSinceLastInteraction = 0;  // the user's last message/gesture
     qint64 secsSinceLastProactive = -1;   // her last spoken-up line; -1 = never
+    bool pendingFollowUp = false;  // the ledger holds a note she has not asked
+                                   // after yet -- an honest reason to want to talk
 };
 
 // Hard caps and floors, all part of the behaviour contract and pinned by tests.
@@ -52,6 +54,9 @@ inline int clampScore(int v, int lo, int hi)
 //   daypart  (0..30) -- evening and morning are her chatty hours, deep night is not;
 //   longing  (0..35) -- how long since the user was last around (the biggest
 //                       weight: missing them is the honest reason to speak);
+//                       a pending follow-up adds +15 inside the same cap --
+//                       having promised to care about a thing and not asked
+//                       after it yet is the same honest reason;
 //   bond     (0..10) -- a long relationship earns a little more courage.
 // Two hard gates sit on top, because a 25-minute evaluation period must never
 // turn into a back-to-back monologue:
@@ -90,6 +95,11 @@ inline int confidence(const Context &c)
         const qint64 span = kFullLongingSecs - kQuietAfterInteractionSecs;
         longing = clampScore(int((c.secsSinceLastInteraction - kQuietAfterInteractionSecs) * 35 / span),
                              0, 35);
+    }
+    // A pending follow-up is an honest reason to want to speak: +15 inside the
+    // same cap. Deep night still caps the WHOLE score afterwards.
+    if (c.pendingFollowUp) {
+        longing = clampScore(longing + 15, 0, 35);
     }
 
     const int bond = clampScore(c.affinity, 0, 100) / 10;

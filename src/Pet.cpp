@@ -224,6 +224,15 @@ QString pickProactiveLine(const char *const (&lines)[N])
     return index < 0 ? QString() : QString::fromUtf8(lines[index]);
 }
 
+// 跟进语料模板(2026-12-15):拼接待跟进条目文本——她问的是那件具体的事。
+// %1 = 条目文本。固定中文(角色语言,不进 tr)。
+constexpr int kFollowUpTemplateCount = 3;
+const char *const kFollowUpTemplates[kFollowUpTemplateCount] = {
+    "\u5bf9\u4e86\uff0c%1\u2014\u2014\u540e\u6765\u600e\u4e48\u6837\u4e86\uff1f",
+    "\u6211\u4e00\u76f4\u8bb0\u7740\u4f60\u8bf4\u7684%1\uff0c\u8fdb\u5c55\u987a\u5229\u5417\uff1f",
+    "\u60f3\u8d77\u4f60\u63d0\u8fc7%1\uff0c\u73b0\u5728\u600e\u4e48\u6837\u5566\uff1f",
+};
+
 constexpr qint64 kAttentionDecayMs = 8000;
 
 // §4.2's upper tiers, wired by §10.7: the impatient tap and the tsundere sulk. Both
@@ -857,11 +866,22 @@ void Pet::maybeProactive()
         ? qint64(30) * 24 * 60 * 60
         : now - lastUserInteractionSecs_;
     context.secsSinceLastProactive = lastProactiveSecs_ < 0 ? -1 : now - lastProactiveSecs_;
+    // 跟进因子(2026-12-15):账本里有没问过的事 = 想开口的诚实理由之一,
+    // 置信度门里的"想念"因子会为它加分(仍受深夜硬顶约束)。
+    context.pendingFollowUp = conversation_->hasPendingFollowUp();
 
     if (proactive::confidence(context) < proactive::kConfidenceThreshold) {
         return;
     }
-    const QString line = proactiveLineFor(proactive::categoryFor(context));
+    // 跟进优先(2026-12-15):有没问过的事,闲聊语料让位——她记得你的约定,
+    // 用模板把那件具体的事自然地问出口。takeFollowUp 即消费(标记完成并落盘)。
+    QString line;
+    const QString followUp = conversation_->takeFollowUp();
+    if (!followUp.isEmpty()) {
+        line = followUpLineFor(followUp);
+    } else {
+        line = proactiveLineFor(proactive::categoryFor(context));
+    }
     if (line.isEmpty()) {
         return;
     }
@@ -887,6 +907,13 @@ QString Pet::proactiveLineFor(proactive::Category category) const
             return pickProactiveLine(kReunionLines);
     }
     return QString();
+}
+
+QString Pet::followUpLineFor(const QString& what) const
+{
+    const int index =
+        proactive::pickIndex(kFollowUpTemplateCount, QDateTime::currentMSecsSinceEpoch());
+    return index < 0 ? QString() : QString::fromUtf8(kFollowUpTemplates[index]).arg(what);
 }
 
 void Pet::restartIdleCountdown()
