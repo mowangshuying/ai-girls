@@ -2361,6 +2361,16 @@ void Pet::armDayTimer()
 
 void Pet::scheduleIdleBeat()
 {
+    // D-4 (2026-12-16): a hidden window keeps its schedule running -- draws,
+    // webp decodes and the "自主行为" line all happen for a window nobody can
+    // see. Hidden is quiet like paused (same re-arm: the countdown keeps
+    // running, the beat itself is dropped), and deliberately unlike a parked
+    // sprite off-screen -- that is a resting spot that stays alive. The gate is
+    // visibility, not position: an off-screen pet still breathes.
+    if (!isVisible()) {
+        restartIdleCountdown();
+        return;
+    }
     // Shared busy truth plus this beat's extras: a gait still decoding keeps
     // overrideFile_ empty, and an idle bit landing in that window would steal the
     // stage, so the trip never arms (Pet.h, isBehaviourBusy()). wantedMode_ covers
