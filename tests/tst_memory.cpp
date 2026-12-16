@@ -563,6 +563,23 @@ void testRankRespectsTopK()
   CHECK(memory::rankNotes(notes, 100, memory::kNoteMaxAgeDays, 0).isEmpty());
 }
 
+// The character budget keeps the highest-scored prefix: a tight ceiling drops
+// the LOW-scored note even when it is the newer one, and a spent budget (0)
+// keeps nothing.
+void testRankCapKeepsHighestScore()
+{
+  QVector<memory::Item> notes;
+  notes << item("note", QStringLiteral("old but emphasized"), 1);
+  notes[0].hits = 5;
+  notes << item("note", QStringLiteral("a very long fresh aside line"), 2);
+  const int emphasizedChars = QStringLiteral("old but emphasized").size();
+  const QVector<memory::Item> chosen =
+      memory::rankNotes(notes, 2, memory::kNoteMaxAgeDays, 20, emphasizedChars);
+  CHECK(chosen.size() == 1);
+  CHECK(chosen.at(0).text == QStringLiteral("old but emphasized"));
+  CHECK(memory::rankNotes(notes, 2, memory::kNoteMaxAgeDays, 20, 0).isEmpty());
+}
+
 // The injection uses the ranking: an emphasized old note rides while a fresh
 // low-value one stays home, and the profile block is untouched by any of it.
 void testInjectionUsesRanking()
@@ -578,6 +595,33 @@ void testInjectionUsesRanking()
   CHECK(text.contains(QStringLiteral("likes cats")));      // profile rides regardless
   CHECK(text.contains(QStringLiteral("- another fresh aside")));  // fresh enough to rank in
   CHECK(!text.contains(QStringLiteral("- fresh aside")));  // lowest score: ranked out
+}
+
+// The injection's character ceiling: the profile block travels whole and the
+// notes get only what kInjectionMaxChars has left -- nothing, when the
+// profile spent it all.
+void testInjectionBudgetSkipsNotesWhenProfilesFillIt()
+{
+  QVector<memory::Item> items;
+  QString longProfile(memory::kInjectionMaxChars, QChar(QLatin1Char('p')));
+  items << item("profile", longProfile, 1) << item("note", QStringLiteral("e"), 2);
+  const QString text = memory::injectionText(items, memory::kMaxInjectedNotes, 1000);
+  CHECK(text.contains(longProfile));
+  CHECK(!text.contains(QStringLiteral("- e")));
+}
+
+// A tight ceiling drops the LOW-scored notes: the emphasized one rides, the
+// long fresh aside stays home even though both fit a bigger ceiling.
+void testInjectionBudgetDropsLowScoreNote()
+{
+  QVector<memory::Item> items;
+  items << item("note", QStringLiteral("old but emphasized"), 1);
+  items[0].hits = 5;
+  QString longAside(1990, QChar(QLatin1Char('x')));
+  items << item("note", longAside, 2);
+  const QString text = memory::injectionText(items, memory::kMaxInjectedNotes, 2);
+  CHECK(text.contains(QStringLiteral("old but emphasized")));
+  CHECK(!text.contains(longAside));
 }
 
 // ---- LLM auto-extraction: parseExtractionReply ----------------------------------
@@ -732,6 +776,16 @@ void testRefineAllowsProfileMerge()
   CHECK(memory::refineVerdict(current, {}) == memory::RefineVerdict::RejectLosesProfile);
 }
 
+// An ALL-notes ledger has no profile for the guard above to protect: the
+// empty rewrite is rejected on its own, or a lazy {"memories":[]} would
+// legally wipe every note.
+void testRefineRejectsEmptyWipeOfAllNotes()
+{
+  QVector<memory::Item> current;
+  current << item("note", QStringLiteral("first"), 1) << item("note", QStringLiteral("second"), 2);
+  CHECK(memory::refineVerdict(current, {}) == memory::RefineVerdict::RejectEmpty);
+}
+
 // The extractor may flag a note worth following up; missing or non-bool
 // reads as not-pending.
 void testExtractionParsesFollowUp()
@@ -805,7 +859,10 @@ int tst_memory()
   testRankResurrectsEmphasizedOldNotes();
   testRankDecayZeroForAncient();
   testRankRespectsTopK();
+  testRankCapKeepsHighestScore();
   testInjectionUsesRanking();
+  testInjectionBudgetSkipsNotesWhenProfilesFillIt();
+  testInjectionBudgetDropsLowScoreNote();
   testExtractionHappyPath();
   testExtractionToleratesFenceAndProse();
   testExtractionFailsClosed();
@@ -817,6 +874,7 @@ int tst_memory()
   testRefineRejectsNotShorter();
   testRefineRejectsLostProfile();
   testRefineAllowsProfileMerge();
+  testRefineRejectsEmptyWipeOfAllNotes();
   testExtractionParsesFollowUp();
   testPersistenceRoundTripsFollowUp();
 

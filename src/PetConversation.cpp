@@ -454,6 +454,13 @@ QString PetConversation::personaText() const
       "\u683c\u5f0f\uff1a{{profile:\u5185\u5bb9}}\u3002"
       "\u4e0e remember \u7684\u533a\u522b\uff1aprofile \u8bb0\u957f\u671f\u4e0d\u53d8\u7684\u7528\u6237\u753b\u50cf\uff0c"
       "remember \u8bb0\u53d1\u751f\u8fc7\u7684\u4e8b\u3002");
+  // The mention-vs-use warning (review fix 2026-12-16): the parser takes every
+  // well-formed block in the reply as a REAL call, so a model that demonstrates
+  // the syntax in prose would trigger the action it was only describing.
+  text += QStringLiteral(
+      "\n\u91cd\u8981\uff1a\u5199\u5728\u56de\u590d\u91cc\u7684\u6bcf\u4e00\u4e2a\u683c\u5f0f\u6b63\u786e\u7684\u8c03\u7528"
+      "\u90fd\u4f1a\u88ab\u771f\u7684\u6267\u884c\u3002\u89e3\u91ca\u6216\u4e3e\u4f8b\u65f6\uff0c"
+      "\u4e0d\u8981\u5199\u51fa\u5b8c\u6574\u7684\u8c03\u7528\u683c\u5f0f\uff0c\u7528\u6587\u5b57\u63cf\u8ff0\u5373\u53ef\u3002");
   return text;
 }
 
@@ -682,7 +689,9 @@ void PetConversation::applyRefinedLedger(const QVector<memory::Item> &refined)
                           ? "more entries"
                           : verdict == memory::RefineVerdict::RejectNotShorter
                                 ? "not shorter"
-                                : "lost the profile";
+                                : verdict == memory::RefineVerdict::RejectEmpty
+                                      ? "empty rewrite"
+                                      : "lost the profile";
     qWarning().noquote() << QStringLiteral("记忆整理被拒绝（%1），账本保持原样").arg(QLatin1String(why));
     return;
   }

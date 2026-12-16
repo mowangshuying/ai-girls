@@ -48,6 +48,7 @@
 #include <QVector>
 
 #include <algorithm>
+#include <limits>
 
 namespace memory {
 
@@ -82,6 +83,13 @@ constexpr int kNoteMaxAgeDays = 30;
 // hold 100; injecting all of them every turn would burn the context budget on
 // stale events, so only the most recent window travels.
 constexpr int kMaxInjectedNotes = 20;
+
+// The notes half of the injection also respects a CHARACTER ceiling: count
+// ceilings alone do not bound tokens, and the injection rides EVERY request
+// as overhead. The profile block always travels whole (who the user is is
+// not negotiable), so the notes get whatever this ceiling has left after it;
+// when the profiles spend it all, no notes ride that turn.
+constexpr int kInjectionMaxChars = 2000;
 
 struct Item
 {
@@ -359,9 +367,12 @@ inline QVector<Item> expireOldNotes(const QVector<Item> &items, qint64 nowSecs, 
 // `maxAgeDays`, the top `topK` survive, and the survivors come back in ledger
 // order (oldest first) so the injected text reads as a history. Equal scores
 // break toward the newer entry. Notes of unknown age (created == 0) decay as
-// if fresh -- unknown is not a reason to forget.
+// if fresh -- unknown is not a reason to forget. `maxNoteChars` bounds the
+// survivors' total text: when the budget runs out it is the LOWEST-scored
+// notes that stay behind, never the best ones. The default is unlimited.
 inline QVector<Item> rankNotes(const QVector<Item> &items, qint64 nowSecs, int maxAgeDays,
-                               int topK)
+                               int topK,
+                               int maxNoteChars = (std::numeric_limits<int>::max)())
 {
     if (topK <= 0) {
         return {};  // asking for nothing gets nothing -- the safe default
@@ -391,6 +402,18 @@ inline QVector<Item> rankNotes(const QVector<Item> &items, qint64 nowSecs, int m
     if (topK > 0 && scored.size() > topK) {
         scored.resize(topK);
     }
+    // The character budget: keep the highest-scored prefix that fits, so a
+    // tight ceiling leaves behind the lowest-scored notes. The default is
+    // "unlimited" and skips the accounting.
+    if (maxNoteChars != (std::numeric_limits<int>::max)()) {
+        int used = 0;
+        int keep = 0;
+        while (keep < scored.size() && used + scored.at(keep).item.text.size() <= maxNoteChars) {
+            used += scored.at(keep).item.text.size();
+            ++keep;
+        }
+        scored.resize(keep);
+    }
     QVector<Item> out;
     out.reserve(scored.size());
     for (const Scored &s2 : scored) {
@@ -417,7 +440,9 @@ inline QVector<Item> rankNotes(const QVector<Item> &items, qint64 nowSecs, int m
 // The recall (rule version, no embedding endpoint): every note is scored by
 // its consolidation hits times a linear time decay across kNoteMaxAgeDays --
 // what kept being said stays recallable longer, fresh events beat stale ones
-// -- and the top `maxNoteLines` notes are chosen. Profiles are never ranked:
+// -- and the top `maxNoteLines` notes are chosen. The chosen notes also
+// respect kInjectionMaxChars: the profile block travels whole and the notes
+// ride only within what the ceiling has left. Profiles are never ranked:
 // who the user is belongs in every request.
 inline QString injectionText(const QVector<Item> &items, int maxNoteLines, qint64 nowSecs)
 {
@@ -434,14 +459,6 @@ inline QString injectionText(const QVector<Item> &items, int maxNoteLines, qint6
         return QString();
     }
 
-    QVector<Item> chosenNotes;
-    if (!notes.isEmpty()) {
-        chosenNotes = rankNotes(notes, nowSecs, kNoteMaxAgeDays, maxNoteLines);
-    }
-    if (profiles.isEmpty() && chosenNotes.isEmpty()) {
-        return QString();
-    }
-
     QString text;
     // \u3010\u5173\u4e8e\u7528\u6237\u7684\u6863\u6848\u3011 = 【关于用户的档案】
     if (!profiles.isEmpty()) {
@@ -450,12 +467,23 @@ inline QString injectionText(const QVector<Item> &items, int maxNoteLines, qint6
             text += QStringLiteral("- ") + it.text + QLatin1Char('\n');
         }
     }
-    // \u3010\u4f60\u4eec\u4e4b\u95f4\u7684\u8bb0\u5f55\u3011 = 【你们之间的记录】
+    // The notes' budget is what kInjectionMaxChars has left after the profile
+    // block; the ranking drops the lowest-scored notes first when it is tight,
+    // and a budget the profiles already spent means a notes-free injection.
+    const int noteBudget = kInjectionMaxChars - text.size();
+    QVector<Item> chosenNotes;
+    if (!notes.isEmpty() && noteBudget > 0) {
+        chosenNotes = rankNotes(notes, nowSecs, kNoteMaxAgeDays, maxNoteLines, noteBudget);
+    }
     if (!chosenNotes.isEmpty()) {
+        // \u3010\u4f60\u4eec\u4e4b\u95f4\u7684\u8bb0\u5f55\u3011 = 【你们之间的记录】
         text += QStringLiteral("\u3010\u4f60\u4eec\u4e4b\u95f4\u7684\u8bb0\u5f55\u3011\n");
         for (const Item &it : chosenNotes) {
             text += QStringLiteral("- ") + it.text + QLatin1Char('\n');
         }
+    }
+    if (text.isEmpty()) {
+        return QString();
     }
     text.chop(1); // no trailing newline on the last line
     return text;
@@ -528,12 +556,14 @@ inline QVector<Item> parseExtractionReply(const QString &reply)
 
 // The compression guard of a refinement run (user request 2026-12-15, the
 // applyCompression rule): a rewritten ledger is accepted ONLY when it is a
-// real compaction -- no MORE entries, STRICTLY fewer text characters, and the
+// real compaction -- no MORE entries, STRICTLY fewer text characters, the
 // profile never emptied (merging two similar profile entries is fine; losing
-// who the user is is not). Anything else rejects the WHOLE rewrite and the
-// caller leaves the ledger untouched -- a failed refinement never consumes
-// what it failed to improve.
-enum class RefineVerdict { Accept, RejectMoreEntries, RejectNotShorter, RejectLosesProfile };
+// who the user is is not), and never a total wipe: an ALL-notes ledger has no
+// profile for that guard to protect, so the empty rewrite is rejected on its
+// own. Anything else rejects the WHOLE rewrite and the caller leaves the
+// ledger untouched -- a failed refinement never consumes what it failed to
+// improve.
+enum class RefineVerdict { Accept, RejectMoreEntries, RejectNotShorter, RejectLosesProfile, RejectEmpty };
 
 inline RefineVerdict refineVerdict(const QVector<Item> &current, const QVector<Item> &refined)
 {
@@ -561,6 +591,11 @@ inline RefineVerdict refineVerdict(const QVector<Item> &current, const QVector<I
     }
     if (currentProfiles > 0 && refinedProfiles == 0) {
         return RefineVerdict::RejectLosesProfile;
+    }
+    // Checked last so a wipe that also loses the profile reports the more
+    // specific verdict; the all-notes ledger falls through to here.
+    if (!current.isEmpty() && refined.isEmpty()) {
+        return RefineVerdict::RejectEmpty;
     }
     return RefineVerdict::Accept;
 }
