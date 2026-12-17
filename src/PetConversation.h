@@ -44,6 +44,11 @@ public:
   // catch up; it is the same vector the request body is built from.
   const QVector<chathistory::Msg> &history() const { return history_; }
   bool isBusy() const { return busy_; }
+  // D-23 (2026-12-17): the pet's own status line, for callers outside this class
+  // (the voice pipeline lives on Pet). Both surfaces consume statusNotice -- the
+  // bubble with its dwell extension, the 会话 page with its own label -- so a TTS
+  // failure behind a hidden bubble is no longer silent. An empty text clears.
+  void postStatus(const QString &text) { emit statusNotice(text); }
 
   // The display tool's catalogue (docs/ai-girls-design.md §13.2-D, user decision
   // 2026-12-10): the CJK action names the model may call with

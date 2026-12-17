@@ -364,6 +364,12 @@ void ChatPage::setBusy(bool busy)
 
 void ChatPage::showStatus(const QString &text)
 {
+  // D-24: an empty status is a clear ("朗读中…" goes away when the queue runs dry);
+  // an empty label would otherwise sit there as a blank row.
+  if (text.isEmpty()) {
+    hideStatus();
+    return;
+  }
   status_->setText(text);
   status_->show();
 }

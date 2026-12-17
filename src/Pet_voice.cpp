@@ -59,10 +59,7 @@ void Pet::onBubbleMic()
     // and player_->play() would broadcast her voice into the microphone. The lines
     // waiting to be spoken are dropped with it: pressing the mic is an explicit
     // "be quiet and listen".
-    player_->stop();
-    voiceClient_->abort();
-    awaitingTts_ = false;
-    speakQueue_.clear();
+    bargeInVoice();
     if (!recorder_->start()) {
         chatBubble_->showStatus(tr("没有可用的麦克风"));
         return;
@@ -119,10 +116,7 @@ void Pet::sendRecorded(const QByteArray& wav)
     // this the ASR would hit a busy voice channel and the recording would be
     // lost with no feedback. abort() emits nothing, so the flags are cleared
     // here rather than by a terminal signal.
-    player_->stop();
-    voiceClient_->abort();
-    awaitingTts_ = false;
-    speakQueue_.clear();
+    bargeInVoice();
     awaitingAsr_ = true;
     chatBubble_->showStatus(tr("识别中…"));
     voiceClient_->asr(appConfig::modelUrl(QString()), appConfig::modelKey(),
@@ -267,6 +261,9 @@ void Pet::speakReply(const QString& text)
     qInfo().noquote() << QStringLiteral("朗读：开始合成（%1 字，端点 %2）")
                               .arg(spokenFull.size()).arg(native);
     awaitingTts_ = true;
+    // D-24: she is about to speak -- say so, on both surfaces. Cleared when the
+    // player runs dry (Pet::setupVoice) or on any barge-in.
+    conversation_->postStatus(tr("朗读中…"));
     // Long replies are read in sentence-boundary chunks (splitForSpeaking), the
     // first synthesised now and the rest queued by pumpSpeakQueue().
     const QStringList spokenParts = splitForSpeaking(spokenFull, appConfig::voiceContextLen(600));

@@ -126,22 +126,22 @@
 <context>
     <name>Pet</name>
     <message>
-        <location filename="../src/Pet.cpp" line="644"/>
+        <location filename="../src/Pet.cpp" line="652"/>
         <source>她还在回话，这句没送到：</source>
         <translation>She is still replying; this was not delivered: </translation>
     </message>
     <message>
-        <location filename="../src/Pet.cpp" line="661"/>
+        <location filename="../src/Pet.cpp" line="666"/>
         <source>识别失败：%1</source>
         <translation>Recognition failed: %1</translation>
     </message>
     <message>
-        <location filename="../src/Pet.cpp" line="672"/>
+        <location filename="../src/Pet.cpp" line="678"/>
         <source>播放失败：没有可用的扬声器</source>
         <translation>Playback failed: no usable speaker.</translation>
     </message>
     <message>
-        <location filename="../src/Pet.cpp" line="684"/>
+        <location filename="../src/Pet.cpp" line="688"/>
         <source>语音合成失败：%1</source>
         <translation>Speech synthesis failed: %1</translation>
     </message>
@@ -171,24 +171,29 @@
         <translation>Speech endpoint unavailable: the model address must be a DashScope compatible URL (.../compatible-mode/v1).</translation>
     </message>
     <message>
-        <location filename="../src/Pet_voice.cpp" line="67"/>
+        <location filename="../src/Pet_voice.cpp" line="64"/>
         <source>没有可用的麦克风</source>
         <translation>No usable microphone.</translation>
     </message>
     <message>
-        <location filename="../src/Pet_voice.cpp" line="72"/>
+        <location filename="../src/Pet_voice.cpp" line="69"/>
         <source>正在听…</source>
         <translation>Listening…</translation>
     </message>
     <message>
-        <location filename="../src/Pet_voice.cpp" line="86"/>
+        <location filename="../src/Pet_voice.cpp" line="83"/>
         <source>朗读已开，但模型地址不是 DashScope 兼容地址（需 …/compatible-mode/v1），她不会读出声。</source>
         <translation>Read-aloud is on, but the model address is not a DashScope-compatible URL (it must end in .../compatible-mode/v1); she will not speak.</translation>
     </message>
     <message>
-        <location filename="../src/Pet_voice.cpp" line="127"/>
+        <location filename="../src/Pet_voice.cpp" line="121"/>
         <source>识别中…</source>
         <translation>Recognising…</translation>
+    </message>
+    <message>
+        <location filename="../src/Pet_voice.cpp" line="266"/>
+        <source>朗读中…</source>
+        <translation>Reading aloud...</translation>
     </message>
     <message>
         <location filename="../src/Pet_menu.cpp" line="316"/>
@@ -237,51 +242,51 @@
         <translation>Working…</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="260"/>
+        <location filename="../src/PetChatBubble.cpp" line="265"/>
         <source>输入想说的话…</source>
         <translation>Type what you want to say…</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="261"/>
+        <location filename="../src/PetChatBubble.cpp" line="266"/>
         <source>在会话页继续</source>
         <translation>Continue on the Chat page</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="262"/>
+        <location filename="../src/PetChatBubble.cpp" line="267"/>
         <source>关闭</source>
         <translation>Close</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="292"/>
-        <location filename="../src/PetChatBubble.cpp" line="293"/>
+        <location filename="../src/PetChatBubble.cpp" line="297"/>
+        <location filename="../src/PetChatBubble.cpp" line="298"/>
         <source>停止</source>
         <translation>Stop</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="292"/>
-        <location filename="../src/PetChatBubble.cpp" line="293"/>
+        <location filename="../src/PetChatBubble.cpp" line="297"/>
+        <location filename="../src/PetChatBubble.cpp" line="298"/>
         <source>发送</source>
         <translation>Send</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="300"/>
-        <location filename="../src/PetChatBubble.cpp" line="301"/>
+        <location filename="../src/PetChatBubble.cpp" line="305"/>
+        <location filename="../src/PetChatBubble.cpp" line="306"/>
         <source>停止录音</source>
         <translation>Stop recording</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="300"/>
-        <location filename="../src/PetChatBubble.cpp" line="301"/>
+        <location filename="../src/PetChatBubble.cpp" line="305"/>
+        <location filename="../src/PetChatBubble.cpp" line="306"/>
         <source>语音输入</source>
         <translation>Voice input</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="306"/>
+        <location filename="../src/PetChatBubble.cpp" line="311"/>
         <source>朗读开着，点按关闭</source>
         <translation>Speak-back is on; click to turn it off</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="306"/>
+        <location filename="../src/PetChatBubble.cpp" line="311"/>
         <source>朗读关着，点按开启</source>
         <translation>Speak-back is off; click to turn it on</translation>
     </message>

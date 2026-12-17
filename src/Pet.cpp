@@ -609,11 +609,19 @@ conversation_->appendSystemNote(
         // spoken one, so her voice yields here too -- without this the new reply
         // waited behind lines read for the PREVIOUS topic. The voice path already
         // clears in sendRecorded/asrFinished; clearing again is idempotent.
-        player_->stop();
-        voiceClient_->abort();
-        awaitingTts_ = false;
-        speakQueue_.clear();
+        bargeInVoice();
     });
+}
+
+void Pet::bargeInVoice()
+{
+    // stop() emits nothing, so the "朗读中…" line cannot ride on finished() -- the
+    // clear is explicit here, once, for every path that silences her.
+    player_->stop();
+    voiceClient_->abort();
+    awaitingTts_ = false;
+    speakQueue_.clear();
+    conversation_->postStatus(QString());
 }
 
 // One recorder, one player, one endpoint client, plus the settled-reply-to-speech wiring.
@@ -648,10 +656,7 @@ void Pet::setupVoice()
         // The user opened a new topic: her voice yields, exactly like the
         // microphone barge-in above. Without this she keeps reading lines from
         // the PREVIOUS conversation long after the new message went out.
-        player_->stop();
-        voiceClient_->abort();
-        awaitingTts_ = false;
-        speakQueue_.clear();
+        bargeInVoice();
         // The mic lives on the bubble, so a rejection of a spoken line returns there.
         conversation_->send(text, PetConversation::Surface::Bubble);
     });
@@ -668,9 +673,9 @@ void Pet::setupVoice()
             // would synthesise the remaining segments one by one into a device
             // that cannot play any of them -- money spent on audio nobody hears.
             speakQueue_.clear();
-            if (chatBubble_) {
-                chatBubble_->showStatus(tr("播放失败：没有可用的扬声器"));
-            }
+            // D-23: through the conversation's status channel, so the 会话 page sees
+            // it too when the bubble is hidden (the old showStatus was silent there).
+            conversation_->postStatus(tr("播放失败：没有可用的扬声器"));
             return;
         }
         // D-5 (2026-12-16): the next segment is synthesised when the queue runs
@@ -680,15 +685,20 @@ void Pet::setupVoice()
     });
     connect(voiceClient_, &VoiceClient::ttsFailed, this, [this](const QString& reason) {
         awaitingTts_ = false;
-        if (chatBubble_) {
-            chatBubble_->showStatus(tr("语音合成失败：%1").arg(reason));
-        }
+        conversation_->postStatus(tr("语音合成失败：%1").arg(reason));  // D-23
         pumpSpeakQueue();
     });
     connect(conversation_, &PetConversation::replyTextSettled, this, &Pet::speakReply);
     // D-5 (2026-12-16): pump on playback end. stop() emits nothing (barge-in has
     // already cleared the queue), so this can never resurrect a dropped line.
-    connect(player_, &AudioPlayer::finished, this, &Pet::pumpSpeakQueue);
+    connect(player_, &AudioPlayer::finished, this, [this] {
+        pumpSpeakQueue();
+        // D-24: "朗读中…" leaves when the queue really ran dry -- pump FIRST, so a
+        // next segment re-raises the line instead of being wiped right after.
+        if (!awaitingTts_ && speakQueue_.isEmpty()) {
+            conversation_->postStatus(QString());
+        }
+    });
 }
 
 namespace {

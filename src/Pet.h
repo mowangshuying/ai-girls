@@ -253,6 +253,9 @@ public:
     // blocks are stripped first: she reads what the user reads.
     void speakReply(const QString& text);
     void pumpSpeakQueue();
+    // The one barge-in (D-24): stop playback, abandon the synthesis in flight, drop
+    // the waiting lines, and take the "朗读中…" line down with them.
+    void bargeInVoice();
     // The voice features need the DashScope-native generation path, which is
     // derived from the configured compatible-mode URL; empty when the URL does
     // not carry that marker.
