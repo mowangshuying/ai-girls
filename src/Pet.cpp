@@ -1494,8 +1494,10 @@ void Pet::beginOverride(const SpriteSheet& sheet, bool loopUntilStopped)
     overrideClock_.restart();
     // Deliberately NOT touching pendingGestureArmed_/pendingGestureFile_ here. A new
     // override taking the stage does not consume a parked reaction: §4.5 defers it, and the
-    // only places that clear the slot are endOverride() (it gets served) and the park path's
-    // own expiry. Clearing it on every grab would silently drop a tap the user already gave.
+    // ONLY place that clears the slot is endOverride() (it gets served). There is
+    // deliberately no expiry on this slot, unlike the idle-beat slot's TTL of two beats:
+    // a parked reaction is the USER's and must be played back, however long it waits.
+    // Clearing it on every grab would silently drop a tap the user already gave.
     // The window title stays on the base action: an idle bit borrowing the stage
     // is not something the user asked for and should not rename the pet.
     applySheet(sheet);
