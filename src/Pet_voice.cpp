@@ -123,8 +123,11 @@ void Pet::sendRecorded(const QByteArray& wav)
 
 namespace {
 
-// Waiting lines cap for the synthesis queue (see Pet::speakQueue_).
-constexpr int kSpeakQueueMax = 4;
+// Waiting lines cap for the synthesis queue (see Pet::speakQueue_). This is
+// the courtesy budget between DIFFERENT replies; the sentences of one reply are
+// never capped by it. The drop-oldest bottom exists for pathological tool
+// chains only -- sized so that a normal chain never reaches it (D-5, 2026-12-16).
+constexpr int kSpeakQueueMax = 10;
 
 // Markdown -> plain speech. The bubble renders Markdown, so that is what the
 // user reads; the markup itself must not reach the synthesizer.

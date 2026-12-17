@@ -597,6 +597,14 @@ conversation_->appendSystemNote(
     // message resets the longing factor of the confidence gate.
     connect(conversation_, &PetConversation::userTurn, this, [this] {
         lastUserInteractionSecs_ = QDateTime::currentSecsSinceEpoch();
+        // D-5 (2026-12-16): a typed message opens a new topic exactly like a
+        // spoken one, so her voice yields here too -- without this the new reply
+        // waited behind lines read for the PREVIOUS topic. The voice path already
+        // clears in sendRecorded/asrFinished; clearing again is idempotent.
+        player_->stop();
+        voiceClient_->abort();
+        awaitingTts_ = false;
+        speakQueue_.clear();
     });
 }
 
@@ -646,10 +654,20 @@ void Pet::setupVoice()
     });
     connect(voiceClient_, &VoiceClient::ttsFinished, this, [this](const QByteArray& pcm) {
         awaitingTts_ = false;
-        if (!player_->play(pcm) && chatBubble_) {
-            chatBubble_->showStatus(tr("播放失败：没有可用的扬声器"));
+        if (!player_->play(pcm)) {
+            // D-8 (2026-12-16): a failed playback is fail-closed. Pumping here
+            // would synthesise the remaining segments one by one into a device
+            // that cannot play any of them -- money spent on audio nobody hears.
+            speakQueue_.clear();
+            if (chatBubble_) {
+                chatBubble_->showStatus(tr("播放失败：没有可用的扬声器"));
+            }
+            return;
         }
-        pumpSpeakQueue();
+        // D-5 (2026-12-16): the next segment is synthesised when the queue runs
+        // dry (AudioPlayer::finished below), not when the PREVIOUS synthesis
+        // returned -- synthesising ahead of playback filled the clip queue and
+        // the "drop oldest" caps threw paid-for audio away.
     });
     connect(voiceClient_, &VoiceClient::ttsFailed, this, [this](const QString& reason) {
         awaitingTts_ = false;
@@ -659,6 +677,9 @@ void Pet::setupVoice()
         pumpSpeakQueue();
     });
     connect(conversation_, &PetConversation::replyTextSettled, this, &Pet::speakReply);
+    // D-5 (2026-12-16): pump on playback end. stop() emits nothing (barge-in has
+    // already cleared the queue), so this can never resurrect a dropped line.
+    connect(player_, &AudioPlayer::finished, this, &Pet::pumpSpeakQueue);
 }
 
 namespace {

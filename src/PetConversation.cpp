@@ -197,9 +197,10 @@ PetConversation::PetConversation(QObject *parent) : QObject(parent)
     // pet managed to say before the failure (user decision): a half-spoken
     // sentence is remembered rather than erased.
     commitAssistant(client_->partialText());
-    if (!client_->partialText().isEmpty()) {
-      emit replyTextSettled(client_->partialText());
-    }
+    // D-6 (2026-12-16): the failed half-sentence stays in the history and the
+    // bubble (the delta stream already showed it) but is NOT spoken -- reading
+    // a thought that was never finished aloud is not what settled means here.
+    emit replySettled();
     // Deliberately no dispatchToolCalls() here: a round that fell over executes
     // no tool. The half-written block stays in the history as what it is -- words
     // she never got to act on -- and the loop ends instead of continuing on a
@@ -324,9 +325,8 @@ void PetConversation::abort()
   client_->abort();
   if (midStream) {
     commitAssistant(spoken);
-    if (!spoken.isEmpty()) {
-      emit replyTextSettled(spoken);
-    }
+    // D-6 (2026-12-16): stopping means be quiet -- the half-sentence stays in
+    // the history and the bubble, never in the speaker.
     // No tool dispatch on a stopped round either: the user asked for this turn to
     // end, so a half-written {{walk:…}} must not still move the window.
     setBusy(false);

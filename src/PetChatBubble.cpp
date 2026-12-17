@@ -332,6 +332,13 @@ void PetChatBubble::openComposer()
 {
   applyWindowFlags(pet_->isTopmost());
   showComposeMode();
+  // D-7 (2026-12-16): bring back the draft an earlier cross-surface turn stashed.
+  if (!draftStash_.isEmpty()) {
+    if (input_->text().isEmpty()) {
+      input_->setText(draftStash_);
+    }
+    draftStash_.clear();
+  }
   if (!clock_.isValid()) {
     clock_.start();
   }
@@ -386,6 +393,13 @@ void PetChatBubble::showComposeMode()
 
 void PetChatBubble::showExchangeMode()
 {
+  // D-7 (2026-12-16): a user turn from ANOTHER surface (the 会话 page) flips this
+  // composer into reply mode -- stash whatever was being typed so the draft is
+  // not stranded in a hidden input with no way back.
+  if (mode_ == Mode::Composing && !input_->text().isEmpty()) {
+    draftStash_ = input_->text();
+    input_->clear();
+  }
   mode_ = Mode::Showing;
   setShapesVisible();
   applyTextWidths();
@@ -481,6 +495,7 @@ void PetChatBubble::sendDraft()
     return;
   }
   input_->clear();
+  draftStash_.clear();  // sent: any stash is consumed too (D-7)
   conversation_->send(text);
 }
 

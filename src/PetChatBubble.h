@@ -175,6 +175,9 @@ private:
   MessageBubble *replyBubble_ = nullptr;
   MessageBubble *statusBubble_ = nullptr;
   QLineEdit *input_ = nullptr;
+  // D-7 (2026-12-16): the draft a cross-surface userTurn stashed away when it
+  // flipped this composer into reply mode; returned by the next openComposer().
+  QString draftStash_;
   QPushButton *mic_ = nullptr;
   QPushButton *speaker_ = nullptr;
   QPushButton *expand_ = nullptr;
