@@ -200,7 +200,9 @@ PetConversation::PetConversation(QObject *parent) : QObject(parent)
     // D-6 (2026-12-16): the failed half-sentence stays in the history and the
     // bubble (the delta stream already showed it) but is NOT spoken -- reading
     // a thought that was never finished aloud is not what settled means here.
-    emit replySettled();
+    // D-10 (2026-12-17): no replySettled() here -- the one at the end of this
+    // handler is the only emission. A second one (introduced with D-6) made the
+    // 会话 page append the half sentence twice.
     // Deliberately no dispatchToolCalls() here: a round that fell over executes
     // no tool. The half-written block stays in the history as what it is -- words
     // she never got to act on -- and the loop ends instead of continuing on a

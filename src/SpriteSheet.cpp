@@ -37,7 +37,8 @@ constexpr int kMotionStride = 2;
 
 } // namespace
 
-bool SpriteSheet::load(const PetAction& action, qreal decodeScale, QString* error)
+bool SpriteSheet::load(const PetAction& action, qreal decodeScale, QString* error,
+                        bool withMotionScan)
 {
     action_ = action;
     sheet_ = QImage();
@@ -49,20 +50,11 @@ bool SpriteSheet::load(const PetAction& action, qreal decodeScale, QString* erro
         return false;
     }
 
-    // Integrity: the manifest pins one sha256 per sheet. A mismatch means the
-    // bytes drifted after the fetch (recompression, a hand edit, a partial
-    // copy), so say so -- but keep playing: the decode below still tells us
-    // whether the file is actually unusable, and a desktop pet should not go
-    // blank over a byte the manifest merely disagrees with. --verify-assets
-    // is the strict, full-pack pass over the same data.
-    if (!action_.sha256.isEmpty()) {
-        const QString actual = ActionLibrary::fileSha256(action_.sheetPath);
-        if (actual.isEmpty()) {
-            qWarning().noquote() << QStringLiteral("无法读取精灵图计算哈希：%1").arg(action_.sheetPath);
-        } else if (actual != action_.sha256) {
-            qWarning().noquote() << QStringLiteral("精灵图哈希与清单不符（继续播放，文件可能已被改动）：%1").arg(action_.file);
-        }
-    }
+    // D-9 (2026-12-17): the per-load sha256 check is gone from the runtime path.
+    // Hashing the ~2 MB sheet cost 5-15 ms on EVERY decode -- startup and every
+    // background switch -- for a warning nobody acts on, and the decode below is
+    // what actually decides whether the file is usable. --verify-assets keeps the
+    // strict full-pack pass over the same manifest pins (CliProbes.cpp).
 
     decodeScale = std::clamp(decodeScale, 0.05, 1.0);
 
@@ -102,10 +94,14 @@ bool SpriteSheet::load(const PetAction& action, qreal decodeScale, QString* erro
     sheet_ = decoded.convertToFormat(QImage::Format_ARGB32_Premultiplied);
     computeOpaqueBounds();
     // After the bounds: the motion scan samples inside that box, so the order is
-    // load-bearing and not just tidiness. Both quantities feed the --gait-metrics
-    // report only; no runtime decision reads them.
+    // load-bearing and not just tidiness. Head anchors are runtime (the bubble and
+    // the head buttons hang off them). The motion window feeds the --gait-metrics
+    // report only, so D-9 (2026-12-17) made it opt-in: the 119-pair stride-2 scan
+    // cost a few ms on every decode for a reader that never runs in the pet.
     computeHeadAnchors();
-    computeMotionWindow();
+    if (withMotionScan) {
+        computeMotionWindow();
+    }
     return true;
 }
 

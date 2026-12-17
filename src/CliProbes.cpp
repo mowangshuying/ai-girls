@@ -299,7 +299,7 @@ int runGaitMetrics(ActionLibrary& library, qreal displayScale, qreal decodeScale
         }
         SpriteSheet sheet;
         QString sheetError;
-        if (!sheet.load(action, decodeScale, &sheetError)) {
+        if (!sheet.load(action, decodeScale, &sheetError, true)) {  // gait-metrics reads motionWindow()
             emitReport(QStringLiteral("%1\t解码失败 %2").arg(action.file, sheetError),
                        outPath);
             continue;

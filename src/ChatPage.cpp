@@ -84,6 +84,11 @@ ChatPage::ChatPage(PetConversation *conversation, QWidget *parent)
   connect(conversation_, &PetConversation::replySettled, this, &ChatPage::onReplySettled);
   connect(conversation_, &PetConversation::statusNotice, this, &ChatPage::showStatus);
   connect(conversation_, &PetConversation::busyChanged, this, &ChatPage::setBusy);
+  // D-11 (2026-12-17): a page built while a reply is streaming (expand is exactly
+  // that moment) never receives the busyChanged that started the stream, so its
+  // composer stays editable and Enter clears the draft only for send() to return
+  // silently. Sync once at construction.
+  setBusy(conversation_->isBusy());
   connect(conversation_, &PetConversation::sendRejected, this, [this](const QString &text)
   {
     // The composer clears the draft before it emits, so the text would be lost while

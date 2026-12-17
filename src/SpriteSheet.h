@@ -20,7 +20,8 @@ class QPainter;
 class SpriteSheet {
 public:
     // decodeScale is clamped to (0, 1]; 1.0 keeps the sheet at native size.
-    bool load(const PetAction& action, qreal decodeScale = 0.5, QString* error = nullptr);
+    bool load(const PetAction& action, qreal decodeScale = 0.5, QString* error = nullptr,
+              bool withMotionScan = false);
 
     bool isLoaded() const { return !sheet_.isNull(); }
     const PetAction& action() const { return action_; }
