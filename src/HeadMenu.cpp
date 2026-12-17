@@ -51,15 +51,42 @@ HeadMenu::HeadMenu(Pet* pet)
     // box, which only changes when she moves, scales or switches action; a layout
     // would have to model the hole she stands in as a spacer column whose width has
     // to be recomputed at popup time anyway. arrange() sets three rects directly.
-    chat_ = roundButton(QStringLiteral("对话"), this);
-    settings_ = roundButton(QStringLiteral("设置"), this);
-    quit_ = roundButton(QStringLiteral("退出"), this);
+    chat_ = roundButton(toolTip(Disc::Chat), this);
+    settings_ = roundButton(toolTip(Disc::Settings), this);
+    quit_ = roundButton(toolTip(Disc::Quit), this);
 
     applyTheme();
     // The pet is not in the main window's widget tree, so AiGirls's own
     // onThemeChanged() never reaches these buttons -- subscribe directly, the same
     // single source of truth the title-bar button and the Settings combo use.
     connect(FluThemeUtils::getUtils(), &FluThemeUtils::themeChanged, this, [this](FluTheme) { applyTheme(); });
+}
+
+QString HeadMenu::toolTip(Disc disc)
+{
+    // P2-2 (2026-12-17): no Q_OBJECT on this class, so tr() is unavailable --
+    // the explicit context form is what lupdate records as context "HeadMenu".
+    switch (disc) {
+    case Disc::Chat:
+        return QCoreApplication::translate("HeadMenu", "对话");
+    case Disc::Settings:
+        return QCoreApplication::translate("HeadMenu", "设置");
+    case Disc::Quit:
+        return QCoreApplication::translate("HeadMenu", "退出");
+    }
+    return QString();
+}
+
+void HeadMenu::changeEvent(QEvent* event)
+{
+    // The tooltips were baked at construction; a language change re-reads them
+    // (the menu itself is built once and re-shown).
+    if (event->type() == QEvent::LanguageChange) {
+        chat_->setToolTip(toolTip(Disc::Chat));
+        settings_->setToolTip(toolTip(Disc::Settings));
+        quit_->setToolTip(toolTip(Disc::Quit));
+    }
+    QWidget::changeEvent(event);
 }
 
 void HeadMenu::applyTheme()

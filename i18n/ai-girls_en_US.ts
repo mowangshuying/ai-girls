@@ -74,20 +74,38 @@
         <translation>Working…</translation>
     </message>
     <message>
-        <location filename="../src/ChatPage.cpp" line="174"/>
+        <location filename="../src/ChatPage.cpp" line="184"/>
         <source>还没有聊天。配置好「设置 → 模型」后，就能在这里和 ai-girls 说话。</source>
         <translation>No conversation yet. Once Settings - Model is configured, you can talk to ai-girls here.</translation>
     </message>
 </context>
 <context>
+    <name>HeadMenu</name>
+    <message>
+        <location filename="../src/HeadMenu.cpp" line="71"/>
+        <source>对话</source>
+        <translation>Chat</translation>
+    </message>
+    <message>
+        <location filename="../src/HeadMenu.cpp" line="73"/>
+        <source>设置</source>
+        <translation>Settings</translation>
+    </message>
+    <message>
+        <location filename="../src/HeadMenu.cpp" line="75"/>
+        <source>退出</source>
+        <translation>Quit</translation>
+    </message>
+</context>
+<context>
     <name>MessageBubble</name>
     <message>
-        <location filename="../src/MessageBubble.cpp" line="93"/>
+        <location filename="../src/MessageBubble.cpp" line="97"/>
         <source>复制</source>
         <translation>Copy</translation>
     </message>
     <message>
-        <location filename="../src/MessageBubble.cpp" line="95"/>
+        <location filename="../src/MessageBubble.cpp" line="99"/>
         <source>全选</source>
         <translation>Select all</translation>
     </message>
@@ -108,22 +126,22 @@
 <context>
     <name>Pet</name>
     <message>
-        <location filename="../src/Pet.cpp" line="628"/>
+        <location filename="../src/Pet.cpp" line="644"/>
         <source>她还在回话，这句没送到：</source>
         <translation>She is still replying; this was not delivered: </translation>
     </message>
     <message>
-        <location filename="../src/Pet.cpp" line="644"/>
+        <location filename="../src/Pet.cpp" line="661"/>
         <source>识别失败：%1</source>
         <translation>Recognition failed: %1</translation>
     </message>
     <message>
-        <location filename="../src/Pet.cpp" line="650"/>
+        <location filename="../src/Pet.cpp" line="672"/>
         <source>播放失败：没有可用的扬声器</source>
         <translation>Playback failed: no usable speaker.</translation>
     </message>
     <message>
-        <location filename="../src/Pet.cpp" line="657"/>
+        <location filename="../src/Pet.cpp" line="684"/>
         <source>语音合成失败：%1</source>
         <translation>Speech synthesis failed: %1</translation>
     </message>
@@ -163,9 +181,52 @@
         <translation>Listening…</translation>
     </message>
     <message>
-        <location filename="../src/Pet_voice.cpp" line="119"/>
+        <location filename="../src/Pet_voice.cpp" line="86"/>
+        <source>朗读已开，但模型地址不是 DashScope 兼容地址（需 …/compatible-mode/v1），她不会读出声。</source>
+        <translation>Read-aloud is on, but the model address is not a DashScope-compatible URL (it must end in .../compatible-mode/v1); she will not speak.</translation>
+    </message>
+    <message>
+        <location filename="../src/Pet_voice.cpp" line="127"/>
         <source>识别中…</source>
         <translation>Recognising…</translation>
+    </message>
+    <message>
+        <location filename="../src/Pet_menu.cpp" line="316"/>
+        <location filename="../src/Pet_menu.cpp" line="485"/>
+        <source>暂停动画</source>
+        <translation>Pause animation</translation>
+    </message>
+    <message>
+        <location filename="../src/Pet_menu.cpp" line="334"/>
+        <location filename="../src/Pet_menu.cpp" line="335"/>
+        <source>切换动作</source>
+        <translation>Switch action</translation>
+    </message>
+    <message>
+        <location filename="../src/Pet_menu.cpp" line="410"/>
+        <location filename="../src/Pet_menu.cpp" line="411"/>
+        <source>大小</source>
+        <translation>Size</translation>
+    </message>
+    <message>
+        <location filename="../src/Pet_menu.cpp" line="423"/>
+        <source>始终置顶</source>
+        <translation>Always on top</translation>
+    </message>
+    <message>
+        <location filename="../src/Pet_menu.cpp" line="432"/>
+        <source>点击穿透</source>
+        <translation>Click-through</translation>
+    </message>
+    <message>
+        <location filename="../src/Pet_menu.cpp" line="440"/>
+        <source>退出应用</source>
+        <translation>Quit app</translation>
+    </message>
+    <message>
+        <location filename="../src/Pet_menu.cpp" line="485"/>
+        <source>继续动画</source>
+        <translation>Resume animation</translation>
     </message>
 </context>
 <context>
@@ -176,51 +237,51 @@
         <translation>Working…</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="258"/>
+        <location filename="../src/PetChatBubble.cpp" line="260"/>
         <source>输入想说的话…</source>
         <translation>Type what you want to say…</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="259"/>
+        <location filename="../src/PetChatBubble.cpp" line="261"/>
         <source>在会话页继续</source>
         <translation>Continue on the Chat page</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="260"/>
+        <location filename="../src/PetChatBubble.cpp" line="262"/>
         <source>关闭</source>
         <translation>Close</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="290"/>
-        <location filename="../src/PetChatBubble.cpp" line="291"/>
+        <location filename="../src/PetChatBubble.cpp" line="292"/>
+        <location filename="../src/PetChatBubble.cpp" line="293"/>
         <source>停止</source>
         <translation>Stop</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="290"/>
-        <location filename="../src/PetChatBubble.cpp" line="291"/>
+        <location filename="../src/PetChatBubble.cpp" line="292"/>
+        <location filename="../src/PetChatBubble.cpp" line="293"/>
         <source>发送</source>
         <translation>Send</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="298"/>
-        <location filename="../src/PetChatBubble.cpp" line="299"/>
+        <location filename="../src/PetChatBubble.cpp" line="300"/>
+        <location filename="../src/PetChatBubble.cpp" line="301"/>
         <source>停止录音</source>
         <translation>Stop recording</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="298"/>
-        <location filename="../src/PetChatBubble.cpp" line="299"/>
+        <location filename="../src/PetChatBubble.cpp" line="300"/>
+        <location filename="../src/PetChatBubble.cpp" line="301"/>
         <source>语音输入</source>
         <translation>Voice input</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="304"/>
+        <location filename="../src/PetChatBubble.cpp" line="306"/>
         <source>朗读开着，点按关闭</source>
         <translation>Speak-back is on; click to turn it off</translation>
     </message>
     <message>
-        <location filename="../src/PetChatBubble.cpp" line="304"/>
+        <location filename="../src/PetChatBubble.cpp" line="306"/>
         <source>朗读关着，点按开启</source>
         <translation>Speak-back is off; click to turn it on</translation>
     </message>
@@ -233,37 +294,37 @@
         <translation>The model returned nothing.</translation>
     </message>
     <message>
-        <location filename="../src/PetConversation.cpp" line="211"/>
+        <location filename="../src/PetConversation.cpp" line="214"/>
         <source>发送失败：%1</source>
         <translation>Send failed: %1</translation>
     </message>
     <message>
-        <location filename="../src/PetConversation.cpp" line="230"/>
+        <location filename="../src/PetConversation.cpp" line="233"/>
         <source>还没有配置模型地址：请先在「设置 → 模型」填写地址、密钥与模型名称。</source>
         <translation>No model address yet: fill in the address, key and model name under Settings - Model first.</translation>
     </message>
     <message>
-        <location filename="../src/PetConversation.cpp" line="340"/>
+        <location filename="../src/PetConversation.cpp" line="342"/>
         <source>已停止。</source>
         <translation>Stopped.</translation>
     </message>
     <message>
-        <location filename="../src/PetConversation.cpp" line="591"/>
+        <location filename="../src/PetConversation.cpp" line="593"/>
         <source>（系统注记：这句话你已经说过 %1 次，我把它记进对你的档案了：%2）</source>
         <translation>(System note: you have said this %1 times now -- I have filed it into your profile: %2)</translation>
     </message>
     <message>
-        <location filename="../src/PetConversation.cpp" line="599"/>
+        <location filename="../src/PetConversation.cpp" line="601"/>
         <source>（系统注记：这条我已经记着了：%1）</source>
         <translation>(System note: I already know this one: %1)</translation>
     </message>
     <message>
-        <location filename="../src/PetConversation.cpp" line="596"/>
+        <location filename="../src/PetConversation.cpp" line="598"/>
         <source>（系统注记：已记入用户档案：%1）</source>
         <translation>(System note: added to the user profile: %1)</translation>
     </message>
     <message>
-        <location filename="../src/PetConversation.cpp" line="597"/>
+        <location filename="../src/PetConversation.cpp" line="599"/>
         <source>（系统注记：已记住：%1）</source>
         <translation>(System note: remembered: %1)</translation>
     </message>

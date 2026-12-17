@@ -313,7 +313,7 @@ FluPMenu* Pet::ensureMenu()
 
     // Play / pause. The glyph doubles as the state indicator, because FluPMenuStyle
     // draws no check indicator.
-    playToggle_ = new FluAction(FluAwesomeType::Pause, QStringLiteral("暂停动画"), menu_);
+    playToggle_ = new FluAction(FluAwesomeType::Pause, tr("暂停动画"), menu_);
     menu_->addAction(playToggle_);
     connect(playToggle_, &QAction::triggered, this, [this] { setPlaying(!playing_); });
 
@@ -331,8 +331,8 @@ FluPMenu* Pet::ensureMenu()
     // actions page); the CJK id stays the data/matching key.
     const bool english = appConfig::language(QStringLiteral("zh-CN")) == QLatin1String("en-US");
     if (library_ && !library_->actions().isEmpty()) {
-        FluPMenu* actionsMenu = new FluPMenu(QStringLiteral("切换动作"), menu_);
-        menu_->addAction(submenuRow(menu_, actionsMenu, QStringLiteral("切换动作"), FluAwesomeType::MapLayers));
+        FluPMenu* actionsMenu = new FluPMenu(tr("切换动作"), menu_);
+        menu_->addAction(submenuRow(menu_, actionsMenu, tr("切换动作"), FluAwesomeType::MapLayers));
 
         // Group the manifest by category, first-appearance order.
         const QVector<PetAction>& actions = library_->actions();
@@ -407,8 +407,8 @@ FluPMenu* Pet::ensureMenu()
     }
 
     // Size presets.
-    FluPMenu* sizeMenu = new FluPMenu(QStringLiteral("大小"), menu_);
-    menu_->addAction(submenuRow(menu_, sizeMenu, QStringLiteral("大小"), FluAwesomeType::Zoom));
+    FluPMenu* sizeMenu = new FluPMenu(tr("大小"), menu_);
+    menu_->addAction(submenuRow(menu_, sizeMenu, tr("大小"), FluAwesomeType::Zoom));
     for (qreal scale : sizeValues_) {
         FluAction* item = new FluAction(QStringLiteral("%1%").arg(int(qRound(scale * 100.0))), sizeMenu);
         item->setData(scale);
@@ -420,7 +420,7 @@ FluPMenu* Pet::ensureMenu()
 
     // Always-on-top can be turned off so the pet hides behind working windows. Its
     // state is shown by the glyph, so the action stays non-checkable.
-    topmostToggle_ = new FluAction(FluAwesomeType::Pin, QStringLiteral("始终置顶"), menu_);
+    topmostToggle_ = new FluAction(FluAwesomeType::Pin, tr("始终置顶"), menu_);
     menu_->addAction(topmostToggle_);
     connect(topmostToggle_, &QAction::triggered, this, [this] { setTopmost(!topmost_); });
 
@@ -429,7 +429,7 @@ FluPMenu* Pet::ensureMenu()
     // FluAction ctor gives the row a glyph, so the icon column stays pinned without a separate
     // placeholder (same reason 始终置顶 needs none), and the glyph is the state indicator because
     // FluPMenuStyle draws no check indicator at all.
-    clickThroughToggle_ = new FluAction(FluAwesomeType::Click, QStringLiteral("点击穿透"), menu_);
+    clickThroughToggle_ = new FluAction(FluAwesomeType::Click, tr("点击穿透"), menu_);
     menu_->addAction(clickThroughToggle_);
     connect(clickThroughToggle_, &QAction::triggered, this,
             [this] { setClickThrough(!clickThrough_.isRequested()); });
@@ -437,7 +437,7 @@ FluPMenu* Pet::ensureMenu()
     menu_->addSeparator();
 
     quitAction_ = new FluAction(balancedGlyphIcon(FluAwesomeType::ChromeClose, menu_->getMenuItemIconWH()),
-                                QStringLiteral("退出应用"), menu_);
+                                tr("退出应用"), menu_);
     menu_->addAction(quitAction_);
     connect(quitAction_, &QAction::triggered, qApp, &QApplication::quit);
 
@@ -482,7 +482,7 @@ void Pet::refreshChecks()
     const int iconWH = menu_->getMenuItemIconWH();
     const QIcon placeholder = markPlaceholder(QSize(iconWH, iconWH));
     if (playToggle_) {
-        playToggle_->setText(playing_ ? QStringLiteral("暂停动画") : QStringLiteral("继续动画"));
+        playToggle_->setText(playing_ ? tr("暂停动画") : tr("继续动画"));
         // setAwesomeType() re-renders the glyph for the active theme.
         playToggle_->setAwesomeType(playing_ ? FluAwesomeType::Pause : FluAwesomeType::Play);
     }

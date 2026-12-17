@@ -119,11 +119,11 @@ qt_add_resources(ai-girls "appIcon"
 #     src/AiGirls.cpp src/RolePage.cpp src/SettingsPage.cpp src/ModelEditDialog.cpp \
 #     src/ChatPage.cpp src/ChatMsgEdit.cpp src/SendMsgButton.cpp src/ActionsPage.cpp \
 #     src/MessageBubble.cpp src/ToolCallChip.cpp src/PetChatBubble.cpp src/Pet.cpp src/Pet_voice.cpp \
-#     src/PetConversation.cpp -ts i18n/ai-girls_en_US.ts
+#     src/PetConversation.cpp src/Pet_menu.cpp src/HeadMenu.cpp -ts i18n/ai-girls_en_US.ts
 #   lrelease i18n/ai-girls_en_US.ts -qm i18n/ai-girls_en_US.qm
 # THE LIST MUST BE COMPLETE. lupdate only scans the files it is given, and
 # -no-obsolete then treats every context it never saw as dead: this command
-# silently deleted 55 finished entries once. The thirteen files above are the
+# silently deleted 55 finished entries once. The fifteen files above are the
 # thirteen contexts in the .ts -- adding a class that calls tr() means adding it
 # here AND to the same list recorded in AGENTS.md.
 qt_add_resources(ai-girls "appI18n"

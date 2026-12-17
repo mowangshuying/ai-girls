@@ -215,7 +215,7 @@ PetConversation::PetConversation(QObject *parent) : QObject(parent)
   });
 }
 
-void PetConversation::send(const QString &text)
+void PetConversation::send(const QString &text, Surface surface)
 {
   if (text.isEmpty()) {
     return;
@@ -229,7 +229,7 @@ void PetConversation::send(const QString &text)
   // pet never claims to have said something that could not go anywhere.
   const QString baseUrl = appConfig::modelUrl(QString());
   if (baseUrl.isEmpty()) {
-    emit sendRejected(text);
+    emit sendRejected(text, surface);
     emit statusNotice(tr("还没有配置模型地址：请先在「设置 → 模型」填写地址、密钥与模型名称。"));
     return;
   }

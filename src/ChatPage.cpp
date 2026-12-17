@@ -89,10 +89,15 @@ ChatPage::ChatPage(PetConversation *conversation, QWidget *parent)
   // composer stays editable and Enter clears the draft only for send() to return
   // silently. Sync once at construction.
   setBusy(conversation_->isBusy());
-  connect(conversation_, &PetConversation::sendRejected, this, [this](const QString &text)
+  connect(conversation_, &PetConversation::sendRejected, this,
+          [this](const QString &text, PetConversation::Surface surface)
   {
     // The composer clears the draft before it emits, so the text would be lost while
     // the user goes to configure the endpoint. Handing it back keeps the retry free.
+    // P2-4: only the page's own draft -- the bubble's rejection stays with the bubble.
+    if (surface != PetConversation::Surface::Page) {
+      return;
+    }
     input_->setText(text);
   });
   // The position note a where call produced this turn: parked here when

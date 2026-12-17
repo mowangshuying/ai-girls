@@ -952,11 +952,16 @@ inline int findCloseTag(const QString &src, int from, const QString &name)
 // Same for the opening form, used while counting nesting depth. The needle
 // carries the name, so "</name" cannot match it (the character after '<' is
 // '/', not the first name letter).
-inline int findOpenTag(const QString &src, int from, const QString &name)
+// P2-8 (2026-12-17): `until` bounds the scan (default: end of text). The
+// nested-open search inside a skipped container passes the closing tag's
+// position, so a page with many inline <svg>s no longer pays one
+// scan-to-end-of-document per container tag.
+inline int findOpenTag(const QString &src, int from, const QString &name, int until = -1)
 {
     const QString needle = QStringLiteral("<") + name;
+    const int limit = until < 0 ? src.size() : until;
     int pos = from;
-    while (pos < src.size()) {
+    while (pos < limit) {
         pos = src.indexOf(needle, pos, Qt::CaseInsensitive);
         if (pos < 0)
             return -1;
@@ -1191,11 +1196,15 @@ inline QString htmlToText(const QString &html)
                 int pos = i;
                 int closeAt = -1;
                 while (pos < html.size() && depth > 0) {
-                    const int open = findOpenTag(html, pos, tag.name);
+                    // P2-8: find the closing tag first, then look for a nested open
+                    // only before it. The unbounded open scan used to reach the end
+                    // of the document once per container tag (O(K x n) on a page
+                    // with dozens of inline <svg>s, on the GUI thread).
                     const int close = findCloseTag(html, pos, tag.name);
                     if (close < 0)
                         break;
-                    if (open >= 0 && open < close) {
+                    const int open = findOpenTag(html, pos, tag.name, close);
+                    if (open >= 0) {
                         ++depth;
                         pos = open + tag.name.size() + 1;
                     } else {

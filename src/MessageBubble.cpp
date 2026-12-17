@@ -59,6 +59,10 @@ MessageBubble::MessageBubble(Role role, QWidget *parent)
   browser_->setFrameShape(QFrame::NoFrame);
   browser_->setReadOnly(true);
   browser_->setUndoRedoEnabled(false);
+  // P2-1 (2026-12-17): a click on the reply or status text used to move the focus
+  // into the browser -- the composer lost its caret and Enter no longer sent.
+  // Text stays selectable; the browser just never takes keyboard focus.
+  browser_->setFocusPolicy(Qt::NoFocus);
   // Selectable text, nothing else: the bubble must not become an edit field or
   // steal the list's scroll wheel.
   browser_->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::LinksAccessibleByMouse);

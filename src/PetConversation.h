@@ -71,11 +71,17 @@ public:
   // call reports immediately.
   void toolFinished();
 
+  // P2-4 (2026-12-17): which surface handed the text over. A rejection (no
+  // endpoint configured) goes back to the composer it came from and nowhere
+  // else -- the page and the bubble used to write each other's drafts. Lives
+  // here, not inside the slots block: moc rejects anything but functions there.
+  enum class Surface { Bubble, Page };
+
 public slots:
   // Sends one turn. Silently drops an empty text or a send while a reply is in
   // flight; otherwise emits, in order, either sendRejected+statusNotice (no
   // endpoint) or userTurn, busyChanged(true), replyStarted and then the stream.
-  void send(const QString &text);
+  void send(const QString &text, Surface surface = Surface::Page);
 
   // Cancels the reply in flight. The client emits nothing for a user abort, so
   // this is the only place the stopped state is finalised: the partial text is
@@ -142,7 +148,7 @@ signals:
   void replyTextSettled(const QString &text);
   // One request at a time was violated, or the endpoint is not configured: the
   // view should hand the draft back to its composer.
-  void sendRejected(const QString &text);
+  void sendRejected(const QString &text, Surface surface);
   void busyChanged(bool busy);
   // A quiet line of status text (§13: failures never arrive as a dialog). The
   // strings are already translated; a view that shows an older language's line is

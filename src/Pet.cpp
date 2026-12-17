@@ -652,7 +652,8 @@ void Pet::setupVoice()
         voiceClient_->abort();
         awaitingTts_ = false;
         speakQueue_.clear();
-        conversation_->send(text);
+        // The mic lives on the bubble, so a rejection of a spoken line returns there.
+        conversation_->send(text, PetConversation::Surface::Bubble);
     });
     connect(voiceClient_, &VoiceClient::asrFailed, this, [this](const QString& reason) {
         awaitingAsr_ = false;
@@ -1462,8 +1463,17 @@ void Pet::onSheetDecoded(const QString& file, const SpriteSheet& sheet, bool ok,
         qWarning().noquote() << QStringLiteral("解码精灵图失败：%1（%2）").arg(file, error);
         markDecodeFailure(file);
         if (wantedFile_ == file) {
+            // P2-3 (2026-12-17): the actions page checks the radio on click and only
+            // confirms through baseActionChanged once the sheet is on stage. A base
+            // switch that failed to decode must re-announce the base still standing,
+            // or the page keeps a check on a sheet that never appeared while the tray
+            // still shows the real one.
+            const bool wasBase = wantedMode_ == Wanted::Base;
             wantedFile_.clear();
             wantedMode_ = Wanted::None;
+            if (wasBase) {
+                emit baseActionChanged(baseFile_);
+            }
         }
         // A trip is armed against its gait, so a gait that cannot decode ends the
         // trip. Ending it through stopWalk() is what gives the tool loop its report

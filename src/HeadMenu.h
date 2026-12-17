@@ -48,6 +48,8 @@ protected:
     // Presses that land on the transparent middle dismiss the menu (see the class
     // comment); the discs consume their own presses and never reach this.
     void mousePressEvent(QMouseEvent* event) override;
+    // P2-2: re-reads the three tooltips when the language changes.
+    void changeEvent(QEvent* event) override;
 
 public:
     QPushButton* chatButton() const { return chat_; }
@@ -55,6 +57,10 @@ public:
     QPushButton* quitButton() const { return quit_; }
 
 private:
+    enum class Disc { Chat, Settings, Quit };
+    // The tooltip text for a disc, in the current language (context "HeadMenu").
+    static QString toolTip(Disc disc);
+
     // Re-reads the current theme: QSS for the discs, pen colour for the glyphs.
     // Runs once at construction and again on every FluThemeUtils::themeChanged.
     void applyTheme();

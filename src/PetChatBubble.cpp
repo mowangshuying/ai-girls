@@ -212,7 +212,12 @@ void PetChatBubble::bindConversation()
       replyBubble_->setContent(replySegments_.constFirst(), true);
     } else {
       replySegments_.clear();  // single paragraph: exactly the old behaviour
-      replyBubble_->setContent(settledText, true);
+      // P2-6 (2026-12-17): finishStreaming() has already rendered the live text.
+      // Re-setting the identical text would parse the Markdown a second time; the
+      // two only differ when a display-tool call block came off above.
+      if (settledText != replyBubble_->streamedText()) {
+        replyBubble_->setContent(settledText, true);
+      }
     }
     // Reading time, not a fixed timeout: how long the bubble stays is what the
     // rendered reply costs (see bubble::dismissHoldMs).
@@ -221,8 +226,10 @@ void PetChatBubble::bindConversation()
     relayoutAndAnchor();
   });
 
-  connect(conversation_, &PetConversation::sendRejected, this, [this](const QString &text) {
-    if (mode_ != Mode::Composing) {
+  connect(conversation_, &PetConversation::sendRejected, this,
+          [this](const QString &text, PetConversation::Surface surface) {
+    // P2-4: only a rejection of THIS surface's own draft comes back here.
+    if (surface != PetConversation::Surface::Bubble || mode_ != Mode::Composing) {
       return;
     }
     // The draft comes back: the user should not have to retype it after being
@@ -508,7 +515,7 @@ void PetChatBubble::sendDraft()
   }
   input_->clear();
   draftStash_.clear();  // sent: any stash is consumed too (D-7)
-  conversation_->send(text);
+  conversation_->send(text, PetConversation::Surface::Bubble);
 }
 
 void PetChatBubble::setStatus(const QString &text)
@@ -547,8 +554,10 @@ void PetChatBubble::onSettleTick()
   // re-derived every tick rather than only on a size change: she sways, steps and
   // turns inside a window that does not move, and the tail should follow her head
   // rather than the frame.
-  if (column_->sizeHint() != size()) {
-    resize(column_->sizeHint());
+  // P2-5 (2026-12-17): sizeHint() is a full layout pass; ask once, not twice a tick.
+  const QSize want = column_->sizeHint();
+  if (want != size()) {
+    resize(want);
   }
   applyAnchor();
 }
