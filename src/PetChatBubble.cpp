@@ -365,6 +365,18 @@ void PetChatBubble::openForProactive()
   raise();
 }
 
+void PetChatBubble::dismiss()
+{
+  // D-14 (2026-12-17): Esc on a live stream is "stop", not just "hide". Closing
+  // the bubble used to leave the stream running to completion behind it, and the
+  // finished reply landed in the history as if she had been allowed to finish.
+  // The send button already aborts while busy (above); Esc now agrees with it.
+  if (streaming_ && conversation_->isBusy()) {
+    conversation_->abort();
+  }
+  closeBubble();
+}
+
 void PetChatBubble::closeBubble()
 {
   mode_ = Mode::Hidden;
@@ -545,7 +557,7 @@ bool PetChatBubble::eventFilter(QObject *watched, QEvent *event)
 {
   if (watched == input_ && event->type() == QEvent::KeyPress) {
     if (static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape) {
-      closeBubble();
+      dismiss();
       return true;
     }
   }
@@ -564,7 +576,7 @@ void PetChatBubble::changeEvent(QEvent *event)
 void PetChatBubble::keyPressEvent(QKeyEvent *event)
 {
   if (event->key() == Qt::Key_Escape) {
-    closeBubble();
+    dismiss();
     return;
   }
   QWidget::keyPressEvent(event);

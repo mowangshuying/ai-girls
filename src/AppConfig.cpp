@@ -187,6 +187,21 @@ void setWindowPos(const QPoint& pos)
     write(kWindowPos, QStringLiteral("%1,%2").arg(pos.x()).arg(pos.y()));
 }
 
+void saveWindowState(const QPoint& pos, qreal scale, bool topmost, bool clickThrough)
+{
+    // D-12 (2026-12-17): the four window keys are one logical write. Four setters
+    // meant four sync() -- four full-file rewrites (lock, temp file, rename) per
+    // drag end, per wheel notch, per toggle. Still flushed at once and in full:
+    // the pet can be killed from the tray at any moment, so "later" is not an
+    // option -- "once" is.
+    QSettings* settings = store();
+    settings->setValue(QLatin1String(kWindowPos), QStringLiteral("%1,%2").arg(pos.x()).arg(pos.y()));
+    settings->setValue(QLatin1String(kDisplayScale), scale);
+    settings->setValue(QLatin1String(kTopmost), topmost);
+    settings->setValue(QLatin1String(kClickThrough), clickThrough);
+    settings->sync();
+}
+
 QString language(const QString& fallback)
 {
     const QString value = store()->value(QLatin1String(kLanguage)).toString();

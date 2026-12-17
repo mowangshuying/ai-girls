@@ -63,6 +63,8 @@ void setClickThrough(bool value);
 // bottom-right corner on the next launch.
 bool windowPos(QPoint* pos);
 void setWindowPos(const QPoint& pos);
+// D-12 (2026-12-17): the four window keys in ONE sync -- see Pet::saveState().
+void saveWindowState(const QPoint& pos, qreal scale, bool topmost, bool clickThrough);
 
 // UI language ("zh-CN" / "en-US"). Independent of FluentUI's own language key, which the
 // library keeps for itself and which does not drive our translator.

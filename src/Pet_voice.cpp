@@ -77,6 +77,14 @@ void Pet::onBubbleSpeak()
     const bool next = !appConfig::voiceSpeak(false);
     appConfig::setVoiceSpeak(next);
     chatBubble_->setSpeaking(next);
+    // D-15 (2026-12-17): speakReply() stays silent on a non-DashScope address by
+    // design (the voice half is off there). The user flipping the speaker on
+    // deserves to hear why nothing will ever be read -- a lit icon that never
+    // speaks was a silent dead switch.
+    if (next && nativeVoiceBase(appConfig::modelUrl(QString())).isEmpty()) {
+        chatBubble_->showStatus(
+            tr("朗读已开，但模型地址不是 DashScope 兼容地址（需 …/compatible-mode/v1），她不会读出声。"));
+    }
 }
 
 // The bubble is the only surface that ever holds the microphone, so its dismissal

@@ -6,6 +6,7 @@
 #include <QPair>
 #include <QPoint>
 #include <QPointF>
+#include <QRunnable>
 #include <QThreadPool>
 #include <QStringList>
 #include <QVector>
@@ -785,6 +786,9 @@ void rebuildMenu();
     // Everything below is touched by the GUI thread only; the worker gets a copy
     // of the PetAction and returns a finished sheet.
     QThreadPool decodePool_;
+ // D-13 (2026-12-17): one runnable per queued decode, keyed by file, so a
+ // superseded request can be pulled back out of the pool with tryTake().
+ QHash<QString, QRunnable*> decodePending_;
     QString wantedFile_;
     Wanted wantedMode_ = Wanted::None;
     bool wantedLoops_ = false;

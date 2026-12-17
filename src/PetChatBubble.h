@@ -77,6 +77,8 @@ public:
   // Hides the bubble and forgets the dwell deadline. A reply still in flight
   // keeps streaming into the shared history; this window just stops drawing it.
   void closeBubble();
+  // D-14 (2026-12-17): Esc -- stops a live stream first, then closes.
+  void dismiss();
 
   // Re-fits the window to its content and re-anchors the tail to the head. Cheap
   // and idempotent: called on every pet move/resize, on a scale or topmost change

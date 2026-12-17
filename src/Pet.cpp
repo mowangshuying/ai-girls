@@ -6,6 +6,7 @@
 #include <QContextMenuEvent>
 #include <QDateTime>
 #include <QElapsedTimer>
+#include <QRunnable>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
@@ -44,6 +45,8 @@
 #include "behaviour/IdleSchedule.h"
 #include "behaviour/Proactive.h"
 #include "behaviour/ScrollScale.h"
+
+#include <functional>
 
 // The Pet implementation is split by theme across sibling files, all the
 // same class on the same Pet.h: Pet_voice.cpp (mic/ASR/TTS pipeline),
@@ -358,7 +361,12 @@ Pet::~Pet()
 void Pet::setupBaseTimers()
 {
     timer_ = new QTimer(this);
-    timer_->setTimerType(Qt::PreciseTimer);
+    // D-16 (2026-12-17): an 83 ms frame clock needs no multimedia resolution.
+    // PreciseTimer maps to timeSetEvent(..., 1, ...) on Win32 -- a 1 ms system timer
+    // held for the whole process life for an animation whose frames are 80 ms apart.
+    // Coarse is +/-5 % (+/-4 ms), invisible at this rate. The 16 ms fling/walk clocks
+    // keep Precise, which is where resolution actually shows.
+    timer_->setTimerType(Qt::CoarseTimer);
     connect(timer_, &QTimer::timeout, this, &Pet::onTick);
 
     // Only ever running while a throw is in flight; see beginFling().
@@ -731,12 +739,12 @@ void Pet::restoreState()
 
 void Pet::saveState() const
 {
-    appConfig::setWindowPos(pos());
-    appConfig::setDisplayScale(displayScale_);
-    appConfig::setTopmost(topmost_);
-    // Re-persisted as it stands: saveState() never decides this, only the toggle does (§13.1
-    // lists the click-through switch among the settings autonomous behaviour may not touch).
-    appConfig::setClickThrough(clickThrough_.isRequested());
+    // Click-through is re-persisted as it stands: saveState() never decides this, only the
+    // toggle does (§13.1 lists the switch among the settings autonomous behaviour may not
+    // touch).
+    // D-12 (2026-12-17): one logical write, one sync. Four setters meant four full-file
+    // rewrites per drag end, per wheel notch, per toggle.
+    appConfig::saveWindowState(pos(), displayScale_, topmost_, clickThrough_.isRequested());
 }
 
 void Pet::bringPetToView()
@@ -1339,6 +1347,50 @@ void Pet::cacheSheet(const SpriteSheet& sheet)
     }
 }
 
+namespace {
+
+// D-13 (2026-12-17): one runnable per queued decode, tracked by file in
+// decodePending_, so QThreadPool::tryTake() can pull a superseded request back
+// out of the queue before it costs its ~1.5 s on the single worker. The worker
+// gets a copy of the action: ActionLibrary belongs to the GUI thread, and
+// SpriteSheet::load() only ever touches QImage/QImageReader, which are
+// reentrant. Nothing here may create a QPixmap or paint.
+class DecodeRunnable : public QRunnable
+{
+public:
+    using Done = std::function<void(const QString&, const SpriteSheet&, bool, const QString&, qint64)>;
+
+    DecodeRunnable(const PetAction& action, qreal scale, QObject* context, Done done)
+        : action_(action), scale_(scale), context_(context), done_(std::move(done))
+    {
+        setAutoDelete(true);
+    }
+
+    void run() override
+    {
+        QElapsedTimer clock;
+        clock.start();
+        SpriteSheet sheet;
+        QString error;
+        const bool ok = sheet.load(action_, scale_, &error);
+        const qint64 elapsedMs = clock.elapsed();
+        const PetAction action = action_;
+        // The context is the pet: a queued call to a destroyed context is dropped
+        // by Qt, so a pet that goes away mid-decode never receives this.
+        QMetaObject::invokeMethod(context_, [done = done_, action, sheet, ok, error, elapsedMs]() {
+            done(action.file, sheet, ok, error, elapsedMs);
+        }, Qt::QueuedConnection);
+    }
+
+private:
+    PetAction action_;
+    qreal scale_;
+    QObject* context_;
+    Done done_;
+};
+
+} // namespace
+
 void Pet::requestSheet(const QString& file, Wanted mode, bool loopUntilStopped)
 {
     if (file.isEmpty() || !library_) {
@@ -1367,34 +1419,42 @@ void Pet::requestSheet(const QString& file, Wanted mode, bool loopUntilStopped)
     wantedFile_ = action->file;
     wantedMode_ = mode;
     wantedLoops_ = loopUntilStopped;
-    if (decodingFile_ != action->file) {
+    if (!decodePending_.contains(action->file)) {
         startBackgroundDecode(*action);
+    }
+    // D-13 (2026-12-17): everything queued behind the newest intent is superseded.
+    // tryTake() reaches only runnables that have not started; the one already
+    // running is left alone and still lands in the cache. Ownership comes back
+    // with a successful take, so the runnable is deleted here -- autoDelete no
+    // longer applies to a runnable the pool never ran.
+    for (auto it = decodePending_.begin(); it != decodePending_.end();) {
+        if (it.key() != action->file && decodePool_.tryTake(it.value())) {
+            QRunnable* taken = it.value();
+            it = decodePending_.erase(it);
+            delete taken;
+        } else {
+            ++it;
+        }
     }
 }
 
 void Pet::startBackgroundDecode(const PetAction& action)
 {
-    // The worker gets a copy: ActionLibrary belongs to the GUI thread, and
-    // SpriteSheet::load() only ever touches QImage/QImageReader, which are
-    // reentrant. Nothing here may create a QPixmap or paint.
-    const PetAction target = action;
-    const qreal scale = decodeScale_;
-    decodingFile_ = target.file;
-    decodePool_.start([this, target, scale]() {
-        QElapsedTimer clock;
-        clock.start();
-        SpriteSheet sheet;
-        QString error;
-        const bool ok = sheet.load(target, scale, &error);
-        const qint64 elapsedMs = clock.elapsed();
-        QMetaObject::invokeMethod(this, [this, target, sheet, ok, error, elapsedMs]() {
-            onSheetDecoded(target.file, sheet, ok, error, elapsedMs);
-        }, Qt::QueuedConnection);
-    });
+    // D-13 (2026-12-17): tracked in decodePending_ so requestSheet() can tryTake()
+    // it back when a newer intent supersedes it. The thread-safety notes moved
+    // onto DecodeRunnable.
+    decodingFile_ = action.file;
+    auto* runnable = new DecodeRunnable(action, decodeScale_, this,
+        [this](const QString& file, const SpriteSheet& sheet, bool ok, const QString& error, qint64 elapsedMs) {
+            onSheetDecoded(file, sheet, ok, error, elapsedMs);
+        });
+    decodePending_.insert(action.file, runnable);
+    decodePool_.start(runnable);
 }
 
 void Pet::onSheetDecoded(const QString& file, const SpriteSheet& sheet, bool ok, const QString& error, qint64 elapsedMs)
 {
+    decodePending_.remove(file);
     if (decodingFile_ == file) {
         decodingFile_.clear();
     }
