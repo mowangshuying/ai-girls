@@ -16,7 +16,7 @@ class Pet;
 // ragged-edged names. Clicking a radio hands the action's file name to
 // Pet::playAction() -- the same path the tray menu uses, so this page owns no
 // playback logic: no decoding, no override priority, no state machine
-// (docs/ai娘设计.md §13 -- the pet plays, it does not operate).
+// (docs/ai-girls-design.md §13 -- the pet plays, it does not operate).
 //
 // The radio whose file equals the pet's current base action is the checked one.
 // Because a radio's parent is now its card, QRadioButton's autoExclusive-by-parent

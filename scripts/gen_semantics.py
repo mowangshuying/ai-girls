@@ -3,7 +3,7 @@
 """Generate src/behaviour/ActionSemantics.h from res/pets/qwen/manifest.json.
 
 Why a generator: the (file, name, category) triple must be byte-identical to the
-manifest, never hand-copied out of docs/ai娘设计.md §3.3.  Only the semantic
+manifest, never hand-copied out of docs/ai-girls-design.md §3.3.  Only the semantic
 columns (playback / motion / facing / trigger / stride window / balanceLevel)
 are human verdicts, transcribed from §3.2-§3.4 and §5.6 below.
 

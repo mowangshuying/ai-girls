@@ -1,6 +1,6 @@
 #pragma once
 
-// Server-Sent-Events framing for the streaming chat reply (docs/ai娘设计.md §13).
+// Server-Sent-Events framing for the streaming chat reply (docs/ai-girls-design.md §13).
 //
 // Pure logic on purpose: Qt6::Core only, no widget and no network includes, so the
 // byte-splitting and frame-decoding surface is testable in tests/tst_chat.cpp without

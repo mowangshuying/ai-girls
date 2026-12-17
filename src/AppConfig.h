@@ -44,7 +44,7 @@ bool topmost(bool fallback);
 void setTopmost(bool value);
 
 // Whether the user wants clicks to pass through the pet to the window underneath
-// (docs/ai娘设计.md §10.2). Orthogonal to topmost: this one decides where a click lands,
+// (docs/ai-girls-design.md §10.2). Orthogonal to topmost: this one decides where a click lands,
 // that one decides whether the pet covers the window at all. A bool is safe for the JSON
 // backend, unlike QPoint. The grace window that follows an enable is NOT stored here -- it is
 // transient state in behaviour/ClickThrough.h.
@@ -86,7 +86,7 @@ void setModelName(const QString& name);
 int modelContextLen(int fallback);
 void setModelContextLen(int value);
 
-// The long-term relationship score (docs/ai娘设计.md §10.7). 0-100; a missing or
+// The long-term relationship score (docs/ai-girls-design.md §10.7). 0-100; a missing or
 // unparsable entry yields `fallback`, and an out-of-range one is clamped on read and
 // on write alike -- the first key that repairs itself instead of only guarding.
 int affinity(int fallback);

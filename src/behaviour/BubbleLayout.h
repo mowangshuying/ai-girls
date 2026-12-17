@@ -1,7 +1,7 @@
 #pragma once
 
 // Pure geometry and dwell decisions for the speech bubble that floats over the
-// pet's head (docs/ai娘设计.md §13.2-D: the pet speaks in its own bubble).
+// pet's head (docs/ai-girls-design.md §13.2-D: the pet speaks in its own bubble).
 //
 // Header-only and Qt6::Core only, like every other file in src/behaviour/: the
 // placement maths is the part most likely to be wrong (screen edges, a pet
@@ -137,7 +137,7 @@ inline int composerWidth(int availableWidth)
 // clock (QElapsedTimer), deliberately not from the wall clock: a system clock
 // correction must not teleport a reply past its dwell time or freeze it shut --
 // the same two-domain rule the click-through grace window and the gesture
-// classifier already follow (docs/ai娘设计.md §10.2 / §4.1).
+// classifier already follow (docs/ai-girls-design.md §10.2 / §4.1).
 //
 // No default hold on purpose: the caller has to say how long this bubble deserves,
 // which in practice means it has to have looked at the rendered text.

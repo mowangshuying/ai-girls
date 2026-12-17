@@ -4,7 +4,7 @@
 #include <QString>
 #include <QtGlobal>
 
-// Runtime degradation for sheets that cannot be decoded (docs/ai娘设计.md §10.9).
+// Runtime degradation for sheets that cannot be decoded (docs/ai-girls-design.md §10.9).
 //
 // Why this exists: a cold WebP decode costs 1.3-1.4 s, and a broken sheet pays that
 // again on every draw that picks it. The idle pool alone holds 8 sheets and re-draws

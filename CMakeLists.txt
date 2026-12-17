@@ -57,6 +57,7 @@ qt_add_executable(ai-girls
     src/AudioRecorder.cpp
     src/AudioPlayer.cpp
     src/VoiceClient.cpp
+    src/WebFetcher.cpp
 )
 
 set_target_properties(ai-girls PROPERTIES WIN32_EXECUTABLE TRUE)
@@ -159,7 +160,7 @@ if(WIN32)
     target_sources(ai-girls PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/res/versioninfo.rc")
 endif()
 
-# ---- unit tests: pure decision logic only (docs/ai娘设计.md §12.3) ------------
+# ---- unit tests: pure decision logic only (docs/ai-girls-design.md §12.3) ------------
 # Deliberately NOT include(CTest): that pulls in CTestConfig/DashboardSubmit.
 enable_testing()
 

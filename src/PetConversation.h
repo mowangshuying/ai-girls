@@ -9,6 +9,7 @@
 
 class ChatClient;
 class QTimer;
+namespace webfetch { class Request; }
 
 // The one conversation the pet has. Both surfaces are views of it: the 会话 page
 // inside the main window and the speech bubble over the pet's head.
@@ -44,7 +45,7 @@ public:
   const QVector<chathistory::Msg> &history() const { return history_; }
   bool isBusy() const { return busy_; }
 
-  // The display tool's catalogue (docs/ai娘设计.md §13.2-D, user decision
+  // The display tool's catalogue (docs/ai-girls-design.md §13.2-D, user decision
   // 2026-12-10): the CJK action names the model may call with
   // `{{display:动作名}}`. Set once by Pet from its ActionLibrary, before the
   // first send; the persona is rebuilt per request, so the very first turn
@@ -156,6 +157,13 @@ private:
   // a tool note): the pet can be killed from the tray at any moment, so there
   // is no flush-later. Synchronous and small; failures log the path only.
   void persistHistory_();
+  // The fetch tool call (user ruling 2026-12-17, docs §13.2-D): starts one
+  // async web request (behaviour/WebRules.h owns every judgment), arms the
+  // pendingTools_ ledger through the dispatcher, and reports the receipt --
+  // or the "Error: " failure line -- as a QUIET system note (walk/display's
+  // channel: the model reads it next turn, the 会话 page's chip fold keeps
+  // its semantics text) followed by toolFinished().
+  void fetchCall(const QString &url);
   // The long-term memory write path (user request 2026-12-15): one
   // {{remember:}}/{{profile:}} call, already resolved by the parser. The text
   // is clamped to a single short line, deduped against the ledger, appended,
@@ -245,6 +253,13 @@ private:
   // rolling over, plus the day the last sweep ran under.
   QTimer *dailyMemorySweepTimer_ = nullptr;
   int lastMemorySweepDay_ = 0;
+  // The fetch tool (user ruling 2026-12-17, docs §13.2-D): the in-flight
+  // web requests of the current round. fetch is ASYNC like display/walk --
+  // it arms pendingTools_ and reports through toolFinished() when the
+  // network settles; abort() cancels every live request and the callback
+  // never fires (the zero-emit contract). Requests are parented to this
+  // conversation, so destruction reaps them.
+  QVector<webfetch::Request *> fetchRequests_;
   // The LLM auto-extraction (2026-12-15): a SECOND client (a background
   // extraction must never collide with a live reply), the settled-user-turn
   // counter, and the in-flight flag of one extraction run. Every

@@ -14,7 +14,7 @@ struct SeasonalPick {
 };
 
 // One inclusive Gregorian window owning one seasonal action. Exposed for the
-// unit suite (docs/ai娘设计.md §12.3): "windows must not overlap" is a property of
+// unit suite (docs/ai-girls-design.md §12.3): "windows must not overlap" is a property of
 // the table that cannot be observed through seasonalPickForDate(), because the
 // first match silently wins.
 struct SeasonalWindow {

@@ -1,6 +1,6 @@
 #pragma once
 
-// Conversation window for the chat page (docs/ai娘设计.md §13: the pet can
+// Conversation window for the chat page (docs/ai-girls-design.md §13: the pet can
 // talk, remember and express itself - it never operates the computer).
 //
 // This header is deliberately pure logic: it depends on Qt6::Core only, so it

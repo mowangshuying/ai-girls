@@ -1,6 +1,6 @@
 #pragma once
 
-// Response decoding for the chat page (docs/ai娘设计.md §13).
+// Response decoding for the chat page (docs/ai-girls-design.md §13).
 //
 // Pure logic on purpose: Qt6::Core only, no widget includes, so the whole
 // failure surface of a model reply is testable in tests/tst_chat.cpp without a

@@ -3,7 +3,7 @@
 // Covers the "语义标签表查询" row of the §12.3 pure-function table: the table
 // holds exactly 106 rows (one per manifest entry), nothing repeats, every row is
 // internally consistent, and the per-dimension counts still equal the
-// classification table of docs/ai娘设计.md §3.3.
+// classification table of docs/ai-girls-design.md §3.3.
 //
 // Deliberate limits, both of them rules and neither of them an oversight:
 //   * No I/O. The suite never opens manifest.json, so "does the table still

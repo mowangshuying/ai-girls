@@ -2,7 +2,7 @@
 
 // ---------------------------------------------------------------------------
 // ActionSemantics.h -- the five-dimension action tag table of
-// docs/ai娘设计.md §3 (§3.2 dimensions, §3.3 the per-action
+// docs/ai-girls-design.md §3 (§3.2 dimensions, §3.3 the per-action
 // verdicts, §3.4 the facing debt, §5.6 the balance mapping).
 //
 // WHAT THIS FILE IS

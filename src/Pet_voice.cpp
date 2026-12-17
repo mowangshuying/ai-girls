@@ -219,8 +219,27 @@ void Pet::speakReply(const QString& text)
     }
     // She reads what the user reads: tool-call blocks come out, and so does
     // the markup the bubble renders away -- asterisks and heading hashes read
-    // aloud are not her words.
-    const QString spokenFull = spokenPlainText(action_tool::displayText(text));
+    // aloud are not her words. User ruling 2026-12-17 (the fix of the
+    // first attempt, which wrongly silenced the whole reply): ONLY the
+    // braced part stays silent, the prose around it reads normally. The six
+    // known tool calls are already gone via displayText(); the model ALSO
+    // invents bare `{{动作名}}` blocks (catalogue names without the display:
+    // prefix, seen live in chat-history.json) and occasionally leaves an
+    // unclosed `{{...` tail behind -- parse() keeps both verbatim by design
+    // (fail-closed execution must not guess), but for the synthesizer every
+    // brace block is protocol noise. So the voice pass strips whatever is
+    // left: every well-formed {{...}} pair, then any tail from the first
+    // leftover "{{".
+    QString stripped = action_tool::displayText(text);
+    static const QRegularExpression braceBlock(QStringLiteral("\\{\\{[^}]*\\}\\}"));
+    stripped.remove(braceBlock);
+    const int leftoverBrace = stripped.indexOf(QStringLiteral("{{"));
+    if (leftoverBrace >= 0) {
+        qInfo().noquote() << QStringLiteral("朗读：剥离后残留未闭合工具块，截断尾部（%1 字起）")
+                                     .arg(leftoverBrace);
+        stripped = stripped.left(leftoverBrace);
+    }
+    const QString spokenFull = spokenPlainText(stripped);
     if (spokenFull.isEmpty()) {
         qInfo().noquote() << QStringLiteral("朗读：剥离工具调用后无正文，跳过");
         return;

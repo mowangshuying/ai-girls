@@ -3,7 +3,7 @@
 #include <QtGlobal>
 
 // ---------------------------------------------------------------------------
-// OverridePolicy.h -- the truncatable override of docs/ai娘设计.md §4.4, plus the
+// OverridePolicy.h -- the truncatable override of docs/ai-girls-design.md §4.4, plus the
 // truncate/defer split §4.5 derives from it.
 //
 // THE PROBLEM (§4.4): all 106 sheets are 10.0 s per round and onTick() only hands

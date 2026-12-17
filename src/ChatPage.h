@@ -19,7 +19,7 @@ class QVBoxLayout;
 // well -- one companion, one memory, two surfaces. Everything the page owns is
 // presentation: bubbles, widths, bottom-follow scrolling and the status strip.
 //
-// Constraints this class is built around (docs/ai娘设计.md §13):
+// Constraints this class is built around (docs/ai-girls-design.md §13):
 //  - one endpoint, one path (/chat/completions), one request at a time;
 //  - no configured model address means no request and no state change at all;
 //  - failures are one quiet line of status text, never a dialog;

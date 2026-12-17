@@ -6,7 +6,7 @@
 #include <initializer_list>
 
 // ---------------------------------------------------------------------------
-// GestureClassifier.h -- the gesture state machine of docs/ai娘设计.md §4.1,
+// GestureClassifier.h -- the gesture state machine of docs/ai-girls-design.md §4.1,
 // extended with the Pat gesture of §10.1 (five levels become six: Tap /
 // DoubleTap / Pat / Hold / Drag / Fling).
 //

@@ -247,7 +247,7 @@ int runVerifyAssets(ActionLibrary& library, const QString& outPath)
                        outPath);
         }
     }
-    // Manifest <-> semantics coverage. docs/ai娘设计.md §12.3 forbids file I/O
+    // Manifest <-> semantics coverage. docs/ai-girls-design.md §12.3 forbids file I/O
     // inside the unit tests, so the guarantee that the semantic table still
     // describes every shipped action lives here, on the offline I/O channel.
     // Drift is a defect in both directions: a table row without a manifest

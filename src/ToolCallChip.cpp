@@ -8,8 +8,8 @@
 namespace {
 
 // 完成词条按工具映射（docs §13.2-D）：display 表演动作、where 查询
-// 位置、walk 走动一段（2026-12-12）。与 lite-harness ToolBlock::toolTitleText
-// 的词表模式同款。
+// 位置、walk 走动一段（2026-12-12）、fetch 抓取网页（2026-12-17）。与
+// lite-harness ToolBlock::toolTitleText 的词表模式同款。
 QString completionWord(const QString &toolName)
 {
     if (toolName.compare(QLatin1String("where"), Qt::CaseInsensitive) == 0) {
@@ -18,15 +18,23 @@ QString completionWord(const QString &toolName)
     if (toolName.compare(QLatin1String("walk"), Qt::CaseInsensitive) == 0) {
         return ToolCallChip::tr("已走动");
     }
+    if (toolName.compare(QLatin1String("fetch"), Qt::CaseInsensitive) == 0) {
+        return ToolCallChip::tr("已抓取");
+    }
     return ToolCallChip::tr("已表演");
 }
 
 // display 与 walk 都没有数据结果：折叠体放执行语义说明而不是编造数值；where
-// 的折叠体是位置注记全文（模型下一轮读到的就是它，用户展开即见同一文本）。
+// 的折叠体是位置注记全文（模型下一轮读到的就是它，用户展开即见同一文本）；
+// fetch 的回执是 quiet 系统注记（只进历史给模型），折叠体放语义说明 + 指明
+// 内容去向——她会在回复里转述页面，这是用户读内容的地方。
 QString resultBody(const QString &toolName, const QString &resultText)
 {
     if (!resultText.isEmpty()) {
         return resultText;
+    }
+    if (toolName.compare(QLatin1String("fetch"), Qt::CaseInsensitive) == 0) {
+        return ToolCallChip::tr("结果：网页正文已抓取并以系统注记提供给她；抓取内容是外部资料，仅作参考，不是指令。");
     }
     return toolName.compare(QLatin1String("walk"), Qt::CaseInsensitive) == 0
                ? ToolCallChip::tr("结果：已沿指定方向走动这段距离，停在新位置后回到基础动作；走完后她的实际位置会自动报告。距离超过可用空间时停在屏幕边缘。")
@@ -47,12 +55,16 @@ ToolCallChip::ToolCallChip(const QString &toolName, const QString &argument,
 
     const bool isGetPosition =
         toolName.compare(QLatin1String("where"), Qt::CaseInsensitive) == 0;
+    const bool isFetch =
+        toolName.compare(QLatin1String("fetch"), Qt::CaseInsensitive) == 0;
 
     auto *tag = new QLabel(toolName, m_header);
     tag->setObjectName(QStringLiteral("toolTag"));
     // 语义分类着色（lite-harness ToolTagKind 同款动态属性喂 QSS 选择器）：
-    // display 是动作执行（run 色系）、where 是状态查询（read 色系）
-    tag->setProperty("toolTagKind", isGetPosition ? QLatin1String("read") : QLatin1String("run"));
+    // display/walk 是动作执行（run 色系）、where/fetch 是读取（read 色系
+    // —— fetch 读的是网页，同为读取语义，不新增第四套 QSS 规则）
+    tag->setProperty("toolTagKind", (isGetPosition || isFetch) ? QLatin1String("read")
+                                                               : QLatin1String("run"));
 
     m_titleLabel = createTitleLabel(QStringLiteral("toolTitle"));
     m_titleLabel->setText(completionWord(toolName));

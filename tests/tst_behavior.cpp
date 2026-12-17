@@ -3,7 +3,7 @@
 
 #include <QDate>
 
-// docs/ai娘设计.md §12.3: the seasonal table is pure date arithmetic, so every
+// docs/ai-girls-design.md §12.3: the seasonal table is pure date arithmetic, so every
 // boundary in it is assertable. This is the suite most likely to rot as the
 // table grows by hand, which is why the structural checks (ordering, overlap,
 // total coverage) are separated from the spot checks.

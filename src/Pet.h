@@ -35,7 +35,7 @@ class QScreen;
 class QTimer;
 class QSystemTrayIcon;
 
-// How a sheet moves, decided by looking at it (docs/ai娘设计.md:131 -- motion is a
+// How a sheet moves, decided by looking at it (docs/ai-girls-design.md:131 -- motion is a
 // human verdict, never a pixel guess). Only Translate may translate the window:
 // InPlace performs on the spot, Pivot turns around its own axis and goes nowhere.
 enum class WalkMotion {
@@ -45,7 +45,7 @@ enum class WalkMotion {
 };
 
 // Which way the character is drawn. Front is symmetric to the camera and must never be
-// mirrored (docs/ai娘设计.md:132); a side-facing sheet is mirrored only when it has to
+// mirrored (docs/ai-girls-design.md:132); a side-facing sheet is mirrored only when it has to
 // travel against its own facing. A three-quarter view counts as the side it is turned
 // towards, not as Front -- both shipped walking sheets are annotated Left for that reason,
 // so Front is vocabulary for a sheet this pack does not have yet.
@@ -333,13 +333,13 @@ protected:
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
-    // Hover is only a gesture source here (docs/ai娘设计.md §10.1). The window is
+    // Hover is only a gesture source here (docs/ai-girls-design.md §10.1). The window is
     // WA_TranslucentBackground, so Qt delivers hover against the opaque bounds and
     // leaveEvent fires when the cursor slides into a transparent corner -- which is
     // exactly when an unfinished hover sequence must be dropped. §4.3 deliberately plays
     // nothing on hover-enter, so there is no sheet to undo here, only state.
     void leaveEvent(QEvent* event) override;
-    // The wheel adjusts the size across the 大小 ladder (docs/ai娘设计.md §10.3). It used to be
+    // The wheel adjusts the size across the 大小 ladder (docs/ai-girls-design.md §10.3). It used to be
     // the one input surface with no binding at all.
     void wheelEvent(QWheelEvent* event) override;
     void contextMenuEvent(QContextMenuEvent* event) override;
@@ -363,7 +363,7 @@ public slots:
     // still operate on the pet's OWN window only (§13.1), so widening access widens
     // nothing the boundary cares about.
     void setTopmost(bool topmost);
-    // Click-through toggle (docs/ai娘设计.md §10.2). Orthogonal to setTopmost(): this decides
+    // Click-through toggle (docs/ai-girls-design.md §10.2). Orthogonal to setTopmost(): this decides
     // whether a click lands on the pet or passes to the window under it.
     void setClickThrough(bool enabled);
     // §10.7 hot switch, the user-facing write path (the 角色 page checkbox).
@@ -434,7 +434,7 @@ void rebuildMenu();
     void playOverride(const QString& file, bool loopUntilStopped,
                      const override_policy::OverridePolicy& policy = override_policy::OverridePolicy::reactive());
     void endOverride();
-    // Gesture routing (docs/ai娘设计.md §4.1 / §10.1). armGestureClock() starts gestureClock_,
+    // Gesture routing (docs/ai-girls-design.md §4.1 / §10.1). armGestureClock() starts gestureClock_,
     // the ONLY clock the classifier ever sees: a monotonic millisecond reading, never the wall
     // clock click-through and the decode blacklist use. It is armed once from the constructor and
     // never re-armed, because the classifier stores its open windows (the double-tap interval) as
@@ -558,7 +558,7 @@ void rebuildMenu();
     void onSheetDecoded(const QString& file, const SpriteSheet& sheet, bool ok, const QString& error, qint64 elapsedMs);
     // A sheet that cannot be decoded is recorded here so the idle and walk draws step
     // over it for blacklist::kDecodeTtlMs instead of paying a cold ~1.4 s decode on
-    // every hit (docs/ai娘设计.md §10.9). Both failure entries funnel through it, which
+    // every hit (docs/ai-girls-design.md §10.9). Both failure entries funnel through it, which
     // is also the one place that announces a sheet going dark.
     void markDecodeFailure(const QString& file);
     bool takeCached(const QString& file, SpriteSheet* out);
@@ -574,7 +574,7 @@ void rebuildMenu();
     bool playing_ = true;
     bool dragging_ = false;
     bool topmost_ = true;
-    // Click-through (docs/ai娘设计.md §10.2). clickThrough_ holds the user's preference plus the
+    // Click-through (docs/ai-girls-design.md §10.2). clickThrough_ holds the user's preference plus the
     // instant it was granted, which is what the pure grace-window predicate reads; `applied`
     // records whether Qt::WindowTransparentForInput is in the flags right now, so
     // applyClickThrough() can tell a real change from a no-op instead of rebuilding the handle
@@ -790,7 +790,7 @@ void rebuildMenu();
     bool wantedLoops_ = false;
     QString decodingFile_;
     // Sheets that failed to decode, kept out of both draws for blacklist::kDecodeTtlMs
-    // (docs/ai娘设计.md §10.9). Memory only -- never written to config.json, because a
+    // (docs/ai-girls-design.md §10.9). Memory only -- never written to config.json, because a
     // ten minute transient is not a user preference -- and touched by the GUI thread
     // only, like everything else in this block: a worker reports failure through a
     // queued call, so the record is always made here.

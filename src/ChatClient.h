@@ -12,7 +12,7 @@ class QTimer;
 
 // The one place in this application that talks to a server.
 //
-// Scope is intentionally tiny (§13 of docs/ai娘设计.md): it posts a
+// Scope is intentionally tiny (§13 of docs/ai-girls-design.md): it posts a
 // /chat/completions body to the endpoint the user configured, once per call, and
 // streams the assistant text back as it arrives.  There is no retry, no queue, no
 // tool loop and no other URL - if the endpoint is not configured the caller never

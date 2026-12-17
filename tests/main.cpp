@@ -9,7 +9,7 @@
 #include <cstdio>
 
 // Unit suites for the pure decision logic of the desktop pet. See
-// docs/ai娘设计.md §12.3 for why this exists and what it deliberately does not
+// docs/ai-girls-design.md §12.3 for why this exists and what it deliberately does not
 // cover: assets, rendering and the window stack stay on the --verify-assets /
 // --dump-frame command line channels, which are complementary, not redundant.
 //
@@ -26,6 +26,7 @@ int tst_inputplane();
 int tst_gestures();
 int tst_override();
 int tst_chat();
+int tst_webrules();
 int tst_memory();
 int tst_proactive();
 int tst_bubble();
@@ -56,6 +57,12 @@ const Suite kSuites[] = {
     {"override", &tst_override},
     // The chat payload layer: reply parsing and context-window trimming.
     {"chat", &tst_chat},
+    // The fetch tool's pure layers (user ruling 2026-12-17, docs §13.1/§13.2-D,
+    // ported from lite-harness): the URL gate, the SSRF host guard, the
+    // redirect policy, size gates, content dispatch, HTML->text, the receipt
+    // shape (behaviour/WebRules.h + behaviour/WebFetchDecide.h) and the
+    // {{fetch:网址}} marker (behaviour/ActionTool.h).
+    {"webrules", &tst_webrules},
     // The long-term memory layer: safe truncation, the ledger byte contract,
     // maintenance and the request injection (behaviour/Memory.h).
     {"memory", &tst_memory},
@@ -76,7 +83,7 @@ const Suite kSuites[] = {
 // (AIG_TEST_SOURCES, '|'-separated paths). Every one of them must appear in the
 // registry above. Without this check a suite can sit in tests/, compile cleanly,
 // be linked into the binary and never run — which reads as green. That is the
-// exact failure mode docs/ai娘设计.md §12.3 says this skeleton exists to refuse.
+// exact failure mode docs/ai-girls-design.md §12.3 says this skeleton exists to refuse.
 bool everyCompiledSuiteIsRegistered(QStringList* complaints)
 {
 #ifdef AIG_TEST_SOURCES
@@ -161,7 +168,12 @@ bool everyCompiledSuiteIsRegistered(QStringList* complaints)
 // The review fixes (2026-12-16: refineVerdict RejectEmpty guards the all-notes
 // ledger against a lazy wipe; rankNotes/injectionText gain the kInjectionMaxChars
 // character budget) add 8 more: ASSERTS=8661, floor 8659.
-constexpr int kMinAssertsFloor = 8659;
+// The fetch tool (user ruling 2026-12-17, docs/ai-girls-design.md §13.1/§13.2-D)
+// adds the webrules suite: 226 assertions over the URL gate, the SSRF host
+// guard, the redirect policy, size gates, content dispatch, HTML->text, the
+// receipt shape and the {{fetch:网址}} marker. Measured 2026-12-17:
+// ASSERTS=8887, floor 8885 (same two-below rule).
+constexpr int kMinAssertsFloor = 8885;
 
 } // namespace
 

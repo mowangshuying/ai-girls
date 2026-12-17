@@ -1,7 +1,7 @@
 #pragma once
 
 // The tools the chat model can call, as literal blocks inside its plain-text
-// reply (docs/ai娘设计.md §13.2-D, user decisions 2026-12-10: display must be
+// reply (docs/ai-girls-design.md §13.2-D, user decisions 2026-12-10: display must be
 // visible; where added by user request -- the pet knowing where SHE sits
 // on the desktop is self-knowledge, §13-whitelist territory, not world-reading).
 //
@@ -20,20 +20,29 @@
 //   {{profile:内容}}    remember a stable trait ABOUT the user (same request,
 //                    the 人物档案 half of the memory layer): same path, its
 //                    own ledger kind, injected first on every request.
+//   {{fetch:网址}}      fetch the page at 网址 (user ruling 2026-12-17, the
+//                    positioning extension to 桌宠 + 助手, docs §13.1/§13.2-D):
+//                    the ONE network capability. fetch-only -- no search; the
+//                    URL is the whole argument after the colon (commas are
+//                    ordinary URL characters and are NOT split on), validated
+//                    by behaviour/WebRules.h at fetch time, receipt back as a
+//                    quiet system note like walk's report.
 //
-// The protocol is deliberately NOT a tool loop (§13.3/§13.4): no schema, no
-// registry, no automatic follow-up request. Exactly five names are hard-coded
-// here -- a sixth is a §13 conversation, not a registry entry. (Three since
-// the 2026-12-12 loop decision; remember/profile joined 2026-12-15 by user
-// request, the long-term memory layer -- both are pure ledger writes on the
-// pet's own files, §13.1 territory.)
+// The protocol is deliberately NOT a generic agent loop (§13.3/§13.4): no
+// schema, no registry. Exactly six names are hard-coded here -- a seventh is
+// a §13 conversation, not a registry entry. (Three since the 2026-12-12 loop
+// decision; remember/profile joined 2026-12-15 by user request, the long-term
+// memory layer -- both are pure ledger writes on the pet's own files; fetch
+// joined 2026-12-17 by user ruling, the positioning extension.)
 // where's result travels back as a system note appended to the history
 // (PetConversation::appendSystemNote), so the model sees it on its NEXT turn;
 // display and walk have no result at all -- the performance and the walk
-// themselves are on screen.
+// themselves are on screen; fetch's receipt is a quiet system note (the model
+// reads the page, the user sees the chip).
 //
 // This file is the pure half of that contract (parsing + display filtering);
-// the catalogue lookup and the geometry live in Pet, their owner.
+// the catalogue lookup, the geometry and the network fetch live in their
+// owners (Pet, PetConversation).
 //
 // Qt6::Core only, like every header in src/behaviour/, so tests/tst_chat.cpp
 // can pin the rules without a window, a model endpoint or an asset pack.
@@ -50,6 +59,7 @@ constexpr char kWhereName[] = "where";
 constexpr char kWalkName[] = "walk";
 constexpr char kRememberName[] = "remember"; // long-term memory, event kind
 constexpr char kProfileName[] = "profile";   // long-term memory, user-profile kind
+constexpr char kFetchName[] = "fetch";       // web page fetch, user ruling 2026-12-17
 
 // The walk call's argument, validated. Every direction walks or runs with the
 // pack's Translate gaits (2026-12-12 user decision: no floating -- vertical
@@ -205,6 +215,7 @@ inline Parsed parse(const QString &reply)
     const QString walkName = QString::fromLatin1(kWalkName);
     const QString rememberName = QString::fromLatin1(kRememberName);
     const QString profileName = QString::fromLatin1(kProfileName);
+    const QString fetchName = QString::fromLatin1(kFetchName);
 
     int from = 0;
     for (;;) {
@@ -232,6 +243,9 @@ inline Parsed parse(const QString &reply)
         } else if (out.displayText.mid(bodyAt, profileName.size()).compare(profileName, Qt::CaseInsensitive) == 0) {
             matched = profileName;
             afterName = bodyAt + profileName.size();
+        } else if (out.displayText.mid(bodyAt, fetchName.size()).compare(fetchName, Qt::CaseInsensitive) == 0) {
+            matched = fetchName;
+            afterName = bodyAt + fetchName.size();
         }
         if (afterName < 0) {
             from = bodyAt; // someone else's braces; keep scanning behind them

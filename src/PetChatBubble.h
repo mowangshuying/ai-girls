@@ -38,7 +38,7 @@ class QVBoxLayout;
 // §13 boundary: this window only shows the pet's own words and takes text from the
 // keyboard. It moves nothing, reads nothing, executes nothing. It is one of the
 // surfaces the click-through exception list has to keep clickable
-// (docs/ai娘设计.md §10.2): a transparent bubble could not be typed into.
+// (docs/ai-girls-design.md §10.2): a transparent bubble could not be typed into.
 //
 // Colours are QSS driven like every other surface here, but the bubble *shape* --
 // body and tail as one stroked outline -- is painted in paintEvent, which QSS
