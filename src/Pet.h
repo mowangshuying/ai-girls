@@ -15,11 +15,13 @@
 #include "behaviour/Affinity.h"
 #include "behaviour/ClickThrough.h"
 #include "behaviour/DecodeBlacklist.h"
+#include "behaviour/Farewell.h"
 #include "behaviour/IdleSchedule.h"
 #include "behaviour/GestureClassifier.h"
 #include "behaviour/OverridePolicy.h"
 #include "behaviour/Proactive.h"
 #include "behaviour/RestSchedule.h"
+#include "behaviour/SpeechStage.h"
 #include "SpriteSheet.h"
 
 class ActionLibrary;
@@ -209,6 +211,17 @@ public:
     // tray menu's 叫醒 row, or a tap on her.
     bool isAsleep() const { return sleepState_ == rest_schedule::SleepState::Asleep; }
 
+    // Her voice is reading a reply aloud right now (synthesis in flight, a
+    // segment waiting, or the player busy). The bubble holds while this is
+    // true (2026-12-18 survey, P0: the words never leave before the voice does).
+    bool isSpeaking() const { return speaking_; }
+
+    // Leaving is a gesture (2026-12-18 survey, P0): every quit entry -- Esc,
+    // the head menu's button, the tray row -- lands here. When the moment
+    // allows she waves first (behaviour/Farewell.h); every escape hatch quits
+    // at once, and a second request during the farewell ends it immediately.
+    void requestQuit();
+
     // The single conversation the pet has, shared by the 会话 page and the speech
     // bubble (see PetConversation). Created with the pet, so it outlives both views:
     // closing the main window forgets nothing, and the bubble is just another surface
@@ -342,6 +355,44 @@ signals:
     // tuck-in and a wake-up each fire once); the tray row reads the state on
     // refresh, so this is for any future surface that wants to react.
     void asleepChanged(bool asleep);
+    // Emitted whenever isSpeaking() really flips (updateSpeaking()). The bubble
+    // holds its reply while the voice reads it and gives it a short extra hold
+    // when the sound stops (behaviour/BubbleLayout.h kPostSpeechHoldMs); the
+    // speech stage machine (behaviour/SpeechStage.h) releases the talk pose
+    // on the same edge.
+    void speakingChanged(bool speaking);
+
+private:
+    // The speech stage machine (behaviour/SpeechStage.h, 2026-12-18 survey):
+    // the conversation's signals in, one stage out, and the stage work --
+    // a looping override only the machine ends. finishSpeechStage() hands the
+    // stage back ONLY when it is still on the speech sheets: a tap reaction
+    // that took them mid-reply plays its round.
+    void onReplyStageStarted();
+    void onReplyStageDelta();
+    void onReplyStageTextSettled();
+    void onReplyStageSettled();
+    void onSpeechStageEnded();
+    void applySpeechStage(speech_stage::Stage next);
+    bool ownsSpeechStage() const;
+    // The talk pose that outlived its turn (a proactive line, or a reply the
+    // voice kept reading) ends when its bubble goes away.
+    void endTalkForBubble();
+    // One place that recomputes isSpeaking() and emits on a real flip; every
+    // path that touches the synthesis/queue/player state calls it.
+    void updateSpeaking();
+    // The bounded goodbye (behaviour/Farewell.h): wave, fade, quit.
+    void beginFarewell();
+    // The welcome-back greeting (2026-12-18 survey, P1-9): the pet-side gates
+    // (paused, asleep, busy, a menu or bubble on screen) around the pure
+    // rule proactive::returnGreeting(), which decides whether the first touch
+    // after a long absence is answered with a Miss or Reunion line at once.
+    bool returnGreetingFor(proactive::Category* out) const;
+    // The one speaking path every self-initiated line shares -- the proactive
+    // timer's and the welcome-back greeting's: stamp her last line, mark the
+    // introduction done, open the reply bubble and ride the standard signal
+    // chain. The pending flag makes the speech stage take Talk at once.
+    void speakProactiveLine(const QString& line);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -672,6 +723,23 @@ void rebuildMenu();
     QTimer* proactiveTimer_ = nullptr;
     qint64 lastUserInteractionSecs_ = -1;
     qint64 lastProactiveSecs_ = -1;
+    // The first-meeting split (2026-12-18): she introduces herself once before
+    // any interaction exists, and never again. In-memory on purpose -- a
+    // restart before the user ever answered is a new hello, which is honest.
+    bool introduced_ = false;
+    // The speech stage (behaviour/SpeechStage.h): Think while the model works,
+    // Talk while the words arrive or the voice reads them. The proactive flag
+    // marks a talk pose that belongs to its bubble; the pending flag hands the
+    // "this reply is a proactive line" fact from maybeProactive() to the
+    // synchronous replyStarted that sayProactive() emits.
+    speech_stage::Stage speechStage_ = speech_stage::Stage::None;
+    bool speechIsProactive_ = false;
+    bool proactiveLinePending_ = false;
+    // isSpeaking()'s stored value, so updateSpeaking() emits only on a flip.
+    bool speaking_ = false;
+    // True from the first farewell's first frame until quit; a second quit
+    // request in that window ends the goodbye at once.
+    bool farewellActive_ = false;
     // Set by beginFling(), cleared by the first bounce of that throw.
     bool flingBounceNoted_ = false;
     // §10.6 / §10.8: the idle scheduler's memory (run length and the parking slot).

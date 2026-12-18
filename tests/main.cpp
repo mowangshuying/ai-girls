@@ -33,6 +33,8 @@ int tst_bubble();
 int tst_affinity();
 int tst_schedule();
 int tst_rest();
+int tst_speech();
+int tst_farewell();
 
 namespace {
 
@@ -82,6 +84,11 @@ const Suite kSuites[] = {
     // sleep/wake switch and the deep-night lean for the idle draw
     // (behaviour/RestSchedule.h).
     {"rest", &tst_rest},
+    // The survey's second batch (2026-12-18): her body while she talks -- the
+    // speech stage machine (behaviour/SpeechStage.h) and the bubble's
+    // post-speech hold -- and the bounded goodbye (behaviour/Farewell.h).
+    {"speech", &tst_speech},
+    {"farewell", &tst_farewell},
 };
 
 // CMake injects the list of suite translation units it actually compiled
@@ -177,8 +184,14 @@ bool everyCompiledSuiteIsRegistered(QStringList* complaints)
 // adds the webrules suite: 226 assertions over the URL gate, the SSRF host
 // guard, the redirect policy, size gates, content dispatch, HTML->text, the
 // receipt shape and the {{fetch:网址}} marker. Measured 2026-12-17:
-// ASSERTS=8887, floor 8885 (same two-below rule).
-constexpr int kMinAssertsFloor = 9003;
+// ASSERTS=8887, floor 8885 (same two-below rule). The rest layer (2026-12-18,
+// tst_rest 118) measured 9005, floor 9003. The survey's second batch the same
+// day -- the speech stage (new suite `speech`, 82) with the first-meeting split
+// in proactive (+6, now 52) and the goodbye (new suite `farewell`, 21: the
+// cold-wave timing rides with it) -- measured ASSERTS=9114, floor 9112. The
+// welcome-back greeting (same day, P1-9: proactive::returnGreeting, +12,
+// proactive now 64) measured ASSERTS=9126, floor 9124.
+constexpr int kMinAssertsFloor = 9124;
 
 } // namespace
 

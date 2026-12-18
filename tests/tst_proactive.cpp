@@ -126,6 +126,77 @@ void testCategoryBoundaries()
   CHECK(proactive::categoryFor(ctx(5, 50, 60, -1)) == proactive::Category::Night);
 }
 
+// The first-meeting split (2026-12-18 survey, P0): a user she has never met
+// gets the introduction, never "I missed you"; once she has said hello without
+// an answer she misses them (not a reunion); and the default context -- every
+// existing caller -- reads as post-meeting. The gate is untouched by the split:
+// the hello is actually spoken in the daytime.
+void testFirstMeetingSplit()
+{
+  CHECK(proactive::Context().everInteracted == true);
+  CHECK(proactive::Context().introduced == false);
+
+  proactive::Context first = ctx(8, 50, 30 * 24 * 3600, -1);
+  first.everInteracted = false;
+  CHECK(proactive::categoryFor(first) == proactive::Category::FirstMeet);
+  CHECK(proactive::confidence(first) >= proactive::kConfidenceThreshold);
+
+  proactive::Context helloUnanswered = first;
+  helloUnanswered.introduced = true;
+  CHECK(proactive::categoryFor(helloUnanswered) == proactive::Category::Miss);
+
+  // A met user is unaffected by the introduced flag: long apart is still a reunion.
+  proactive::Context met = first;
+  met.everInteracted = true;
+  met.introduced = true;
+  CHECK(proactive::categoryFor(met) == proactive::Category::Reunion);
+}
+
+// The welcome-back greeting (2026-12-18 survey, P1-9): the first touch after a
+// long absence answers at once -- only for somebody she has met, only when the
+// absence already reads as Miss or Reunion, and never inside the quiet window
+// after her own last line. No confidence gate: the touch is the user's.
+void testReturnGreeting()
+{
+  proactive::Category out = proactive::Category::Morning;
+
+  // Three hours apart: a Miss line, on the touch.
+  proactive::Context back = ctx(15, 50, 3 * 3600, -1);
+  CHECK(proactive::returnGreeting(back, &out));
+  CHECK(out == proactive::Category::Miss);
+
+  // Days apart: a Reunion line.
+  back.secsSinceLastInteraction = 3 * 24 * 3600;
+  CHECK(proactive::returnGreeting(back, &out));
+  CHECK(out == proactive::Category::Reunion);
+
+  // A short absence is no absence: the touch gets its ordinary reaction.
+  back.secsSinceLastInteraction = 2 * 3600 - 1;
+  CHECK(!proactive::returnGreeting(back, &out));
+  back.secsSinceLastInteraction = 0;
+  CHECK(!proactive::returnGreeting(back, &out));
+
+  // She just spoke up: the user may have heard it; not twice.
+  back.secsSinceLastInteraction = 3 * 24 * 3600;
+  back.secsSinceLastProactive = 600;  // == kQuietAfterInteractionSecs
+  CHECK(!proactive::returnGreeting(back, &out));
+  back.secsSinceLastProactive = 601;
+  CHECK(proactive::returnGreeting(back, &out));
+
+  // A stranger gets no reunion: the introduction has its own clock.
+  back.secsSinceLastProactive = -1;
+  back.everInteracted = false;
+  back.introduced = true;
+  CHECK(!proactive::returnGreeting(back, &out));
+
+  // A null out is allowed; deep night does not silence a touch the user made.
+  back.everInteracted = true;
+  CHECK(proactive::returnGreeting(back, nullptr));
+  back.hourOfDay = 3;
+  CHECK(proactive::returnGreeting(back, &out));
+  CHECK(out == proactive::Category::Reunion);
+}
+
 // The draw is deterministic in the seed, tolerates a negative one, refuses an
 // empty corpus, and reaches every slot.
 void testPickIndexDeterministic()
@@ -183,6 +254,8 @@ int tst_proactive()
   testNeverSpokeGetsFullCooldown();
   testCategoryReunionBeatsDaypart();
   testCategoryBoundaries();
+  testFirstMeetingSplit();
+  testReturnGreeting();
   testPickIndexDeterministic();
   testPendingFollowUpBoostsLonging();
 

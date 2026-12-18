@@ -164,6 +164,19 @@ inline bool shouldDismiss(qint64 nowElapsedMs, qint64 deadlineMs)
     return nowElapsedMs >= deadlineMs;
 }
 
+// The voice holds the bubble (2026-12-18 survey, P0; dsh-pet's rule: a bubble
+// that closes before she finishes reading its words is "the text is gone and
+// the voice is still talking"). While her voice reads the reply the deadline
+// is -1 -- the same "nothing is due" reading a live stream has -- and when the
+// voice ends the bubble gets this short extra hold, measured on the same
+// elapsed clock, so the words stay a moment after the sound stops.
+constexpr qint64 kPostSpeechHoldMs = 1500;
+
+inline qint64 postSpeechDeadline(qint64 elapsedMs)
+{
+    return dismissDeadline(elapsedMs, kPostSpeechHoldMs);
+}
+
 // Split a settled reply into the segments the bubble shows one after another
 // (2026-12-15, multi-part replies): paragraphs are separated by BLANK lines -- a
 // single newline is a soft wrap inside one paragraph and stays together. Each

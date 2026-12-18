@@ -11,6 +11,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPixmap>
+#include <QPropertyAnimation>
 #include <QPushButton>
 #include <QGuiApplication>
 #include <QRandomGenerator>
@@ -217,6 +218,15 @@ const char *const kReunionLines[kProactiveLinesPerCategory] = {
     "你终于来啦!我好想你呀。",
     "好久不见!这几天过得怎么样?",
     "见到你太开心啦,快和我说说话。",
+};
+// 初见语料(2026-12-18 调研 P0,Coopanion 首次运行引导的一句话版):全新安装、
+// 从未互动时说的第一句——自我介绍 + 问名字。用户一回答,模型自然会调
+// {{profile:}} 把称呼记进档案,不需要专门的引导 UI。打过招呼却没等到回应的,
+// 走想念语料,不当久别重逢。
+const char *const kFirstMeetLines[kProactiveLinesPerCategory] = {
+    "初次见面,我是ai娘,请多指教啦。你叫什么名字呀?",
+    "你好呀,我是ai娘,今天开始就住在你桌面啦。该怎么称呼你呢?",
+    "呀,第一次见到你!我是ai娘。可以告诉我你的名字吗?",
 };
 
 // Same seed, same line: the deterministic draw the unit test pins; the runtime
@@ -612,6 +622,13 @@ conversation_->appendSystemNote(
         // clears in sendRecorded/asrFinished; clearing again is idempotent.
         bargeInVoice();
     });
+    // The speech stage (2026-12-18 survey, P0): she thinks while the model
+    // works and talks while the words arrive. The text-settled edge is
+    // connected in setupVoice() AFTER speakReply, so it sees whether the
+    // voice just took over the reply.
+    connect(conversation_, &PetConversation::replyStarted, this, &Pet::onReplyStageStarted);
+    connect(conversation_, &PetConversation::replyDelta, this, &Pet::onReplyStageDelta);
+    connect(conversation_, &PetConversation::replySettled, this, &Pet::onReplyStageSettled);
 }
 
 void Pet::bargeInVoice()
@@ -623,6 +640,7 @@ void Pet::bargeInVoice()
     awaitingTts_ = false;
     speakQueue_.clear();
     conversation_->postStatus(QString());
+    updateSpeaking();  // the silence is an edge too: the bubble and the talk pose both release
 }
 
 // One recorder, one player, one endpoint client, plus the settled-reply-to-speech wiring.
@@ -677,8 +695,10 @@ void Pet::setupVoice()
             // D-23: through the conversation's status channel, so the 会话 page sees
             // it too when the bubble is hidden (the old showStatus was silent there).
             conversation_->postStatus(tr("播放失败：没有可用的扬声器"));
+            updateSpeaking();  // nothing will ever play: release the held bubble and pose now
             return;
         }
+        updateSpeaking();  // the player is busy: the bubble holds from this edge
         // D-5 (2026-12-16): the next segment is synthesised when the queue runs
         // dry (AudioPlayer::finished below), not when the PREVIOUS synthesis
         // returned -- synthesising ahead of playback filled the clip queue and
@@ -688,8 +708,13 @@ void Pet::setupVoice()
         awaitingTts_ = false;
         conversation_->postStatus(tr("语音合成失败：%1").arg(reason));  // D-23
         pumpSpeakQueue();
+        updateSpeaking();
     });
     connect(conversation_, &PetConversation::replyTextSettled, this, &Pet::speakReply);
+    // The stage reads the voice's decision: connected after speakReply, so by
+    // the time it runs the synthesis this reply just started is already counted
+    // in isSpeaking() -- a talk pose held by the voice outlives the turn.
+    connect(conversation_, &PetConversation::replyTextSettled, this, &Pet::onReplyStageTextSettled);
     // D-5 (2026-12-16): pump on playback end. stop() emits nothing (barge-in has
     // already cleared the queue), so this can never resurrect a dropped line.
     connect(player_, &AudioPlayer::finished, this, [this] {
@@ -699,6 +724,7 @@ void Pet::setupVoice()
         if (!awaitingTts_ && speakQueue_.isEmpty()) {
             conversation_->postStatus(QString());
         }
+        updateSpeaking();  // after the status line: the held bubble gets its post-speech hold last
     });
 }
 
@@ -913,6 +939,10 @@ void Pet::maybeProactive()
     // 跟进因子(2026-12-15):账本里有没问过的事 = 想开口的诚实理由之一,
     // 置信度门里的"想念"因子会为它加分(仍受深夜硬顶约束)。
     context.pendingFollowUp = conversation_->hasPendingFollowUp();
+    // 初见(2026-12-18 调研 P0):从未互动过的新用户听到的是自我介绍,
+    // 不是「我好想你」;打过一次招呼后按「想念」走,不当久别重逢。
+    context.everInteracted = lastUserInteractionSecs_ >= 0;
+    context.introduced = introduced_;
 
     if (proactive::confidence(context) < proactive::kConfidenceThreshold) {
         return;
@@ -929,9 +959,44 @@ void Pet::maybeProactive()
     if (line.isEmpty()) {
         return;
     }
-    lastProactiveSecs_ = now;
+    speakProactiveLine(line);
+}
+
+// 她自己开口的唯一路径(定时问候与久别重逢共用):记下"最后一句"的时间(冷却从
+// 这里算)、初见已打过招呼、打开回复态气泡、走标准信号链;pending 标记让舞台
+// 机器直接进说话态,说话姿态随气泡收起而结束。
+void Pet::speakProactiveLine(const QString& line)
+{
+    lastProactiveSecs_ = QDateTime::currentSecsSinceEpoch();
+    introduced_ = true;
+    // 这一句是主动搭话:replyStarted 是 sayProactive 同步发出的,舞台机器据这个
+    // 标记直接进说话态。sayProactive 在忙时会丢弃这一句,标记随之清掉,不留痕。
+    proactiveLinePending_ = true;
     ensureChatBubble()->openForProactive();
     conversation_->sayProactive(line);
+    proactiveLinePending_ = false;
+}
+
+// 久别重逢即时问候(2026-12-18 调研 P1-9):离开足够久之后的第一次触摸,当场说
+// 一句想念/重逢。由用户动作触发,没有打断风险,所以不走置信度门;但暂停/睡着
+// (叫醒的点击是闹钟)/回复在途/菜单或气泡开着时仍然安静。规则本体是纯函数
+// proactive::returnGreeting(Miss/Reunion 才问候,自己刚说过话的静默窗内不重复)。
+bool Pet::returnGreetingFor(proactive::Category* out) const
+{
+    if (!playing_ || isAsleep() || conversation_->isBusy()) {
+        return false;
+    }
+    if ((headMenu_ && headMenu_->isVisible()) || (chatBubble_ && chatBubble_->isVisible())) {
+        return false;  // 正在操作菜单,或她正在和你说话
+    }
+    proactive::Context context;
+    context.hourOfDay = QTime::currentTime().hour();
+    context.affinity = affinity_.score;
+    context.everInteracted = lastUserInteractionSecs_ >= 0;
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    context.secsSinceLastInteraction = context.everInteracted ? now - lastUserInteractionSecs_ : 0;
+    context.secsSinceLastProactive = lastProactiveSecs_ < 0 ? -1 : now - lastProactiveSecs_;
+    return proactive::returnGreeting(context, out);
 }
 
 QString Pet::proactiveLineFor(proactive::Category category) const
@@ -949,6 +1014,8 @@ QString Pet::proactiveLineFor(proactive::Category category) const
             return pickProactiveLine(kMissLines);
         case proactive::Category::Reunion:
             return pickProactiveLine(kReunionLines);
+        case proactive::Category::FirstMeet:
+            return pickProactiveLine(kFirstMeetLines);
     }
     return QString();
 }
@@ -958,6 +1025,111 @@ QString Pet::followUpLineFor(const QString& what) const
     const int index =
         proactive::pickIndex(kFollowUpTemplateCount, QDateTime::currentMSecsSinceEpoch());
     return index < 0 ? QString() : QString::fromUtf8(kFollowUpTemplates[index]).arg(what);
+}
+
+// ---- 舞台:她说话时的身体(2026-12-18 调研 P0,behaviour/SpeechStage.h)------------
+//
+// 思考冒泡循环在模型工作时上台,首个增量到达换成随机一条碎碎念循环;回复
+// 定稿后,若她的声音还在念(且气泡露着她的字)、或这是随气泡停留的主动搭话,
+// 说话姿态留到声音结束/气泡收起,否则立刻交还舞台。舞台只以循环覆盖(与
+// 睡姿同一机制)的形式借用,只有这台机器结束它;睡着、手里有人(拖拽/抛掷)、
+// 暂停时都不接管。四段素材都是 10 秒整段,冷解码约 1.4 s——首 token 比解码
+// 快时思考段自然被说话段顶掉,它恰好在模型慢时才有戏。
+namespace {
+// 主动搭话的说话姿态随气泡收起而结束;气泡最长停 6 s,再给一句朗读留余量。
+// 兜底时钟:气泡的 Hide 事件才是正常出口,这条只在它因故没来时收尾。
+constexpr int kProactiveTalkMaxMs = 12000;
+} // namespace
+
+void Pet::onReplyStageStarted()
+{
+    speech_stage::Gate gate;
+    gate.asleep = isAsleep();
+    gate.handsOn = dragging_ || flinging_;
+    gate.paused = !playing_;
+    speechIsProactive_ = proactiveLinePending_;
+    applySpeechStage(speech_stage::onReplyStarted(speechStage_, gate, speechIsProactive_));
+}
+
+void Pet::onReplyStageDelta()
+{
+    applySpeechStage(speech_stage::onFirstDelta(speechStage_));
+}
+
+void Pet::onReplyStageTextSettled()
+{
+    // 她的声音接手了这条回复、且气泡露着她的字时,说话姿态留给声音;否则此刻
+    // 交还——必须早于工具派发,派发的 display 走它自己的覆盖,不能被这里切掉。
+    const bool voiceOnStage = isSpeaking() && chatBubble_ && chatBubble_->isVisible();
+    applySpeechStage(speech_stage::onReplyTextSettled(speechStage_, voiceOnStage, speechIsProactive_));
+}
+
+void Pet::onReplyStageSettled()
+{
+    // A Think that never became a word (a failure before any delta) is released here;
+    // a held Talk keeps its keeper.
+    const bool voiceOnStage = isSpeaking() && chatBubble_ && chatBubble_->isVisible();
+    applySpeechStage(speech_stage::onReplySettled(speechStage_, speechIsProactive_ || voiceOnStage));
+}
+
+void Pet::onSpeechStageEnded()
+{
+    applySpeechStage(speech_stage::onSpeechEnded(speechStage_, speechIsProactive_));
+}
+
+void Pet::applySpeechStage(speech_stage::Stage next)
+{
+    if (next == speechStage_) {
+        return;
+    }
+    speechStage_ = next;
+    if (next == speech_stage::Stage::None) {
+        const bool ours = ownsSpeechStage();
+        speechIsProactive_ = false;
+        if (ours) {
+            endOverride();  // only when the speech sheets really hold the stage
+        }
+        return;
+    }
+    const bool think = next == speech_stage::Stage::Think;
+    const QString file = think
+        ? QString::fromLatin1(speech_stage::kThinkSheet)
+        : QString::fromLatin1(speech_stage::talkSheetAt(
+              speech_stage::pickTalkIndex(QDateTime::currentMSecsSinceEpoch())));
+    qInfo().noquote() << QStringLiteral("舞台：%1（%2 循环上台）")
+                             .arg(think ? QStringLiteral("思考中") : QStringLiteral("说话中"), file);
+    playOverride(file, /*loopUntilStopped=*/true, override_policy::OverridePolicy::ambient());
+    if (!think && speechIsProactive_) {
+        QTimer::singleShot(kProactiveTalkMaxMs, this, [this] { endTalkForBubble(); });
+    }
+}
+
+bool Pet::ownsSpeechStage() const
+{
+    const QString wanted = (wantedMode_ == Wanted::OverrideOnce || wantedMode_ == Wanted::OverrideLoop)
+        ? wantedFile_
+        : QString();
+    return speech_stage::ownsStage(overrideFile_, wanted);
+}
+
+void Pet::endTalkForBubble()
+{
+    if (speechStage_ == speech_stage::Stage::Talk && speechIsProactive_) {
+        applySpeechStage(speech_stage::Stage::None);
+    }
+}
+
+void Pet::updateSpeaking()
+{
+    const bool next = awaitingTts_ || !speakQueue_.isEmpty() || (player_ && player_->isPlaying());
+    if (speaking_ == next) {
+        return;
+    }
+    speaking_ = next;
+    emit speakingChanged(next);
+    if (!next) {
+        onSpeechStageEnded();  // the voice let go: a talk pose it kept is released
+    }
 }
 
 void Pet::restartIdleCountdown()
@@ -2210,6 +2382,11 @@ void Pet::mouseReleaseEvent(QMouseEvent* event)
         // cancel the reaction in the same event -- a cached sheet would be on stage for zero
         // frames and a cold one would never be applied at all.
         QString reactionFile;
+        // 久别重逢(2026-12-18 调研 P1-9):这次松手要不要以一句问候作答。必须在下面的
+        // 尾部之前量好——尾部的 noteUserAttention() 会把这次触摸记成"最近一次互动",
+        // 离开时长就归零了。问候在尾部与舞台交还之后才说出口。
+        bool greetAfterRelease = false;
+        proactive::Category greetWith = proactive::Category::Reunion;
         // The anti-repeat reads the stage here (§4.2): after the cleanup both overrideFile_ and
         // a still-decoding wanted sheet are gone, so the "wave already on stage" answer -- on
         // stage OR pending -- must be taken before the hand-back.
@@ -2260,6 +2437,8 @@ void Pet::mouseReleaseEvent(QMouseEvent* event)
                 reactionFile = QString::fromLatin1(rest_schedule::kWakeSheet);
                 break;
             }
+            // 久别重逢(P1-9):量在账本与尾部之前——这次触摸之后"离开时长"就没了。
+            greetAfterRelease = returnGreetingFor(&greetWith);
             noteAttentionTap();
             qInfo().noquote()
                 << QStringLiteral("手势：轻点（好感计数 %1）").arg(attentionDebt_);
@@ -2284,6 +2463,11 @@ void Pet::mouseReleaseEvent(QMouseEvent* event)
                 } else {
                     lastTierReactionMs_ = nowMs;
                 }
+            }
+            if (greetAfterRelease) {
+                // The greeting IS the reaction: her talking posture takes the stage
+                // with the line, so the wave is not served only to be replaced.
+                reactionFile.clear();
             }
             break;
         case gesture::Gesture::DoubleTap:
@@ -2323,6 +2507,17 @@ void Pet::mouseReleaseEvent(QMouseEvent* event)
             // onSheetDecoded() with the same OverrideOnce mode, handed back by onTick() when
             // the round finishes -- §4.4's one-round override, no zero-frame show.
             serveGestureFile(reactionFile);
+        }
+        if (greetAfterRelease) {
+            // 久别重逢(P1-9):舞台已交还、这次触摸已记为最近互动,现在说出口。
+            const QString line = proactiveLineFor(greetWith);
+            if (!line.isEmpty()) {
+                qInfo().noquote() << QStringLiteral("久别重逢：轻点得到一句问候（%1）")
+                                         .arg(greetWith == proactive::Category::Reunion
+                                                  ? QStringLiteral("重逢")
+                                                  : QStringLiteral("想念"));
+                speakProactiveLine(line);
+            }
         }
         // The drag is the third entry on the §10.2 exception list. The grace window can run out
         // while the button is still held -- the timer then refuses to make the window
@@ -2654,6 +2849,19 @@ void Pet::serveGestureFile(const QString& file)
 // from looking like a frozen frame.
 void Pet::onPat()
 {
+    // 久别重逢(P1-9):一次抚摸就是"我回来了",当场以一句问候作答,害羞/咯咯笑的
+    // 常规反应让位——说话姿态会随那句一起上台。这次抚摸同时记为最近互动。
+    proactive::Category greetWith = proactive::Category::Reunion;
+    if (returnGreetingFor(&greetWith)) {
+        qInfo().noquote() << QStringLiteral("手势：摸头（久别重逢，一句问候）");
+        noteAffinity(affinity::Event::Pat);
+        lastUserInteractionSecs_ = QDateTime::currentSecsSinceEpoch();
+        const QString line = proactiveLineFor(greetWith);
+        if (!line.isEmpty()) {
+            speakProactiveLine(line);
+        }
+        return;
+    }
     int index = patReaction_ % kGesturePatSheetCount;
     // The counter advances up front: serveGestureFile() may park this one, and the next rub
     // still deserves the other sheet rather than the same parked candidate twice.
@@ -2668,12 +2876,70 @@ void Pet::onPat()
 
 void Pet::closeEvent(QCloseEvent* event)
 {
+    // Esc is documented as "exit the app" (see main.cpp: quitOnLastWindowClosed is
+    // disabled so that closing the AiGirls window cannot kill the pet, which means
+    // the promise has to be kept here explicitly). Since 2026-12-18 the exit has a
+    // goodbye in front of it (behaviour/Farewell.h): the farewell needs the window
+    // on screen, so the close is refused and the quit arrives from the farewell's
+    // own clock; every instant path -- busy, hands on, asleep, hidden, already
+    // leaving -- still quits right here.
+    if (!farewellActive_
+        && farewell::shouldPlay(playing_, isVisible(), conversation_ && conversation_->isBusy(),
+                                dragging_ || flinging_, isAsleep(), false)) {
+        event->ignore();
+        requestQuit();  // saves state, waves, quits
+        return;
+    }
     saveState();
     QWidget::closeEvent(event);
-    // Esc is documented as "exit the app". quitOnLastWindowClosed is disabled
-    // (see main.cpp) so that closing the AiGirls window cannot kill the
-    // pet, which means the promise has to be kept here explicitly.
     qApp->quit();
+}
+
+void Pet::requestQuit()
+{
+    if (farewellActive_) {
+        qApp->quit();  // a second ask ends the goodbye at once
+        return;
+    }
+    saveState();
+    if (!farewell::shouldPlay(playing_, isVisible(), conversation_->isBusy(), dragging_ || flinging_,
+                              isAsleep(), false)) {
+        qApp->quit();
+        return;
+    }
+    beginFarewell();
+}
+
+// 告别(2026-12-18 调研 P0,behaviour/Farewell.h):元气挥手循环上台,先停一下再
+// 渐隐,kQuitMs 到点无论动画有没有落地都退出——冷解码、隐藏窗口、合成器不吃
+// windowOpacity,都不能把进程留在桌上。气泡不能活得比她久,借出去的舞台先收回,
+// 让挥手是台上唯一的东西。
+void Pet::beginFarewell()
+{
+    farewellActive_ = true;
+    // 冷表(还没解码过的挥手表)要 ~1.4 s 才上台:停留把这段算进去,否则窗口在
+    // 挥手出现前就淡掉了;热表走标称节拍。退出时钟始终独立、有界。
+    const farewell::Timing timing =
+        farewell::timing(sheetCache_.contains(QString::fromLatin1(farewell::kFarewellSheet)));
+    qInfo().noquote() << QStringLiteral("告别：%1 循环上台，%2 ms 后退出")
+                             .arg(QString::fromLatin1(farewell::kFarewellSheet))
+                             .arg(timing.quitMs);
+    if (chatBubble_) {
+        chatBubble_->closeBubble();
+    }
+    speechStage_ = speech_stage::Stage::None;
+    speechIsProactive_ = false;
+    endOverride();
+    playOverride(QString::fromLatin1(farewell::kFarewellSheet), /*loopUntilStopped=*/true,
+                 override_policy::OverridePolicy::ambient());
+    QTimer::singleShot(timing.holdMs, this, [this] {
+        auto* fade = new QPropertyAnimation(this, "windowOpacity", this);
+        fade->setDuration(farewell::kFadeMs);
+        fade->setStartValue(1.0);
+        fade->setEndValue(0.0);
+        fade->start(QAbstractAnimation::DeleteWhenStopped);
+    });
+    QTimer::singleShot(timing.quitMs, this, [this] { qApp->quit(); });
 }
 
 QString Pet::positionNoteText() const
@@ -2731,6 +2997,8 @@ bool Pet::eventFilter(QObject* watched, QEvent* event)
             // The microphone belongs to this surface and to nothing else: closing it
             // ends the capture, as a cancellation rather than a finished sentence.
             cancelRecording();
+            // A proactive line's talk pose belongs to this bubble: it leaves with it.
+            endTalkForBubble();
             // The walk a model call parked while the bubble was open leaves with the
             // bubble: flushParkedWalk() re-checks everything, so this is a no-op
             // unless she is actually free to walk now.

@@ -203,7 +203,9 @@ HeadMenu* Pet::ensureHeadMenu()
         presentMainWindow();
         noteUserAttention();
     });
-    connect(headMenu_->quitButton(), &QPushButton::clicked, qApp, &QApplication::quit);
+    // Both quit entries go through Pet::requestQuit() (2026-12-18): the goodbye
+    // plays when the moment allows, and every escape hatch quits at once.
+    connect(headMenu_->quitButton(), &QPushButton::clicked, this, &Pet::requestQuit);
     return headMenu_;
 }
 
@@ -228,6 +230,10 @@ PetChatBubble* Pet::ensureChatBubble()
     connect(chatBubble_, &PetChatBubble::micClicked, this, &Pet::onBubbleMic);
     connect(chatBubble_, &PetChatBubble::speakClicked, this, &Pet::onBubbleSpeak);
     chatBubble_->setSpeaking(appConfig::voiceSpeak(false));
+    // The voice holds the reply (2026-12-18 survey, P0): while she reads the words
+    // aloud the bubble does not close, and gets a short hold when the sound stops.
+    connect(this, &Pet::speakingChanged, chatBubble_, &PetChatBubble::setSpeechActive);
+    chatBubble_->setSpeechActive(isSpeaking());
 
     return chatBubble_;
 }
@@ -448,7 +454,7 @@ FluPMenu* Pet::ensureMenu()
     quitAction_ = new FluAction(balancedGlyphIcon(FluAwesomeType::ChromeClose, menu_->getMenuItemIconWH()),
                                 tr("退出应用"), menu_);
     menu_->addAction(quitAction_);
-    connect(quitAction_, &QAction::triggered, qApp, &QApplication::quit);
+    connect(quitAction_, &QAction::triggered, this, &Pet::requestQuit);
 
     refreshChecks();
     return menu_;

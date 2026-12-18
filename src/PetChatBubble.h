@@ -106,6 +106,10 @@ public:
   // Volume/Mute for the speak-back toggle.
   void setRecording(bool on);
   void setSpeaking(bool on);
+  // Her voice's edge, driven by Pet::speakingChanged (2026-12-18): while true a
+  // settled exchange has no deadline -- the words stay until the sound stops --
+  // and on the falling edge it gets bubble::kPostSpeechHoldMs.
+  void setSpeechActive(bool active);
 
   QColor assistantFill() const { return assistantFill_; }
   void setAssistantFill(const QColor &color) { assistantFill_ = color; update(); }
@@ -190,6 +194,9 @@ private:
   bool recording_ = false;
   // Mirrors the persisted speak-back toggle; Pet keeps it in sync.
   bool speakOn_ = false;
+  // Mirrors Pet::isSpeaking(): true while her voice reads a reply aloud. A
+  // showing exchange is held (deadline -1) until the falling edge.
+  bool speechActive_ = false;
 
   Mode mode_ = Mode::Hidden;
   // The only clock the dwell rule reads: monotonic elapsed milliseconds, never

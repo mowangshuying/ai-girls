@@ -280,6 +280,9 @@ void Pet::speakReply(const QString& text)
     for (int i = 1; i < spokenParts.size(); ++i) {
         speakQueue_.append(spokenParts.at(i));
     }
+    // The synthesis in flight IS the speaking edge (2026-12-18): the bubble that
+    // shows this reply holds from here, and the talk pose outlives the turn.
+    updateSpeaking();
 }
 
 QString Pet::nativeVoiceBase(const QString& baseUrl) const

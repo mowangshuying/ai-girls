@@ -204,11 +204,13 @@ int main(int argc, char** argv)
                                                  QStringLiteral("打印主窗口与各页面的最小尺寸约束后退出（诊断窗口高度被锁问题；纯文本通道，不写任何偏好设置）。"));
     const QCommandLineOption sleepOption(QStringLiteral("sleep"),
                                          QStringLiteral("启动即哄睡（真实窗口自检：睡着=完全安静，点她一下叫醒；日志打「哄睡/醒来」）。"));
+    const QCommandLineOption farewellOption(QStringLiteral("farewell"),
+                                            QStringLiteral("启动 1.5 s 后走告别退出（真实窗口自检：挥手循环上台、渐隐、约 2.8 s 内退出；日志打「告别」）。"));
 
     parser.addOptions({packOption, actionOption, scaleOption, decodeOption, resOption, listOption, dumpOption, outOption,
                        menuShotOption, menuTreeOption, menuRowsOption, verifyOption, gaitOption, trayIconOption,
                        headMenuOption, chatBubbleOption, walkToolOption, windowMinSizeOption,
-                        traceOption, affinityOption, seedOption, hourOption, sleepOption});
+                        traceOption, affinityOption, seedOption, hourOption, sleepOption, farewellOption});
     parser.process(app);
 
     const QString resourceDir = resolveResourceDir(parser.value(resOption));
@@ -311,6 +313,14 @@ int main(int argc, char** argv)
     // matters for a live exec() run.
     if (parser.isSet(sleepOption)) {
         window.setAsleep(true);
+    }
+
+    // --farewell (2026-12-18): the real-window self-check entry for the goodbye
+    // -- every quit path lands in Pet::requestQuit(), so one call exercises
+    // the wave, the fade and the bounded quit; the process must be gone about
+    // 2.8 s after launch (1.5 s + kQuitMs), never hanging on the animation.
+    if (parser.isSet(farewellOption)) {
+        QTimer::singleShot(1500, &window, [&window] { window.requestQuit(); });
     }
 
     if (parser.isSet(menuShotOption)) {

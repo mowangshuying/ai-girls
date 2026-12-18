@@ -31,6 +31,12 @@ struct Context
     qint64 secsSinceLastProactive = -1;   // her last spoken-up line; -1 = never
     bool pendingFollowUp = false;  // the ledger holds a note she has not asked
                                    // after yet -- an honest reason to want to talk
+    // The first-meeting split (2026-12-18 survey, P0): a pet that has never
+    // met the user must introduce herself, not say "I missed you". Both
+    // default to the post-meeting reading so every existing caller and test
+    // keeps its behaviour.
+    bool everInteracted = true;    // the user has said or touched something, ever
+    bool introduced = false;       // ...and she has already said hello once
 };
 
 // Hard caps and floors, all part of the behaviour contract and pinned by tests.
@@ -111,12 +117,20 @@ inline int confidence(const Context &c)
     return clampScore(score, 0, 100);
 }
 
-enum class Category { Morning, Afternoon, Evening, Night, Miss, Reunion };
+enum class Category { Morning, Afternoon, Evening, Night, Miss, Reunion, FirstMeet };
 
 // Which corpus to draw from. Being apart for a long time outranks the time of
-// day -- "好久不见" beats "晚上好": the reunion is the truer thing to say.
+// day -- "好久不见" beats "晚上好": the reunion is the truer thing to say --
+// except when there is nobody to reunite with: a user she has never met gets
+// the introduction (Coopanion's first-run guide, in one line), and once she
+// has said hello without an answer she misses them rather than welcoming them
+// back. The confidence gate is unchanged by the split -- the longing factor
+// still counts a never-interacted user as long missed, so the hello is spoken.
 inline Category categoryFor(const Context &c)
 {
+    if (!c.everInteracted) {
+        return c.introduced ? Category::Miss : Category::FirstMeet;
+    }
     if (c.secsSinceLastInteraction >= 24 * 60 * 60) {
         return Category::Reunion;
     }
@@ -133,6 +147,33 @@ inline Category categoryFor(const Context &c)
         return Category::Evening;
     }
     return Category::Night;
+}
+
+// The welcome-back greeting (2026-12-18 survey, P1-9; airi's "back at the
+// keyboard" trigger, on a touch instead of a keystroke): the FIRST touch after
+// a long absence is answered at once. Unlike the proactive timer this rides on
+// the user's own action, so it carries no interruption risk and needs no
+// confidence gate -- but it keeps three restraints: she greets only somebody
+// she has met (a first meeting is the introduction's job, on its own clock),
+// only when the absence already reads as Miss or Reunion, and never within the
+// quiet window after her own last line -- words the user may just have heard
+// are not said twice. Writes the corpus into `out` when it returns true.
+inline bool returnGreeting(const Context &c, Category *out)
+{
+    if (!c.everInteracted) {
+        return false;
+    }
+    const Category category = categoryFor(c);
+    if (category != Category::Miss && category != Category::Reunion) {
+        return false;
+    }
+    if (c.secsSinceLastProactive >= 0 && c.secsSinceLastProactive <= kQuietAfterInteractionSecs) {
+        return false;
+    }
+    if (out) {
+        *out = category;
+    }
+    return true;
 }
 
 // Deterministic draw: same seed, same line -- the property the unit test pins

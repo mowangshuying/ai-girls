@@ -220,9 +220,13 @@ void PetChatBubble::bindConversation()
       }
     }
     // Reading time, not a fixed timeout: how long the bubble stays is what the
-    // rendered reply costs (see bubble::dismissHoldMs).
+    // rendered reply costs (see bubble::dismissHoldMs). The voice holds it
+    // longer: her synthesis started on replyTextSettled (before this edge), so
+    // a reply she is about to read aloud gets no deadline until the sound stops.
     dismissHoldMs_ = bubble::dismissHoldMs(replyBubble_->displayLines());
-    dismissDeadline_ = bubble::dismissDeadline(clock_.elapsed(), dismissHoldMs_);
+    dismissDeadline_ = speechActive_
+        ? -1
+        : bubble::dismissDeadline(clock_.elapsed(), dismissHoldMs_);
     relayoutAndAnchor();
   });
 
@@ -248,7 +252,9 @@ void PetChatBubble::bindConversation()
     // settle tick must not close the bubble under a half-spoken sentence.
     // The status line is usually shorter than the reply it follows, so the hold
     // never shrinks -- a failure notice must not cut the answer it is explaining.
-    if (mode_ == Mode::Showing && !streaming_) {
+    // "朗读中…" is no reason to start a clock either: while the voice reads, the
+    // bubble is held and only its end sets the deadline (setSpeechActive).
+    if (mode_ == Mode::Showing && !streaming_ && !speechActive_) {
       dismissHoldMs_ = qMax(dismissHoldMs_, bubble::dismissHoldMs(statusBubble_->displayLines()));
       dismissDeadline_ = bubble::dismissDeadline(clock_.elapsed(), dismissHoldMs_);
     }
@@ -333,6 +339,21 @@ void PetChatBubble::setSpeaking(bool on)
   }
   speakOn_ = on;
   applyToolGlyphs();
+}
+
+// The voice holds the reply (2026-12-18 survey, P0; dsh-pet's rule that a
+// bubble never closes before she finishes reading its words). Pet reports its
+// speaking edge here; only a finished exchange on screen is put on a clock --
+// while composing there is nothing to dismiss, and a live stream owns -1
+// already. When the sound stops the bubble gets kPostSpeechHoldMs, measured
+// from this edge, so the words linger a moment after the voice.
+void PetChatBubble::setSpeechActive(bool active)
+{
+  speechActive_ = active;
+  if (mode_ != Mode::Showing || streaming_) {
+    return;
+  }
+  dismissDeadline_ = active ? -1 : bubble::postSpeechDeadline(clock_.elapsed());
 }
 
 void PetChatBubble::openComposer()
