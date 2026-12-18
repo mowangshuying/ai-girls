@@ -317,6 +317,15 @@ FluPMenu* Pet::ensureMenu()
     menu_->addAction(playToggle_);
     connect(playToggle_, &QAction::triggered, this, [this] { setPlaying(!playing_); });
 
+    // Sleep / wake (2026-12-18, behaviour/RestSchedule.h): her own daily
+    // rhythm, the 精华 taken from the sleeping desktop pets of the 2026-12-18
+    // survey (dsh-pet's 睡觉: asleep = total quiet, a tap wakes her;
+    // Mate-Engine's Sleep). The glyph doubles as the state indicator, like
+    // the row above: moon while awake, sun while asleep.
+    sleepToggle_ = new FluAction(FluAwesomeType::QuietHours, tr("哄睡"), menu_);
+    menu_->addAction(sleepToggle_);
+    connect(sleepToggle_, &QAction::triggered, this, [this] { setAsleep(!isAsleep()); });
+
     menu_->addSeparator();
 
     // Action switching: one submenu per manifest category, split into balanced
@@ -486,6 +495,11 @@ void Pet::refreshChecks()
         // setAwesomeType() re-renders the glyph for the active theme.
         playToggle_->setAwesomeType(playing_ ? FluAwesomeType::Pause : FluAwesomeType::Play);
     }
+    if (sleepToggle_) {
+        sleepToggle_->setText(isAsleep() ? tr("叫醒") : tr("哄睡"));
+        sleepToggle_->setAwesomeType(isAsleep() ? FluAwesomeType::Brightness
+                                                : FluAwesomeType::QuietHours);
+    }
     if (topmostToggle_) {
         topmostToggle_->setAwesomeType(topmost_ ? FluAwesomeType::PinnedFill : FluAwesomeType::Pin);
     }
@@ -524,6 +538,14 @@ void Pet::switchAction(const QString& key)
     if (!action) {
         qWarning().noquote() << QStringLiteral("动作清单里找不到：%1").arg(key);
         return;
+    }
+    // A direct order is not a lullaby (2026-12-18): picking an action for a
+    // sleeping pet wakes her first, then takes the pick -- including picking
+    // the base again, which is a wake plus a hand-back. The pick replaces the
+    // sleep pose the way it replaces any other override; no startled round
+    // here -- the order supersedes it on purpose.
+    if (isAsleep()) {
+        applySleepState(false);
     }
     // An explicit pick becomes the new base. The comparison is against baseFile_,
     // not the sheet on screen, which may be an idle bit that is about to be

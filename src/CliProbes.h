@@ -17,7 +17,7 @@ namespace cli {
 int runVerifyAssets(ActionLibrary& library, const QString& outPath);
 int runGaitMetrics(ActionLibrary& library, qreal displayScale, qreal decodeScale, const QString& outPath);
 int runScheduleTrace(ActionLibrary& library, const QString& baseAction, int beats, int affinityArg,
-                     quint32 seed, const QString& outPath);
+                     quint32 seed, int hourArg, const QString& outPath);
 int runListActions(ActionLibrary& library, const QString& outPath);
 int runDumpFrame(SpriteSheet& sheet, int dumpFrame, const QString& outPath);
 int runTrayIcon(const SpriteSheet& sheet, const QString& pngPath, const QString& outPath);

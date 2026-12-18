@@ -19,6 +19,7 @@
 #include "behaviour/GestureClassifier.h"
 #include "behaviour/OverridePolicy.h"
 #include "behaviour/Proactive.h"
+#include "behaviour/RestSchedule.h"
 #include "SpriteSheet.h"
 
 class ActionLibrary;
@@ -202,6 +203,12 @@ public:
     int affinityScore() const { return affinity_.score; }
     bool isAffinityEnabled() const { return affinity_.enabled; }
 
+    // Her own daily rhythm (2026-12-18, behaviour/RestSchedule.h): asleep is a
+    // TOTAL quiet state -- no idle beat, no proactive speech, the sleep pose
+    // (idle-dozing) looping on stage. Only the user's own hand ends it: the
+    // tray menu's 叫醒 row, or a tap on her.
+    bool isAsleep() const { return sleepState_ == rest_schedule::SleepState::Asleep; }
+
     // The single conversation the pet has, shared by the 会话 page and the speech
     // bubble (see PetConversation). Created with the pet, so it outlives both views:
     // closing the main window forgets nothing, and the bubble is just another surface
@@ -331,6 +338,10 @@ signals:
     // construction time no mirror is connected yet, the page reads the initial
     // value directly.
     void affinityChanged();
+    // Emitted from applySleepState() when the sleep state really moved (a
+    // tuck-in and a wake-up each fire once); the tray row reads the state on
+    // refresh, so this is for any future surface that wants to react.
+    void asleepChanged(bool asleep);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -375,6 +386,10 @@ public slots:
     // affinity::withEnabled() -- re-enabling moves the ledger to yesterday and
     // the score comes back as it was; nothing here ever touches the score.
     void setAffinityEnabled(bool enabled);
+    // The manual sleep switch (2026-12-18): the tray menu's 哄睡/叫醒 row and
+    // the --sleep self-check entry both land here. Idempotent; the rules live
+    // in behaviour/RestSchedule.h.
+    void setAsleep(bool asleep);
 
 private slots:
     void onTick();
@@ -470,6 +485,13 @@ void rebuildMenu();
     void syncAffinitySwitch();
     void settleAffinity();
     void noteAffinity(affinity::Event event);
+    // The rest layer (2026-12-18, behaviour/RestSchedule.h): the state flip
+    // (idempotent, logged, re-arms the idle countdown, refreshes the menu row,
+    // emits asleepChanged) lives here; the STAGE work differs by caller -- the
+    // menu path uses setAsleep(), a tap on her goes through the gesture tail so
+    // the wake reaction is never cancelled by a double hand-back, and an
+    // explicit action pick wakes her before taking the pick.
+    bool applySleepState(bool asleep);
     void persistAffinity() const;
     int todayDay() const;
     // Single-shot, re-armed to the next midnight: the day ledger is settled while the
@@ -576,6 +598,9 @@ void rebuildMenu();
     qreal displayScale_ = 0.32;
     int frame_ = 0;
     bool playing_ = true;
+    // Asleep is quieter than paused: nothing schedules, nothing speaks, the
+    // sleep pose loops on stage (2026-12-18, behaviour/RestSchedule.h).
+    rest_schedule::SleepState sleepState_ = rest_schedule::SleepState::Awake;
     bool dragging_ = false;
     bool topmost_ = true;
     // Click-through (docs/ai-girls-design.md §10.2). clickThrough_ holds the user's preference plus the
@@ -805,6 +830,7 @@ void rebuildMenu();
 
     FluPMenu* menu_ = nullptr;
     FluAction* playToggle_ = nullptr;
+    FluAction* sleepToggle_ = nullptr;
     FluAction* topmostToggle_ = nullptr;
     FluAction* clickThroughToggle_ = nullptr;
     FluAction* quitAction_ = nullptr;

@@ -44,6 +44,7 @@
 #include "behaviour/AttentionRules.h"
 #include "behaviour/IdleSchedule.h"
 #include "behaviour/Proactive.h"
+#include "behaviour/RestSchedule.h"
 #include "behaviour/ScrollScale.h"
 
 #include <functional>
@@ -884,6 +885,9 @@ void Pet::noteUserAttention()
 // 「空转不发声」纪律;主动开口是显式的例外),再说出去。
 void Pet::maybeProactive()
 {
+    if (rest_schedule::blocksProactive(sleepState_)) {
+        return;  // 睡着 = 不开口（哄睡是完全安静，2026-12-18）
+    }
     if (!playing_) {
         return;  // 暂停 = 安静
     }
@@ -962,7 +966,11 @@ void Pet::restartIdleCountdown()
         return;
     }
     const int span = kIdleDelayMaxMs - kIdleDelayMinMs;
-    idleTimer_->start(kIdleDelayMinMs + int(QRandomGenerator::global()->bounded(span + 1)));
+    const int delay = kIdleDelayMinMs + int(QRandomGenerator::global()->bounded(span + 1));
+    // The beat stretches at night (2026-12-18, behaviour/RestSchedule.h):
+    // fewer beats, not louder ones -- the wind-down hour runs at 150 %, deep
+    // night at 200 %, daytime untouched.
+    idleTimer_->start(rest_schedule::scaleIdleDelayMs(delay, QTime::currentTime().hour()));
 }
 
 bool Pet::beginTrip(const QString& gait, const WalkProfile& profile, int stepX,
@@ -1725,7 +1733,14 @@ void Pet::endOverride()
         return;
     }
     // Handing back does not wait on a decode: the base is pinned in the cache.
-    requestSheet(baseFile_, Wanted::HandBack);
+    // A sleeping pet hands back to the SLEEP pose instead of the base (2026-
+    // 12-18): a grab, a throw or a cut ambient bit must not wake her visually
+    // while the state stays asleep. The pose enters the cache the first time
+    // it is decoded and -- with the idle beats stopped -- nothing else evicts
+    // it, so the hand-back stays synchronous in practice; a cold decode just
+    // leaves the current sheet looping until the pose arrives.
+    requestSheet(isAsleep() ? QString::fromLatin1(rest_schedule::kSleepSheet) : baseFile_,
+                 Wanted::HandBack);
     // The hand-back is synchronous when the base is cached, which it is, so the reaction
     // issued after it takes the stage as the next override and no idle frame flashes.
     if (parkedArmed && !parkedFile.isEmpty()) {
@@ -2219,6 +2234,14 @@ void Pet::mouseReleaseEvent(QMouseEvent* event)
             noteAffinity(affinity::Event::DragGentle);
             break;
         case gesture::Gesture::Hold:
+            // Long-pressing a sleeping pet wakes her: a still hand is "pick me up",
+            // not a request for the bounce.
+            if (isAsleep()) {
+                qInfo().noquote() << QStringLiteral("手势：长按（睡着 → 叫醒）");
+                applySleepState(false);
+                reactionFile = QString::fromLatin1(rest_schedule::kWakeSheet);
+                break;
+            }
             // A still hand held past 500 ms means "pick me up". It is never speed measured --
             // that would fling the pet the user was just holding -- and it is rewarded with a
             // bounce instead of a silent hand-back (§4.1).
@@ -2227,6 +2250,16 @@ void Pet::mouseReleaseEvent(QMouseEvent* event)
             reactionFile = QString::fromLatin1(kGestureHoldSheet);
             break;
         case gesture::Gesture::Tap:
+            // A tap on a sleeping pet is the alarm clock, not attention: it
+            // wakes her (the startled round plays via the shared tail below)
+            // and touches neither the ledger nor the long-term score
+            // (2026-12-18, behaviour/RestSchedule.h).
+            if (isAsleep()) {
+                qInfo().noquote() << QStringLiteral("手势：轻点（睡着 → 叫醒）");
+                applySleepState(false);
+                reactionFile = QString::fromLatin1(rest_schedule::kWakeSheet);
+                break;
+            }
             noteAttentionTap();
             qInfo().noquote()
                 << QStringLiteral("手势：轻点（好感计数 %1）").arg(attentionDebt_);
@@ -2254,6 +2287,14 @@ void Pet::mouseReleaseEvent(QMouseEvent* event)
             }
             break;
         case gesture::Gesture::DoubleTap:
+            // A sleeping pet wakes to a double tap too; the ledger and the ticklish
+            // reaction both stay out of it.
+            if (isAsleep()) {
+                qInfo().noquote() << QStringLiteral("手势：双击（睡着 → 叫醒）");
+                applySleepState(false);
+                reactionFile = QString::fromLatin1(rest_schedule::kWakeSheet);
+                break;
+            }
             // §4.1 calls the second tap an upgrade rather than a wait, so whatever the first
             // tap put on stage is dropped by the tail cleanup before the ticklish reaction
             // takes it.
@@ -2462,6 +2503,58 @@ void Pet::armDayTimer()
     dayTimer_->start(int(std::max<qint64>(now.msecsTo(midnight) + 1000, 1000)));
 }
 
+// ---- 作息（2026-12-18, behaviour/RestSchedule.h） --------------------------------
+//
+// The state flip and the stage work are separate on purpose. applySleepState()
+// is the idempotent flip (log, countdown re-arm, menu refresh, signal); the
+// stage work differs by caller:
+//   * the tray menu goes through setAsleep(): a tuck-in ends whatever borrowed
+//     the stage and loops the sleep pose; a wake hands the stage back and
+//     plays the startled round;
+//   * a tap on a sleeping pet goes through mouseReleaseEvent's shared tail
+//     (endOverride() then serveGestureFile()) -- the SAME order every gesture
+//     reaction uses -- so the wake reaction can never be cancelled by a
+//     double hand-back (the self-cancellation bug the §4.2 fix removed);
+//   * an explicit action pick (switchAction) wakes her first, then takes the
+//     pick: an order to do something is not a lullaby.
+// No affinity and no attention-debt entry on any of these paths: a tap that
+// only wakes her is the alarm clock, not attention.
+bool Pet::applySleepState(bool asleep)
+{
+    const rest_schedule::SleepState next =
+        asleep ? rest_schedule::fallAsleep(sleepState_) : rest_schedule::wakeUp(sleepState_);
+    if (next == sleepState_) {
+        return false;  // idempotent: a double tuck-in / wake-after-the-wake is a no-op
+    }
+    sleepState_ = next;
+    if (asleep) {
+        qInfo().noquote() << QStringLiteral("哄睡：睡下，%1 循环上台")
+                                 .arg(QString::fromLatin1(rest_schedule::kSleepSheet));
+    } else {
+        qInfo().noquote() << QStringLiteral("醒来：交还舞台后补播 %1")
+                                 .arg(QString::fromLatin1(rest_schedule::kWakeSheet));
+    }
+    restartIdleCountdown();
+    refreshChecks();
+    emit asleepChanged(isAsleep());
+    return true;
+}
+
+void Pet::setAsleep(bool asleep)
+{
+    if (!applySleepState(asleep)) {
+        return;
+    }
+    if (asleep) {
+        endOverride();  // whatever borrowed the stage hands it back before she lies down
+        playOverride(QString::fromLatin1(rest_schedule::kSleepSheet), /*loopUntilStopped=*/true,
+                     override_policy::OverridePolicy::ambient());
+    } else {
+        endOverride();  // ends the sleep loop; the base takes the stage back
+        serveGestureFile(QString::fromLatin1(rest_schedule::kWakeSheet));
+    }
+}
+
 void Pet::scheduleIdleBeat()
 {
     // D-4 (2026-12-16): a hidden window keeps its schedule running -- draws,
@@ -2471,6 +2564,13 @@ void Pet::scheduleIdleBeat()
     // sprite off-screen -- that is a resting spot that stays alive. The gate is
     // visibility, not position: an off-screen pet still breathes.
     if (!isVisible()) {
+        restartIdleCountdown();
+        return;
+    }
+    // Asleep is TOTAL quiet (2026-12-18, behaviour/RestSchedule.h): the beat
+    // is not parked for later -- a sleeping pet owes no performances, and the
+    // sleep pose is already looping on stage.
+    if (rest_schedule::blocksIdleBeat(sleepState_)) {
         restartIdleCountdown();
         return;
     }
@@ -2499,8 +2599,13 @@ void Pet::scheduleIdleBeat()
     // standby-kind actions only) -- an empty group contributes zero candidates in
     // buildCandidates(), so the draw is idle sheets plus rest, nothing else.
 
-    const std::vector<idle_schedule::Candidate> candidates =
-        idle_schedule::buildCandidates(pool, affinity::orchestratorScore(affinity_));
+    // The deep-night lean (2026-12-18, behaviour/RestSchedule.h): the hour
+    // tilts the sleepy sheets up and the lively ones down; outside the
+    // wind-down tiltByNight is the identity, so daytime draws exactly as
+    // before.
+    const std::vector<idle_schedule::Candidate> candidates = rest_schedule::tiltByNight(
+        idle_schedule::buildCandidates(pool, affinity::orchestratorScore(affinity_)), pool,
+        QTime::currentTime().hour());
     const idle_schedule::Decision decision = idle_schedule::step(
         idleSchedule_, candidates, QRandomGenerator::global()->generateDouble(), busy);
     // Only a performance speaks. A rest -- drawn, forced by the cap, or kept for want of

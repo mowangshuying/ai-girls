@@ -181,6 +181,9 @@ int main(int argc, char** argv)
     const QCommandLineOption seedOption(QStringLiteral("seed"),
                                         QStringLiteral("--schedule-trace 用的随机种子（默认 20261210，结果可复现）。"),
                                         QStringLiteral("n"), QStringLiteral("20261210"));
+    const QCommandLineOption hourOption(QStringLiteral("hour"),
+                                        QStringLiteral("--schedule-trace 用的钟点 0-23（默认 -1 = 当前钟点；深夜钟点用于复现安静倾斜）。"),
+                                        QStringLiteral("n"), QStringLiteral("-1"));
 
     const QCommandLineOption trayIconOption(QStringLiteral("tray-icon"),
                                            QStringLiteral("只导出系统托盘图标为图片后退出（校验角色占比，不依赖 shell 托盘显示）。"),
@@ -199,11 +202,13 @@ int main(int argc, char** argv)
                                             QStringLiteral("spec"));
     const QCommandLineOption windowMinSizeOption(QStringLiteral("window-minsize"),
                                                  QStringLiteral("打印主窗口与各页面的最小尺寸约束后退出（诊断窗口高度被锁问题；纯文本通道，不写任何偏好设置）。"));
+    const QCommandLineOption sleepOption(QStringLiteral("sleep"),
+                                         QStringLiteral("启动即哄睡（真实窗口自检：睡着=完全安静，点她一下叫醒；日志打「哄睡/醒来」）。"));
 
     parser.addOptions({packOption, actionOption, scaleOption, decodeOption, resOption, listOption, dumpOption, outOption,
                        menuShotOption, menuTreeOption, menuRowsOption, verifyOption, gaitOption, trayIconOption,
                        headMenuOption, chatBubbleOption, walkToolOption, windowMinSizeOption,
-                        traceOption, affinityOption, seedOption});
+                        traceOption, affinityOption, seedOption, hourOption, sleepOption});
     parser.process(app);
 
     const QString resourceDir = resolveResourceDir(parser.value(resOption));
@@ -238,7 +243,8 @@ int main(int argc, char** argv)
     if (parser.isSet(traceOption)) {
         return cli::runScheduleTrace(library, parser.value(actionOption), parser.value(traceOption).toInt(),
                                      parser.value(affinityOption).toInt(),
-                                     quint32(parser.value(seedOption).toULongLong()), parser.value(outOption));
+                                     quint32(parser.value(seedOption).toULongLong()),
+                                     parser.value(hourOption).toInt(), parser.value(outOption));
     }
 
     if (parser.isSet(listOption)) {
@@ -298,6 +304,14 @@ int main(int argc, char** argv)
                      parser.value(menuRowsOption).toInt());
     window.restoreState();
     window.show();
+
+    // --sleep (2026-12-18): the real-window self-check entry for the rest
+    // layer -- she starts asleep (total quiet, logs 哄睡) and a synthetic tap
+    // wakes her. The capture probes below return on their own; this only
+    // matters for a live exec() run.
+    if (parser.isSet(sleepOption)) {
+        window.setAsleep(true);
+    }
 
     if (parser.isSet(menuShotOption)) {
         return cli::runMenuShot(window, parser.value(menuShotOption), parser.value(outOption));

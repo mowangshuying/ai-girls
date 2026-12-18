@@ -16,6 +16,7 @@
 #include <QRandomGenerator>
 #include <QStringList>
 #include <QTextStream>
+#include <QTime>
 
 #include <algorithm>
 #include <vector>
@@ -29,6 +30,7 @@
 #include "behaviour/ActionTool.h"
 #include "behaviour/Affinity.h"
 #include "behaviour/IdleSchedule.h"
+#include "behaviour/RestSchedule.h"
 
 #include <FluVNavigationView.h>
 #include <QGuiApplication>
@@ -121,7 +123,7 @@ namespace cli {
 // is exercised, and the random stream is seeded, so a run is reproducible. This checks the
 // scheduler and the pool -- NOT the window stack, which stays on the real-window channel.
 int runScheduleTrace(ActionLibrary& library, const QString& baseAction, int beats, int affinityArg,
-                     quint32 seed, const QString& outPath)
+                     quint32 seed, int hourArg, const QString& outPath)
 {
     if (beats < 1) {
         emitReport(QStringLiteral("--schedule-trace 需要至少 1 拍。"), outPath);
@@ -144,13 +146,21 @@ int runScheduleTrace(ActionLibrary& library, const QString& baseAction, int beat
     affinity::State relationship;
     relationship.score = affinityArg >= 0 ? affinity::clampScore(affinityArg)
                                           : appConfig::affinity(affinity::kInitial);
-    emitReport(QStringLiteral("调度回放：%1 拍，种子 %2，好感度 %3；池 待机 %4 / 亲和 %5 / 傲娇 %6")
+    // The same hour rule Pet::scheduleIdleBeat() reads: the wall clock, or an
+    // explicit --hour override so a midnight lean is reproducible at noon.
+    const int hour = hourArg >= 0 ? hourArg : QTime::currentTime().hour();
+    const QString hourTag = rest_schedule::isQuietHours(hour)
+        ? QStringLiteral("深夜安静")
+        : (rest_schedule::isSleepyHours(hour) ? QStringLiteral("困倦") : QStringLiteral("白昼"));
+    emitReport(QStringLiteral("调度回放：%1 拍，种子 %2，好感度 %3；池 待机 %4 / 亲和 %5 / 傲娇 %6；钟点 %7（%8）")
                    .arg(beats)
                    .arg(seed)
                    .arg(relationship.score)
                    .arg(pool.neutral.size())
                    .arg(pool.warm.size())
-                   .arg(pool.aloof.size()),
+                   .arg(pool.aloof.size())
+                   .arg(hour)
+                   .arg(hourTag),
                outPath);
 
     QRandomGenerator rng(seed);
@@ -164,8 +174,11 @@ int runScheduleTrace(ActionLibrary& library, const QString& baseAction, int beat
     int longest = 0;
     for (int beat = 1; beat <= beats; ++beat) {
         const bool busy = (beat % 7 == 0);
-        const std::vector<idle_schedule::Candidate> candidates =
-            idle_schedule::buildCandidates(pool, affinity::orchestratorScore(relationship));
+        // Same lean Pet::scheduleIdleBeat() applies (2026-12-18): outside the
+        // wind-down this is the identity, so daytime traces read as before.
+        const std::vector<idle_schedule::Candidate> candidates = rest_schedule::tiltByNight(
+            idle_schedule::buildCandidates(pool, affinity::orchestratorScore(relationship)), pool,
+            hour);
         const idle_schedule::Decision decision =
             idle_schedule::step(state, candidates, rng.generateDouble(), busy);
         QString what = QStringLiteral("（继续待机）");

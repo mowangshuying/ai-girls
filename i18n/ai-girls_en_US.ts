@@ -126,22 +126,22 @@
 <context>
     <name>Pet</name>
     <message>
-        <location filename="../src/Pet.cpp" line="652"/>
+        <location filename="../src/Pet.cpp" line="653"/>
         <source>她还在回话，这句没送到：</source>
         <translation>She is still replying; this was not delivered: </translation>
     </message>
     <message>
-        <location filename="../src/Pet.cpp" line="666"/>
+        <location filename="../src/Pet.cpp" line="667"/>
         <source>识别失败：%1</source>
         <translation>Recognition failed: %1</translation>
     </message>
     <message>
-        <location filename="../src/Pet.cpp" line="678"/>
+        <location filename="../src/Pet.cpp" line="679"/>
         <source>播放失败：没有可用的扬声器</source>
         <translation>Playback failed: no usable speaker.</translation>
     </message>
     <message>
-        <location filename="../src/Pet.cpp" line="688"/>
+        <location filename="../src/Pet.cpp" line="689"/>
         <source>语音合成失败：%1</source>
         <translation>Speech synthesis failed: %1</translation>
     </message>
@@ -197,41 +197,52 @@
     </message>
     <message>
         <location filename="../src/Pet_menu.cpp" line="316"/>
-        <location filename="../src/Pet_menu.cpp" line="485"/>
+        <location filename="../src/Pet_menu.cpp" line="494"/>
         <source>暂停动画</source>
         <translation>Pause animation</translation>
     </message>
     <message>
-        <location filename="../src/Pet_menu.cpp" line="334"/>
-        <location filename="../src/Pet_menu.cpp" line="335"/>
+        <location filename="../src/Pet_menu.cpp" line="325"/>
+        <location filename="../src/Pet_menu.cpp" line="499"/>
+        <source>哄睡</source>
+        <translation>Tuck in</translation>
+    </message>
+    <message>
+        <location filename="../src/Pet_menu.cpp" line="343"/>
+        <location filename="../src/Pet_menu.cpp" line="344"/>
         <source>切换动作</source>
         <translation>Switch action</translation>
     </message>
     <message>
-        <location filename="../src/Pet_menu.cpp" line="410"/>
-        <location filename="../src/Pet_menu.cpp" line="411"/>
+        <location filename="../src/Pet_menu.cpp" line="419"/>
+        <location filename="../src/Pet_menu.cpp" line="420"/>
         <source>大小</source>
         <translation>Size</translation>
     </message>
     <message>
-        <location filename="../src/Pet_menu.cpp" line="423"/>
+        <location filename="../src/Pet_menu.cpp" line="432"/>
         <source>始终置顶</source>
         <translation>Always on top</translation>
     </message>
     <message>
-        <location filename="../src/Pet_menu.cpp" line="432"/>
+        <location filename="../src/Pet_menu.cpp" line="441"/>
         <source>点击穿透</source>
         <translation>Click-through</translation>
     </message>
     <message>
-        <location filename="../src/Pet_menu.cpp" line="440"/>
+        <location filename="../src/Pet_menu.cpp" line="449"/>
         <source>退出应用</source>
         <translation>Quit app</translation>
     </message>
     <message>
-        <location filename="../src/Pet_menu.cpp" line="485"/>
+        <location filename="../src/Pet_menu.cpp" line="494"/>
         <source>继续动画</source>
         <translation>Resume animation</translation>
+    </message>
+    <message>
+        <location filename="../src/Pet_menu.cpp" line="499"/>
+        <source>叫醒</source>
+        <translation>Wake up</translation>
     </message>
 </context>
 <context>

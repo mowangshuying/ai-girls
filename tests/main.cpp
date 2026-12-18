@@ -32,6 +32,7 @@ int tst_proactive();
 int tst_bubble();
 int tst_affinity();
 int tst_schedule();
+int tst_rest();
 
 namespace {
 
@@ -77,6 +78,10 @@ const Suite kSuites[] = {
     // floor, run-length cap and the parking slot (§5.2 / §10.6 / §10.8).
     {"affinity", &tst_affinity},
     {"schedule", &tst_schedule},
+    // The rest layer (2026-12-18): her own daily rhythm -- the manual
+    // sleep/wake switch and the deep-night lean for the idle draw
+    // (behaviour/RestSchedule.h).
+    {"rest", &tst_rest},
 };
 
 // CMake injects the list of suite translation units it actually compiled
@@ -173,7 +178,7 @@ bool everyCompiledSuiteIsRegistered(QStringList* complaints)
 // guard, the redirect policy, size gates, content dispatch, HTML->text, the
 // receipt shape and the {{fetch:网址}} marker. Measured 2026-12-17:
 // ASSERTS=8887, floor 8885 (same two-below rule).
-constexpr int kMinAssertsFloor = 8885;
+constexpr int kMinAssertsFloor = 9003;
 
 } // namespace
 
