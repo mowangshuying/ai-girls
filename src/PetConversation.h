@@ -219,15 +219,29 @@ private:
   // once a catalogue is set, the tool advertisement with its names.
   QString personaText() const;
   // One parse per finished reply, on the full text only. display calls forward
-  // to displayRequested; where calls forward to positionRequested; walk calls
-  // forward to walkRequested. Arms pendingTools_ with the async count BEFORE it
-  // emits anything: a refusal reports from inside its own signal, and a report
-  // that finds an empty ledger is dropped by toolFinished(), which used to leave
-  // the count stuck above zero for the rest of the process -- send() is gated on
-  // busy_ and abort() was gated on awaiting_, so one refused call silenced the
-  // pet permanently. `anyCall` says whether the reply carried any call at all,
-  // which is the loop's continue signal.
+  // to displayRequested (the first streamedDisplays_ of them were already
+  // dispatched mid-stream and are skipped here); where calls forward to
+  // positionRequested; walk calls forward to walkRequested. Adjusts
+  // pendingTools_ with the REMAINING async count BEFORE it emits anything:
+  // a refusal reports from inside its own signal, and a report that finds an
+  // empty ledger is dropped by toolFinished(), which used to leave the count
+  // stuck above zero for the rest of the process -- send() is gated on busy_
+  // and abort() was gated on awaiting_, so one refused call silenced the pet
+  // permanently. The ledger is DELTA-accounted since streaming dispatch
+  // (2026-12-17): it already holds the streamed arms minus mid-stream reports,
+  // so an absolute assignment would double-count a performance that reported
+  // during the stream and stall the loop on a count that never drains.
+  // `anyCall` says whether the reply carried any call at all, which is the
+  // loop's continue signal.
   void dispatchToolCalls(const QString &reply, bool *anyCall);
+  // The streaming half of the display tool (user ruling 2026-12-17, 边做动作
+  // 边说话): scans the accumulated stream text and dispatches every display
+  // call whose closing brace has landed, the moment it lands -- she acts while
+  // the words are still arriving. Fail-closed like the settle parse: an
+  // unclosed block dispatches nothing, a malformed one stops the scan behind
+  // it, and parse counts are monotonic over append-only text so this cursor
+  // can never run ahead of what the settle pass finds.
+  void dispatchStreamedDisplays();
   // One step of the loop: cap check, then the follow-up request.
   void continueTurn();
   // The lite-harness-style tool loop (user decision 2026-12-12, amends
@@ -251,6 +265,13 @@ private:
   // inside its own signal, and continueTurn() must not fire halfway through the
   // loop: the view has not settled the reply it belongs to yet.
   bool dispatchingTools_ = false;
+  // The streaming display cursor (user ruling 2026-12-17): the accumulated
+  // delta text of the round in flight, and how many display calls of this
+  // round were already dispatched from it. Reset at every turn boundary
+  // (send / settle / failure / abort); the settle parse reads the count
+  // before the reset so the two dispatch passes always agree.
+  QString streamedText_;
+  int streamedDisplays_ = 0;
   QStringList displayActions_;
   // True between replyStarted and the terminal outcome. Guards every client
   // signal: a late delta or a stray terminal from a turn that was already

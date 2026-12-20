@@ -147,7 +147,18 @@ PetConversation::PetConversation(QObject *parent) : QObject(parent)
     if (!awaiting_) {
       return; // a settled or aborted turn has nowhere left to stream to
     }
+    streamedText_ += delta;
     emit replyDelta(delta);
+    // Streaming display dispatch (user ruling 2026-12-17, 边做动作边说话:
+    // docs/ai-girls-design.md §13.2-D). A marker can only COMPLETE when a
+    // '}' lands, so the rescan is gated on that byte -- the common case
+    // (prose deltas) never pays for a parse. The scan is fail-closed like
+    // everything else that borders the model: an unclosed block dispatches
+    // nothing, and a malformed one stops the scan behind it (the settle
+    // parse reaches the same verdict, so the two passes can never disagree).
+    if (delta.contains(QLatin1Char('}'))) {
+      dispatchStreamedDisplays();
+    }
   });
 
   connect(client_, &ChatClient::streamFinished, this, [this](const QString &fullText) {
@@ -176,6 +187,8 @@ PetConversation::PetConversation(QObject *parent) : QObject(parent)
     if (!anyCall || fullText.isEmpty()) {
       toolRounds_ = 0;
       pendingTools_ = 0;
+      streamedText_.clear();
+      streamedDisplays_ = 0;
       setBusy(false);
       return;
     }
@@ -186,6 +199,11 @@ PetConversation::PetConversation(QObject *parent) : QObject(parent)
     if (pendingTools_ <= 0) {
       continueTurn();  // where-only rounds land here too: their note is already in the history
     }
+    // The stream cursor outlives the settle dispatch by design: it is read
+    // inside dispatchToolCalls (to skip already-streamed displays) and only
+    // then reset, so the two passes always agree on what has been dispatched.
+    streamedText_.clear();
+    streamedDisplays_ = 0;
   });
 
   connect(client_, &ChatClient::replyFailed, this, [this](const QString &reason) {
@@ -206,9 +224,13 @@ PetConversation::PetConversation(QObject *parent) : QObject(parent)
     // Deliberately no dispatchToolCalls() here: a round that fell over executes
     // no tool. The half-written block stays in the history as what it is -- words
     // she never got to act on -- and the loop ends instead of continuing on a
-    // result nobody produced.
+    // result nobody produced. Anything already DISPATCHED mid-stream (a display
+    // that fired before the failure) keeps playing; its late report lands on a
+    // reset ledger and is ignored like every stale report.
     toolRounds_ = 0;
     pendingTools_ = 0;
+    streamedText_.clear();
+    streamedDisplays_ = 0;
     setBusy(false);
     emit replySettled();
     emit statusNotice(tr("发送失败：%1").arg(reason));
@@ -242,6 +264,11 @@ void PetConversation::send(const QString &text, Surface surface)
   emit userTurn(text);
   toolRounds_ = 0;
   pendingTools_ = 0;
+  // The streaming display cursor (user ruling 2026-12-17): a fresh user turn
+  // starts with an empty scan buffer -- the settle handler resets it too, so
+  // this is the same invariant stated twice, never a conflicting one.
+  streamedText_.clear();
+  streamedDisplays_ = 0;
 
   const QByteArray body = buildRequestBody();
   setBusy(true);
@@ -312,6 +339,12 @@ void PetConversation::abort()
   awaiting_ = false;
   toolRounds_ = 0;
   pendingTools_ = 0;
+  // The streaming display cursor dies with the turn. A display ALREADY
+  // dispatched mid-stream keeps playing (the body really is moving) -- its
+  // late report lands on this reset ledger and is ignored, the same
+  // stale-report discipline every tool follows after a stop.
+  streamedText_.clear();
+  streamedDisplays_ = 0;
   // The fetch tool (user ruling 2026-12-17): cancel every live request.
   // cancel() never fires the callback, so a fetch the user stopped writes no
   // note at all -- the same zero-emit contract walk/display follow for a
@@ -504,10 +537,17 @@ void PetConversation::toolFinished()
   // belongs to no round is ignored -- the flag pair below is the whole guard.
   // Draining the ledger in the middle of dispatchToolCalls() must not start the
   // next round either: that one belongs to the caller, after the reply settles.
+  // The awaiting_ guard is the streaming-dispatch half of the same rule
+  // (user ruling 2026-12-17): a SHORT performance can end and report while the
+  // model is still streaming -- without it, the drained ledger would fire
+  // sendContinuation mid-stream and put a second request on the wire before
+  // this round settled. Mid-stream reports only decrement; the settle handler
+  // picks the continuation up (its pendingTools_ <= 0 branch).
   if (!busy_ || pendingTools_ <= 0) {
     return;
   }
-  if (--pendingTools_ == 0 && !dispatchingTools_) {
+  --pendingTools_;
+  if (pendingTools_ == 0 && !dispatchingTools_ && !awaiting_) {
     continueTurn();
   }
 }
@@ -809,6 +849,36 @@ bool PetConversation::hasPendingFollowUp() const
   return false;
 }
 
+void PetConversation::dispatchStreamedDisplays()
+{
+  // The streaming half of the display tool (user ruling 2026-12-17, docs
+  // §13.2-D): a display call performs the moment its closing brace lands in
+  // the stream, so she acts WHILE the words are still arriving -- the settle
+  // parse later skips everything dispatched here. Fail-closed end to end:
+  // parse() stops at an unclosed block (a half-written marker dispatches
+  // nothing) and at a malformed one (everything behind it is given up in the
+  // stream exactly like at settle, so the two passes always agree); parse
+  // counts are monotonic over append-only text, so streamedDisplays_ never
+  // over-counts what the settle pass will find.
+  const auto parsed = action_tool::parse(streamedText_);
+  int displaySeen = 0;
+  for (const action_tool::Call &call : parsed.calls) {
+    if (call.tool != QLatin1String(action_tool::kDisplayName)) {
+      continue;
+    }
+    const int index = displaySeen++;
+    if (index < streamedDisplays_) {
+      continue;  // already dispatched on an earlier delta
+    }
+    streamedDisplays_ = index + 1;
+    // Arm BEFORE the emit (the established discipline): Pet's handler can
+    // refuse synchronously and that refusal reports from inside this call
+    // stack; the ledger must already be holding its count.
+    ++pendingTools_;
+    emit displayRequested(call.argument);
+  }
+}
+
 void PetConversation::dispatchToolCalls(const QString &reply, bool *anyCall)
 {
   // One parse per finished reply, on the full text only. A half-streamed block
@@ -819,12 +889,22 @@ void PetConversation::dispatchToolCalls(const QString &reply, bool *anyCall)
   // but a REFUSAL reports from inside its own signal, so a ledger armed after the
   // dispatch loop is armed too late for every call that was refused -- and the
   // leftover count kept busy_ true with no way to drain it.
+  //
+  // Streaming display dispatch (user ruling 2026-12-17): the first
+  // streamedDisplays_ display calls were already armed mid-stream and must
+  // neither re-emit here nor re-arm -- the ledger already carries them (minus
+  // any that reported during the stream). Parse counts are monotonic over
+  // append-only text, so the final parse always finds at least
+  // streamedDisplays_ display calls; the cursor is the caller's contract.
   bool calledAnyTool = false;
-  int asyncTools = 0;
+  int asyncRemaining = 0;
+  int displaySeen = 0;
   for (const action_tool::Call &call : parsed.calls) {
     if (call.tool == QLatin1String(action_tool::kDisplayName)) {
       calledAnyTool = true;
-      ++asyncTools;  // reports when the performance ends (or right away if refused)
+      if (displaySeen++ >= streamedDisplays_) {
+        ++asyncRemaining;  // reports when the performance ends (or right away if refused)
+      }
     } else if (call.tool == QLatin1String(action_tool::kWhereName)) {
       calledAnyTool = true;  // synchronous: its note is in the history on return
     } else if (call.tool == QLatin1String(action_tool::kWalkName)) {
@@ -834,7 +914,7 @@ void PetConversation::dispatchToolCalls(const QString &reply, bool *anyCall)
       action_tool::WalkSpec spec;
       if (action_tool::walkSpec(call.argument, &spec)) {
         calledAnyTool = true;
-        ++asyncTools;  // reports when the trip ends (or right away if refused)
+        ++asyncRemaining;  // reports when the trip ends (or right away if refused)
       }
     } else if (call.tool == QLatin1String(action_tool::kRememberName)) {
       calledAnyTool = true;  // synchronous: its receipt note is in the history on return
@@ -842,13 +922,19 @@ void PetConversation::dispatchToolCalls(const QString &reply, bool *anyCall)
       calledAnyTool = true;  // synchronous, same pattern as remember
     } else if (call.tool == QLatin1String(action_tool::kFetchName)) {
       calledAnyTool = true;
-      ++asyncTools;  // reports when the network settles (or right away if refused)
+      ++asyncRemaining;  // reports when the network settles (or right away if refused)
     }
   }
   if (anyCall) {
     *anyCall = calledAnyTool;
   }
-  pendingTools_ = asyncTools;
+  // Delta accounting, not absolute: pendingTools_ already holds the streamed
+  // arms minus whatever reported mid-stream. Adding only the remaining arms
+  // keeps the ledger equal to "armed but not yet reported" -- an absolute
+  // assignment would double-count a streamed performance that already
+  // reported during the stream and stall the loop on a count that never
+  // drains.
+  pendingTools_ += asyncRemaining;
   if (!calledAnyTool) {
     return;
   }
@@ -856,9 +942,12 @@ void PetConversation::dispatchToolCalls(const QString &reply, bool *anyCall)
   // round: the reply these calls belong to has not been settled on screen yet.
   // The caller picks that round up once the loop is over.
   dispatchingTools_ = true;
+  int displayDispatched = 0;
   for (const action_tool::Call &call : parsed.calls) {
     if (call.tool == QLatin1String(action_tool::kDisplayName)) {
-      emit displayRequested(call.argument);
+      if (displayDispatched++ >= streamedDisplays_) {
+        emit displayRequested(call.argument);
+      }
     } else if (call.tool == QLatin1String(action_tool::kWhereName)) {
       emit positionRequested();
     } else if (call.tool == QLatin1String(action_tool::kWalkName)) {
